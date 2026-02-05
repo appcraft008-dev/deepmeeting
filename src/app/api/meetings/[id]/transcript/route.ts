@@ -1,0 +1,23 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+
+export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const body = (await req.json().catch(() => null)) as unknown;
+
+  const payload = body as { segments?: unknown } | null;
+  // Expect { segments: [...] }
+  if (!payload || !Array.isArray(payload.segments)) {
+    return NextResponse.json({ error: "segments required" }, { status: 400 });
+  }
+
+  const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
+  if (!meeting || !meeting.transcript) return NextResponse.json({ error: "transcript not found" }, { status: 404 });
+
+  await prisma.transcript.update({
+    where: { meetingId: meeting.id },
+    data: { editedJson: { provider: meeting.transcript.provider, diarized: meeting.transcript.diarized, segments: payload.segments as unknown[] } },
+  });
+
+  return NextResponse.json({ ok: true });
+}
