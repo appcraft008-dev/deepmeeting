@@ -1,0 +1,56 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Meeting {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  title     String
+  meetingAt DateTime // manual input
+  location  String?  // blank, manual fill later
+  attendees String   // comma-separated for MVP
+
+  audioObjectKey String
+  audioFilename  String
+
+  status   String   @default("UPLOADED")
+  error    String?
+
+  transcript Transcript?
+  minutes   Minutes?
+}
+
+model Transcript {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  meetingId String   @unique
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  provider  String
+  diarized  Boolean  @default(false)
+  rawJson   Json
+  editedJson Json?
+}
+
+model Minutes {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  meetingId String   @unique
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  outputLang String  // default = audio language; can be changed
+  minutesText String
+  followUps Json?
+}
