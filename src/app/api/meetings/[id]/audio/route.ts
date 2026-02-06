@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { prisma } from "@/lib/db";

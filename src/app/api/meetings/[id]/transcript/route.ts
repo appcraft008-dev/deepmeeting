@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {

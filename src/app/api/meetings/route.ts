@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -13,7 +16,8 @@ async function ensureDirs() {
 }
 
 export async function POST(req: NextRequest) {
-  const form = await req.formData();
+  try {
+    const form = await req.formData();
 
   const title = String(form.get("title") || "").trim();
   const attendees = String(form.get("attendees") || "").trim();
@@ -43,11 +47,17 @@ export async function POST(req: NextRequest) {
     select: { id: true },
   });
 
-  return NextResponse.json({ id: meeting.id });
+    return NextResponse.json({ id: meeting.id });
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("POST /api/meetings failed", e);
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }
 
 export async function GET() {
-  const meetings = await prisma.meeting.findMany({
+  try {
+    const meetings = await prisma.meeting.findMany({
     orderBy: { createdAt: "desc" },
     take: 50,
     select: {
@@ -58,5 +68,10 @@ export async function GET() {
     },
   });
 
-  return NextResponse.json({ meetings });
+    return NextResponse.json({ meetings });
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("GET /api/meetings failed", e);
+    return NextResponse.json({ error: msg, meetings: [] }, { status: 500 });
+  }
 }
