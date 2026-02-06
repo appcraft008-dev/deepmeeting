@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./env";
 
 export type DeepgramUtterance = {
   start: number;

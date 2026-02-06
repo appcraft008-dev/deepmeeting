@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../lib/env";
 import fs from "node:fs/promises";
 import { prisma } from "../lib/db";
 import path from "node:path";
