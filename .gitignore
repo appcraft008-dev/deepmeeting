@@ -44,3 +44,9 @@ next-env.d.ts
 
 # local data
 /data
+
+# local media
+*.m4a
+*.mp3
+*.wav
+*.aac
