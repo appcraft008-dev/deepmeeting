@@ -4,7 +4,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db";
-import { generateChineseMinutes } from "@/lib/minutesGenerate";
+import { generateMinutes, type TranscriptSeg } from "@/lib/minutesGenerate";
 
 export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -25,18 +25,20 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
 
   await prisma.meeting.update({ where: { id }, data: { status: "SUMMARIZING", error: null } });
 
-  const { minutesText } = await generateChineseMinutes({
+  const outputLang = "zh";
+  const { minutesText } = await generateMinutes({
     title: meeting.title,
     meetingAtIso: meeting.meetingAt.toISOString(),
     attendees: meeting.attendees,
     location: meeting.location,
-    segments: segs as unknown as Parameters<typeof generateChineseMinutes>[0]["segments"],
+    segments: segs as unknown as TranscriptSeg[],
+    outputLang,
   });
 
   await prisma.minutes.upsert({
     where: { meetingId: id },
-    create: { meetingId: id, outputLang: "zh", minutesText, followUps: null },
-    update: { outputLang: "zh", minutesText, followUps: null },
+    create: { meetingId: id, outputLang, minutesText, followUps: null },
+    update: { outputLang, minutesText, followUps: null },
   });
 
   await prisma.meeting.update({ where: { id }, data: { status: "DONE" } });
