@@ -7,24 +7,710 @@ const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
 
 export async function processOnce() {
-  const next = await prisma.meeting.findFirst({
-    where: { status: "UPLOADED" },
-    orderBy: { createdAt: "asc" },
+  // Claim exactly one job (safe for multiple worker processes).
+  // Also: recover stale jobs that got stuck (e.g. worker killed mid-run).
+  const claimed = await prisma.$transaction(async (tx) => {
+    const staleMin = Number(process.env.WORKER_STALE_MINUTES || 30);
+    const staleBefore = new Date(Date.now() - staleMin * 60_000);
+
+    await tx.meeting.updateMany({
+      where: {
+        status: { in: ["TRANSCRIBING", "NORMALIZING", "REPAIRING", "SUMMARIZING", "TRANSCRIBED"] },
+        updatedAt: { lt: staleBefore },
+      },
+      data: {
+        status: "RETRANSCRIBE_REQUESTED",
+        error: `stale job recovered after ${staleMin}m`,
+      },
+    });
+
+    await tx.repairTask.updateMany({
+      where: { status: "RUNNING", updatedAt: { lt: staleBefore } },
+      data: { status: "PENDING", lastError: `stale task recovered after ${staleMin}m` },
+    });
+
+    // 1) Prefer repair tasks.
+    const nextTask = await tx.repairTask.findFirst({
+      where: { status: "PENDING" },
+      orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
+    });
+    if (nextTask) {
+      const res = await tx.repairTask.updateMany({
+        where: { id: nextTask.id, status: "PENDING" },
+        data: { status: "RUNNING", attempts: { increment: 1 }, lastError: null },
+      });
+      if (res.count !== 1) return null;
+      return { kind: "task" as const, taskId: nextTask.id };
+    }
+
+    // 2) Otherwise, take meeting jobs.
+    const next = await tx.meeting.findFirst({
+      where: { status: { in: ["UPLOADED", "RETRANSCRIBE_REQUESTED"] } },
+      // Prioritize paid meetings (commercial path). Unpaid backlog must not block paid users.
+      orderBy: [{ paidAt: "desc" }, { createdAt: "asc" }],
+    });
+
+    if (!next) return null;
+
+    const res = await tx.meeting.updateMany({
+      where: { id: next.id, status: next.status },
+      data: { status: "TRANSCRIBING", error: null },
+    });
+
+    if (res.count !== 1) return null;
+    return next;
   });
 
-  if (!next) return false;
+  if (!claimed) return false;
 
-  await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBING" } });
+  // Handle repair task
+  if (typeof claimed === "object" && claimed && (claimed as { kind?: unknown }).kind === "task") {
+    const taskId = (claimed as { taskId: string }).taskId;
+    try {
+      const { applyRepairTask } = await import("../lib/repairTaskApply");
+      console.log(`[worker] apply task=${taskId}`);
+      const res = await applyRepairTask(taskId);
+      const k = (res as unknown as { kind?: unknown })?.kind;
+      console.log(`[worker] task done id=${taskId} kind=${typeof k === "string" ? k : "?"}`);
+      return true;
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await prisma.repairTask.update({ where: { id: taskId }, data: { status: "ERROR", lastError: msg.slice(0, 500) } });
+      console.error(`[worker] task error id=${taskId}`, msg);
+      return true;
+    }
+  }
+
+  const next = claimed;
 
   try {
     const filePath = path.join(uploadsDir, next.audioObjectKey);
+    console.log(`[worker] start meeting=${next.id} file=${next.audioObjectKey}`);
+
+    const asrMode = String(process.env.ASR_MODE || "deepgram").toLowerCase();
+
+    // Whisper-only mode (for A/B test vs Deepgram)
+    if (asrMode === "whisper") {
+      const t0 = Date.now();
+      const { getAudioDurationSec } = await import("../lib/audioInfo");
+      const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
+      const { openaiTranscribeVerbose } = await import("../lib/openaiAudio");
+      const { pseudoWordsFromText } = await import("../lib/pseudoWords");
+      const { deepgramTranscribe } = await import("../lib/deepgram");
+      const { speakerTurnsFromDeepgram, speakerForRange } = await import("../lib/diarizeFromDeepgram");
+
+      const dur = await getAudioDurationSec(filePath);
+      const maxAudioSec = Number(process.env.WHISPER_FULL_MAX_AUDIO_SEC || 4500);
+      if (dur > maxAudioSec) throw new Error(`whisper-only refused: audio too long ${dur.toFixed(1)}s > ${maxAudioSec}s`);
+
+      const chunkSec = Number(process.env.WHISPER_FULL_CHUNK_SEC || 150);
+      const chunks = Math.max(1, Math.ceil(dur / chunkSec));
+      const concurrency = Math.max(1, Number(process.env.WHISPER_FULL_CONCURRENCY || 4));
+
+      const budgetOpenAiSec = Number(process.env.REPAIR_BUDGET_MAX_OPENAI_SEC || 7200);
+      // Pre-check budget to keep concurrency logic simple.
+      if (dur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${dur.toFixed(1)}s > ${budgetOpenAiSec}s`);
+      let sentSec = 0;
+
+      const lang = process.env.OPENAI_ASR_LANGUAGE || "en";
+
+      type Seg = { startSec: number; endSec: number; speakerRaw: string; text: string };
+      type Word = { start: number; end: number; word?: string; punctuated_word?: string; speaker?: number };
+      type WordPatch = { fromSec: number; toSec: number; words: Word[]; source?: string };
+
+      const outSegs: Seg[] = [];
+      const outPatches: WordPatch[] = [];
+
+      // Speaker diarization (Deepgram): best-effort. We only use it for speaker labels.
+      let speakerTurns: Array<{ fromSec: number; toSec: number; speaker: string }> = [];
+      try {
+        const buf = await fs.readFile(filePath);
+        console.log(`[worker] whisper-only diarize via deepgram...`);
+        const dg = await deepgramTranscribe(buf);
+        speakerTurns = speakerTurnsFromDeepgram(dg);
+        console.log(`[worker] whisper-only diarize ok turns=${speakerTurns.length}`);
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        console.log(`[worker] whisper-only diarize skipped error=${msg.slice(0, 160)}`);
+        speakerTurns = [];
+      }
+
+      console.log(
+        `[worker] whisper-only start dur=${dur.toFixed(1)}s chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
+      );
+      await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
+
+      const results: Array<
+        | null
+        | {
+            from: number;
+            to: number;
+            segs: Array<{ startSec: number; endSec: number; text: string }>;
+          }
+      > = Array.from({ length: chunks }).map(() => null);
+
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const transcribeWithRetry = async (wav: Buffer, attemptMax = 3) => {
+        let lastErr: unknown = null;
+        for (let a = 1; a <= attemptMax; a++) {
+          try {
+            return await openaiTranscribeVerbose({ audioWav: wav, language: lang });
+          } catch (e: unknown) {
+            lastErr = e;
+            const msg = e instanceof Error ? e.message : String(e);
+            // Retry on rate limit / transient server errors.
+            const retryable = /\b429\b/.test(msg) || /\b5\d\d\b/.test(msg) || /fetch failed/i.test(msg);
+            if (!retryable || a === attemptMax) throw e;
+            const backoff = 600 * Math.pow(2, a - 1) + Math.floor(Math.random() * 250);
+            console.log(`[worker] whisper-only retry a=${a}/${attemptMax} backoffMs=${backoff} err=${msg.slice(0, 120)}`);
+            await sleep(backoff);
+          }
+        }
+        throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+      };
+
+      let nextIdx = 0;
+      const runOne = async () => {
+        for (;;) {
+          const i = nextIdx++;
+          if (i >= chunks) return;
+          const from = i * chunkSec;
+          const to = Math.min(dur, (i + 1) * chunkSec);
+          const sec = Math.max(0, to - from);
+          if (sec <= 0.1) {
+            results[i] = { from, to, segs: [] };
+            continue;
+          }
+
+          const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: from, toSec: to, loudnorm: true });
+          const oai = await transcribeWithRetry(wav, 3);
+
+          const segs = (oai.segments.length
+            ? oai.segments
+            : [{ startSec: 0, endSec: Math.max(0.1, sec), text: oai.text }])
+            .filter((s) => s.text)
+            .map((s) => ({ startSec: s.startSec + from, endSec: Math.max(s.endSec + from, s.startSec + from + 0.1), text: s.text }));
+
+          results[i] = { from, to, segs };
+
+          // approximate progress
+          sentSec = Math.min(dur, sentSec + sec);
+          if ((i + 1) % 5 === 1) console.log(`[worker] whisper-only chunk ${i + 1}/${chunks} sentSec~=${sentSec.toFixed(1)}`);
+        }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }).map(() => runOne()));
+
+      for (const r of results) {
+        if (!r) continue;
+        const wordsChunk: Word[] = [];
+        for (const s of r.segs) {
+          const sp = speakerForRange(speakerTurns, s.startSec, s.endSec);
+          outSegs.push({ startSec: s.startSec, endSec: s.endSec, speakerRaw: sp, text: s.text });
+          const pw = pseudoWordsFromText({ text: s.text, fromSec: s.startSec, toSec: s.endSec, speaker: 0 });
+          for (const w of pw) wordsChunk.push(w as unknown as Word);
+        }
+        if (wordsChunk.length) outPatches.push({ fromSec: r.from, toSec: r.to, words: wordsChunk, source: "whisper-full" });
+      }
+
+      outSegs.sort((a, b) => a.startSec - b.startSec);
+      outPatches.sort((a, b) => a.fromSec - b.fromSec);
+
+      await prisma.transcript.upsert({
+        where: { meetingId: next.id },
+        create: {
+          meetingId: next.id,
+          provider: "openai+deepgram-diarize",
+          diarized: speakerTurns.length > 0,
+          rawJson: {
+            provider: "openai+deepgram-diarize",
+            diarized: speakerTurns.length > 0,
+            segments: outSegs,
+            segmentsFine: outSegs,
+            wordPatches: outPatches,
+            raw: null,
+          },
+          editedJson: { provider: "openai+deepgram-diarize", diarized: speakerTurns.length > 0, segments: outSegs, wordPatches: outPatches },
+        },
+        update: {
+          provider: "openai+deepgram-diarize",
+          diarized: speakerTurns.length > 0,
+          rawJson: {
+            provider: "openai+deepgram-diarize",
+            diarized: speakerTurns.length > 0,
+            segments: outSegs,
+            segmentsFine: outSegs,
+            wordPatches: outPatches,
+            raw: null,
+          },
+          editedJson: { provider: "openai+deepgram-diarize", diarized: speakerTurns.length > 0, segments: outSegs, wordPatches: outPatches },
+        },
+      });
+
+      const elapsed = (Date.now() - t0) / 1000;
+      console.log(`[worker] whisper-only done segs=${outSegs.length} patches=${outPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
+
+      // Continue to minutes generation below.
+      if (next.status !== "RETRANSCRIBE_REQUESTED") {
+        await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
+        await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
+
+        const { detectLangFromText } = await import("../lib/langDetect");
+        const { generateMinutes } = await import("../lib/minutesGenerate");
+
+        const sampleText = outSegs
+          .slice(0, 80)
+          .map((s) => s.text)
+          .join(" \n")
+          .slice(0, 2000);
+        const detectedLang = await detectLangFromText(sampleText);
+
+        const { minutesText } = await generateMinutes({
+          title: next.title,
+          meetingAtIso: next.meetingAt.toISOString(),
+          attendees: next.attendees,
+          location: next.location,
+          segments: outSegs as unknown as Parameters<typeof generateMinutes>[0]["segments"],
+          outputLang: detectedLang,
+        });
+
+        await prisma.minutes.upsert({
+          where: { meetingId: next.id },
+          create: { meetingId: next.id, outputLang: "zh", minutesText, followUps: null },
+          update: { outputLang: "zh", minutesText, followUps: null },
+        });
+      }
+
+      await prisma.meeting.update({ where: { id: next.id }, data: { status: "DONE" } });
+      console.log(`[worker] DONE meeting=${next.id}`);
+      return true;
+    }
+
     const buf = await fs.readFile(filePath);
+    console.log(`[worker] read audio bytes=${buf.length}`);
 
     const { deepgramTranscribe } = await import("../lib/deepgram");
     const { normalizeDeepgram } = await import("../lib/transcriptNormalize");
 
+    console.log(`[worker] deepgram transcribe...`);
     const dgRaw = await deepgramTranscribe(buf);
-    const normalized = normalizeDeepgram(dgRaw);
+    console.log(`[worker] deepgram ok`);
+
+    await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
+
+    // Main-flow integrity: if Deepgram words have huge gaps that still contain speech,
+    // fill them immediately (within budget) so the first pass has no big user-visible holes.
+    const gapThresholdSec = Number(process.env.MAINFLOW_WORD_GAP_THRESHOLD_SEC || 8);
+    const maxFillSec = Number(process.env.MAINFLOW_WHISPER_MAX_TOTAL_SEC || 15 * 60);
+    let fillUsedSec = 0;
+
+    type DGWordLike = { start: number; end: number; word?: string; punctuated_word?: string; speaker?: number; speaker_confidence?: number };
+    const dgAny = dgRaw as unknown as {
+      results?: { channels?: Array<{ alternatives?: Array<{ words?: unknown }> }> };
+    };
+    const baseWordsUnknown = dgAny?.results?.channels?.[0]?.alternatives?.[0]?.words;
+    const baseWords = (Array.isArray(baseWordsUnknown) ? baseWordsUnknown : []) as DGWordLike[];
+    const wordsSorted = baseWords
+      .filter((w) => typeof w?.start === "number" && typeof w?.end === "number" && (w.word || w.punctuated_word))
+      .slice()
+      .sort((a, b) => a.start - b.start);
+
+    const fillWords: DGWordLike[] = [];
+    const fillWordPatches: Array<{ fromSec: number; toSec: number; source: string; words: DGWordLike[] }> = [];
+    {
+      const { detectSpeechInRange } = await import("../lib/vad");
+      const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
+      const { openaiTranscribeVerbose } = await import("../lib/openaiAudio");
+      const { pseudoWordsFromText } = await import("../lib/pseudoWords");
+      const { getAudioDurationSec } = await import("../lib/audioInfo");
+
+      const lang = process.env.OPENAI_ASR_LANGUAGE || "en";
+
+      const maxGapWindows = Number(process.env.MAINFLOW_WHISPER_MAX_WINDOWS || 6);
+      let usedGapWindows = 0;
+
+      const winSec = Number(process.env.MAINFLOW_MISSING_WINDOW_SEC || 20);
+      const maxMissing = Number(process.env.MAINFLOW_MISSING_MAX_WINDOWS || 6);
+      let usedMissing = 0;
+
+      // 1) Fill large gaps *between* recognized words.
+      if (wordsSorted.length >= 2) {
+        for (let i = 1; i < wordsSorted.length; i++) {
+          const prev = wordsSorted[i - 1];
+          const cur = wordsSorted[i];
+          const gap = Math.max(0, cur.start - prev.end);
+          if (gap < gapThresholdSec) continue;
+          if (usedGapWindows >= maxGapWindows) break;
+          if (fillUsedSec + gap > maxFillSec) break;
+
+          const from = prev.end;
+          const to = cur.start;
+
+          const vad = await detectSpeechInRange({ inputPath: filePath, fromSec: from, toSec: to });
+          if (!vad.speech) continue;
+
+          const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: from, toSec: to, loudnorm: true });
+          const oai = await openaiTranscribeVerbose({ audioWav: wav, language: lang });
+          const segs = (oai.segments.length
+            ? oai.segments
+            : [{ startSec: 0, endSec: Math.max(0.1, to - from), text: oai.text }])
+            .filter((s) => s.text)
+            .map((s) => ({ startSec: s.startSec + from, endSec: Math.max(s.endSec + from, s.startSec + from + 0.1), text: s.text }));
+
+          const patchWords: DGWordLike[] = [];
+          for (const s of segs) {
+            const pw = pseudoWordsFromText({ text: s.text, fromSec: s.startSec, toSec: s.endSec, speaker: 0 });
+            for (const w of pw) {
+              fillWords.push(w);
+              patchWords.push(w);
+            }
+          }
+          if (patchWords.length) fillWordPatches.push({ fromSec: from, toSec: to, source: "mainflow-gap-openai", words: patchWords });
+
+          usedGapWindows += 1;
+          fillUsedSec += gap;
+        }
+      }
+
+      // 2) Fill "speech but zero words" windows (Deepgram words missing entirely).
+      // Important: this must NOT be blocked by usedGapWindows; it has its own cap.
+      const dur = await getAudioDurationSec(filePath);
+      for (let t = 0; t < dur; t += winSec) {
+        if (usedMissing >= maxMissing) break;
+        const from = t;
+        const to = Math.min(dur, t + winSec);
+        const wExists = wordsSorted.some((w) => w.end > from && w.start < to);
+        if (wExists) continue;
+
+        const gap = to - from;
+        if (fillUsedSec + gap > maxFillSec) break;
+
+        const vad = await detectSpeechInRange({ inputPath: filePath, fromSec: from, toSec: to });
+        if (!vad.speech) continue;
+
+        const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: from, toSec: to, loudnorm: true });
+        const oai = await openaiTranscribeVerbose({ audioWav: wav, language: lang });
+        const segs = (oai.segments.length
+          ? oai.segments
+          : [{ startSec: 0, endSec: Math.max(0.1, to - from), text: oai.text }])
+          .filter((s) => s.text)
+          .map((s) => ({ startSec: s.startSec + from, endSec: Math.max(s.endSec + from, s.startSec + from + 0.1), text: s.text }));
+
+        const patchWords: DGWordLike[] = [];
+        for (const s of segs) {
+          const pw = pseudoWordsFromText({ text: s.text, fromSec: s.startSec, toSec: s.endSec, speaker: 0 });
+          for (const w of pw) {
+            fillWords.push(w);
+            patchWords.push(w);
+          }
+        }
+        if (patchWords.length) fillWordPatches.push({ fromSec: from, toSec: to, source: "mainflow-missing-openai", words: patchWords });
+
+        usedMissing += 1;
+        fillUsedSec += gap;
+      }
+
+      console.log(
+        `[worker] mainflow fill summary gapWindows=${usedGapWindows}/${maxGapWindows} missingWindows=${usedMissing}/${maxMissing} fillWords=${fillWords.length} fillUsedSec=${fillUsedSec.toFixed(1)}/${maxFillSec}`,
+      );
+    }
+
+    const mergedWords0 = [...wordsSorted, ...fillWords].sort((a, b) => a.start - b.start);
+
+    // Iteratively eliminate large segment-gaps:
+    // - If VAD says no speech → insert (silence) segment
+    // - If VAD says speech → Whisper-fill words, then re-normalize
+    const segGapThresholdSec = Number(process.env.MAINFLOW_SEG_GAP_THRESHOLD_SEC || 8);
+    const { detectSpeechInRange } = await import("../lib/vad");
+    const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
+    const { openaiTranscribeVerbose } = await import("../lib/openaiAudio");
+    const { pseudoWordsFromText } = await import("../lib/pseudoWords");
+
+    const lang = process.env.OPENAI_ASR_LANGUAGE || "en";
+    const maxWindows = Number(process.env.MAINFLOW_WHISPER_MAX_WINDOWS || 6);
+    let usedWindows = 0;
+
+    let mergedWords = mergedWords0;
+    let normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as Parameters<typeof normalizeDeepgram>[1]["wordsOverride"] });
+
+    // Persist main-flow fill as wordPatches so scan/compose can see it (and UI can overlay).
+    {
+      const mergePatches = (
+        existing: Array<{ fromSec: number; toSec: number; words: DGWordLike[]; source?: string }>,
+        patch: { fromSec: number; toSec: number; words: DGWordLike[]; source?: string },
+      ) => {
+        const kept = existing.filter((p) => !(p.fromSec < patch.toSec && p.toSec > patch.fromSec));
+        return [...kept, patch].sort((a, b) => a.fromSec - b.fromSec);
+      };
+
+      let wf: Array<{ fromSec: number; toSec: number; words: DGWordLike[]; source?: string }> = Array.isArray(
+        (normalized as unknown as { wordPatches?: unknown }).wordPatches,
+      )
+        ? (((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown) as Array<{
+            fromSec: number;
+            toSec: number;
+            words: DGWordLike[];
+            source?: string;
+          }>)
+        : [];
+
+      for (const p of fillWordPatches) wf = mergePatches(wf, p);
+      (normalized as unknown as { wordPatches?: unknown }).wordPatches = wf;
+    }
+
+    // We'll carry inserted silence segments separately and append them after the final normalization.
+    const insertedSilence: Array<{ startSec: number; endSec: number; text: string; speakerRaw: string }> = [];
+
+    const computeSegGaps = (segs: Array<{ startSec: number; endSec: number }>) => {
+      const s2 = segs
+        .filter((s) => Number.isFinite(s.startSec) && Number.isFinite(s.endSec))
+        .slice()
+        .sort((a, b) => a.startSec - b.startSec);
+      const gaps: Array<{ from: number; to: number; dur: number }> = [];
+      for (let i = 1; i < s2.length; i++) {
+        const from = s2[i - 1].endSec;
+        const to = s2[i].startSec;
+        const dur = to - from;
+        if (dur >= segGapThresholdSec) gaps.push({ from, to, dur });
+      }
+      gaps.sort((a, b) => b.dur - a.dur);
+      return gaps;
+    };
+
+    for (;;) {
+      const gaps = computeSegGaps(normalized.segments as unknown as Array<{ startSec: number; endSec: number }>);
+      if (!gaps.length) break;
+      const g = gaps[0];
+      if (fillUsedSec + g.dur > maxFillSec) break;
+
+      const vad = await detectSpeechInRange({ inputPath: filePath, fromSec: g.from, toSec: g.to });
+      if (!vad.speech) {
+        insertedSilence.push({ startSec: g.from, endSec: g.to, speakerRaw: "(silence)", text: "(silence)" });
+
+        // Persist silence coverage as a wordPatch so UI/scan don't see NO_WORDS here.
+        try {
+          const pw = pseudoWordsFromText({ text: "(silence)", fromSec: g.from, toSec: g.to, speaker: 0 });
+          if (pw.length) {
+            const wf2 = (normalized as unknown as { wordPatches?: unknown }).wordPatches as
+              | Array<{ fromSec: number; toSec: number; words: DGWordLike[]; source?: string }>
+              | undefined;
+            const existing = Array.isArray(wf2) ? wf2 : [];
+            const kept = existing.filter((p) => !(p.fromSec < g.to && p.toSec > g.from));
+            (normalized as unknown as { wordPatches?: unknown }).wordPatches = [
+              ...kept,
+              { fromSec: g.from, toSec: g.to, words: pw as unknown as DGWordLike[], source: "mainflow-silence" },
+            ].sort((a, b) => a.fromSec - b.fromSec);
+          }
+        } catch {
+          // best-effort
+        }
+
+        // Prevent endless loop on the same gap by inserting a pseudo word marker.
+        mergedWords = [...mergedWords, { start: g.from, end: Math.min(g.from + 0.05, g.to), word: "(silence)", punctuated_word: "(silence)" } as unknown as DGWordLike].sort(
+          (a, b) => a.start - b.start,
+        );
+        normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as Parameters<typeof normalizeDeepgram>[1]["wordsOverride"] });
+        continue;
+      }
+
+      if (usedWindows >= maxWindows) break;
+
+      const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: g.from, toSec: g.to, loudnorm: true });
+      const oai = await openaiTranscribeVerbose({ audioWav: wav, language: lang });
+      const segs = (oai.segments.length
+        ? oai.segments
+        : [{ startSec: 0, endSec: Math.max(0.1, g.to - g.from), text: oai.text }])
+        .filter((s) => s.text)
+        .map((s) => ({ startSec: s.startSec + g.from, endSec: Math.max(s.endSec + g.from, s.startSec + g.from + 0.1), text: s.text }));
+
+      const added: DGWordLike[] = [];
+      for (const s of segs) {
+        const pw = pseudoWordsFromText({ text: s.text, fromSec: s.startSec, toSec: s.endSec, speaker: 0 });
+        for (const w of pw) added.push(w);
+      }
+
+      if (added.length) {
+        mergedWords = [...mergedWords, ...added].sort((a, b) => a.start - b.start);
+        normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as Parameters<typeof normalizeDeepgram>[1]["wordsOverride"] });
+
+        // Persist this segment-gap fill as a wordPatch.
+        const wf2 = (normalized as unknown as { wordPatches?: unknown }).wordPatches as
+          | Array<{ fromSec: number; toSec: number; words: DGWordLike[]; source?: string }>
+          | undefined;
+        const existing = Array.isArray(wf2) ? wf2 : [];
+        const kept = existing.filter((p) => !(p.fromSec < g.to && p.toSec > g.from));
+        (normalized as unknown as { wordPatches?: unknown }).wordPatches = [
+          ...kept,
+          { fromSec: g.from, toSec: g.to, words: added, source: "mainflow-seggap-openai" },
+        ].sort((a, b) => a.fromSec - b.fromSec);
+      }
+
+      usedWindows += 1;
+      fillUsedSec += g.dur;
+    }
+
+    // Final segments: normalized segments + silence placeholders (so UI has no large gaps)
+    const segsFinal = ([
+      ...(normalized.segments as unknown as Array<{ startSec: number; endSec: number; speakerRaw: string; text: string }>),
+      ...insertedSilence,
+    ] as Array<{ startSec: number; endSec: number; speakerRaw: string; text: string }>).sort((a, b) => a.startSec - b.startSec);
+
+    // Keep for downstream steps
+    const normalizedAny = normalized as unknown as Record<string, unknown>;
+    (normalizedAny as unknown as { segments?: unknown }).segments = segsFinal;
+
+    console.log(
+      `[worker] normalize ok segs=${segsFinal.length} filledWords=${fillWords.length} fillUsedSec=${fillUsedSec.toFixed(1)} segGapFillWindows=${usedWindows} silenceSegments=${insertedSilence.length}`,
+    );
+
+    // Optional: auto-repair large word gaps by slicing audio and retranscribing small chunks.
+    let repairedSegments = normalized.segments;
+    let repairReport: unknown = null;
+    if (process.env.DEEPGRAM_AUTO_REPAIR_GAPS === "1") {
+      try {
+        await prisma.meeting.update({ where: { id: next.id }, data: { status: "REPAIRING" } });
+        console.log(`[worker] repairing gaps...`);
+        const { repairTranscriptGapsFromAudio } = await import("../lib/transcriptRepair");
+        const prevRow = await prisma.transcript.findUnique({ where: { meetingId: next.id } });
+        const prevEdited =
+          (prevRow?.editedJson as unknown as { repairReport?: unknown; wordPatches?: unknown } | null) || null;
+        const previousReport = prevEdited?.repairReport as unknown as Record<string, unknown> | null;
+        const previousWordPatches = Array.isArray(prevEdited?.wordPatches)
+          ? (prevEdited?.wordPatches as unknown as Array<Record<string, unknown>>)
+          : null;
+
+        const { segments, report, wordPatches } = await repairTranscriptGapsFromAudio({
+          audioPath: filePath,
+          deepgramRaw: dgRaw,
+          baseSegments: normalized.segments as unknown as Array<Record<string, unknown>>,
+          previousReport: previousReport as unknown as Record<string, unknown> | null,
+          previousWordPatches: previousWordPatches as unknown as Array<Record<string, unknown>> | null,
+          thresholdSec: Number(process.env.DEEPGRAM_GAP_THRESHOLD_SEC || 10),
+          maxGaps: Number(process.env.DEEPGRAM_GAP_MAX_GAPS || 6),
+          maxTotalSec: Number(process.env.DEEPGRAM_GAP_MAX_TOTAL_SEC || 360),
+          maxGapChunkSec: Number(process.env.DEEPGRAM_GAP_MAX_CHUNK_SEC || 90),
+        });
+
+        repairedSegments = segments;
+        repairReport = report;
+
+        // Main-flow guardrail: ensure segments have word coverage.
+        // If a segment has 0 words but VAD says there is speech, fill it immediately using Whisper (within budget).
+        // This prevents user-visible "缺少 words" on first pass.
+        {
+          type SegLike = { startSec: number; endSec: number; speakerRaw: string; text: string };
+          type PatchLike = { fromSec: number; toSec: number; words: Array<{ start: number; end: number; word?: string; punctuated_word?: string }> };
+
+          const segs = (Array.isArray(repairedSegments) ? (repairedSegments as unknown as SegLike[]) : []).filter(
+            (s) => Number.isFinite(s.startSec) && Number.isFinite(s.endSec) && s.endSec > s.startSec,
+          );
+
+          const patches = Array.isArray(wordPatches) ? (wordPatches as unknown as PatchLike[]) : [];
+          const patchWords = patches.flatMap((p) => (Array.isArray(p.words) ? p.words : [])).filter((w) => Number.isFinite(w.start) && Number.isFinite(w.end));
+
+          // Use Deepgram base words + patch words as current coverage.
+          const coverageWords = [...wordsSorted, ...patchWords].sort((a, b) => a.start - b.start);
+
+          const { detectSpeechInRange } = await import("../lib/vad");
+          const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
+          const { openaiTranscribeVerbose } = await import("../lib/openaiAudio");
+          const { pseudoWordsFromText } = await import("../lib/pseudoWords");
+
+          const noWordsMinSegSec = Number(process.env.MAINFLOW_NO_WORDS_MIN_SEG_SEC || 12);
+          const maxNoWordsWindows = Number(process.env.MAINFLOW_NO_WORDS_MAX_WINDOWS || 6);
+          let usedNoWords = 0;
+
+          for (const s of segs) {
+            if (usedNoWords >= maxNoWordsWindows) break;
+            const dur = s.endSec - s.startSec;
+            if (dur < noWordsMinSegSec) continue;
+            if (fillUsedSec + dur > maxFillSec) break;
+
+            const hasAnyWord = coverageWords.some((w) => w.end > s.startSec && w.start < s.endSec);
+            if (hasAnyWord) continue;
+
+            const vad = await detectSpeechInRange({ inputPath: filePath, fromSec: s.startSec, toSec: s.endSec });
+            if (!vad.speech) {
+              // True silence: make it explicit and give it minimal word coverage.
+              const silenceText = "(silence)";
+              const pw = pseudoWordsFromText({ text: silenceText, fromSec: s.startSec, toSec: s.endSec, speaker: 0 });
+              if (pw.length) {
+                (wordPatches as unknown as Array<Record<string, unknown>>).push({ fromSec: s.startSec, toSec: s.endSec, words: pw, source: "silence" });
+              }
+              s.text = silenceText;
+              s.speakerRaw = "(silence)";
+              usedNoWords += 1;
+              continue;
+            }
+
+            // Speech exists but no words: Whisper fill.
+            const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: s.startSec, toSec: s.endSec, loudnorm: true });
+            const oai = await openaiTranscribeVerbose({ audioWav: wav, language: lang });
+            const segs2 = (oai.segments.length
+              ? oai.segments
+              : [{ startSec: 0, endSec: Math.max(0.1, dur), text: oai.text }])
+              .filter((x) => x.text)
+              .map((x) => ({ startSec: x.startSec + s.startSec, endSec: Math.max(x.endSec + s.startSec, x.startSec + s.startSec + 0.1), text: x.text }));
+
+            const filledText = segs2.map((x) => x.text).join(" ").trim();
+            if (filledText) s.text = filledText;
+
+            const pw = segs2.flatMap((x) => pseudoWordsFromText({ text: x.text, fromSec: x.startSec, toSec: x.endSec, speaker: 0 }));
+            if (pw.length) {
+              (wordPatches as unknown as Array<Record<string, unknown>>).push({ fromSec: s.startSec, toSec: s.endSec, words: pw, source: "openai" });
+            }
+
+            // Extend coverage for subsequent checks.
+            for (const w of pw) coverageWords.push(w as unknown as DGWordLike);
+
+            usedNoWords += 1;
+            fillUsedSec += dur;
+          }
+
+          // Write back possibly edited silence/filled segments
+          repairedSegments = segs as unknown as Array<Record<string, unknown>>;
+        }
+
+        const rr = report as unknown as { insertedSegments?: number };
+        console.log(`[worker] repair done inserted=${rr?.insertedSegments ?? "?"} patches=${wordPatches.length}`);
+
+          // Instead of trying to repair segment gaps inline (long-running), enqueue RepairTasks.
+        // (This avoids worker SIGKILL mid-run and enables incremental progress.)
+        const { planSegmentGapTasks } = await import("../lib/repairTaskPlanner");
+        const tasks = planSegmentGapTasks({
+          segments: repairedSegments as unknown as Array<{ startSec: number; endSec: number; speakerRaw: string; text: string }>,
+          gapThresholdSec: Number(process.env.REPAIR_SEG_GAP_THRESHOLD_SEC || 5),
+          maxTasks: Number(process.env.REPAIR_SEG_GAP_MAX_GAPS || 20),
+        });
+        if (tasks.length) {
+          await prisma.repairTask.deleteMany({ where: { meetingId: next.id, status: { in: ["PENDING", "ERROR"] } } });
+          await prisma.repairTask.createMany({
+            data: tasks.map((t) => ({
+              meetingId: next.id,
+              kind: t.kind,
+              fromSec: t.fromSec,
+              toSec: t.toSec,
+              priority: t.priority,
+              status: "PENDING",
+              attempts: 0,
+              lastError: null,
+              resultJson: t.meta || null,
+            })),
+          });
+          console.log(`[worker] enqueued repairTasks=${tasks.length}`);
+        }
+
+        // Attach patches produced in this step (word-gap repair).
+        (normalized as unknown as Record<string, unknown>).wordPatches = wordPatches as unknown as Record<string, unknown>;
+
+        // TODO(product): VAD scan + selective Whisper fill should happen here (within main flow)
+        // before we finalize segments, to avoid user-visible large gaps on first pass.
+      } catch (e: unknown) {
+        // best-effort only
+        const msg = e instanceof Error ? e.message : String(e);
+        repairReport = { error: msg };
+      }
+    }
 
     await prisma.transcript.upsert({
       where: { meetingId: next.id },
@@ -32,31 +718,80 @@ export async function processOnce() {
         meetingId: next.id,
         provider: "deepgram",
         diarized: true,
-        rawJson: normalized as unknown as Record<string, unknown>,
-        editedJson: { provider: normalized.provider, diarized: normalized.diarized, segments: normalized.segments },
+        rawJson: {
+          ...(normalized as unknown as Record<string, unknown>),
+          segments: repairedSegments,
+          repairReport,
+          wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
+        } as unknown as Record<string, unknown>,
+        editedJson: {
+          provider: normalized.provider,
+          diarized: normalized.diarized,
+          segments: repairedSegments,
+          repairReport,
+          wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
+        },
       },
       update: {
         provider: "deepgram",
         diarized: true,
-        rawJson: normalized as unknown as Record<string, unknown>,
-        editedJson: { provider: normalized.provider, diarized: normalized.diarized, segments: normalized.segments },
+        rawJson: {
+          ...(normalized as unknown as Record<string, unknown>),
+          segments: repairedSegments,
+          repairReport,
+          wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
+        } as unknown as Record<string, unknown>,
+        editedJson: {
+          provider: normalized.provider,
+          diarized: normalized.diarized,
+          segments: repairedSegments,
+          repairReport,
+          wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
+        },
       },
     });
 
-    await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
+    // If this is a normal new upload, continue to minutes. If it's a re-transcribe request, stop here.
+    if (next.status !== "RETRANSCRIBE_REQUESTED") {
+      await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
 
-    // TODO: Minutes generation (topic-based) + optional translation
-    await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
+      await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
 
-    const minutesText = `【时间地点参会员】\n时间：${next.meetingAt.toISOString()}\n地点：（待填写）\n参会人：${next.attendees}\n\n【会议主要内容】\n（待生成）\n\n【后续 follow up 和责任人】\n（待手工输入）\n`;
+      // Generate Chinese minutes via LLM (OpenAI). We keep raw transcript in DB for later review.
+      const transcriptRow = await prisma.transcript.findUnique({ where: { meetingId: next.id } });
+      const segs =
+        (transcriptRow?.editedJson as unknown as { segments?: unknown })?.segments ||
+        (transcriptRow?.rawJson as unknown as { segments?: unknown })?.segments ||
+        [];
 
-    await prisma.minutes.upsert({
-      where: { meetingId: next.id },
-      create: { meetingId: next.id, outputLang: "auto", minutesText, followUps: null },
-      update: { outputLang: "auto", minutesText, followUps: null },
-    });
+      const { detectLangFromText } = await import("../lib/langDetect");
+      const { generateMinutes } = await import("../lib/minutesGenerate");
+
+      const sampleText = (Array.isArray(segs) ? (segs as Array<{ text?: string }>) : [])
+        .slice(0, 80)
+        .map((s) => String(s.text || ""))
+        .join(" \n")
+        .slice(0, 2000);
+      const detectedLang = await detectLangFromText(sampleText);
+
+      const { minutesText } = await generateMinutes({
+        title: next.title,
+        meetingAtIso: next.meetingAt.toISOString(),
+        attendees: next.attendees,
+        location: next.location,
+        segments: Array.isArray(segs) ? (segs as unknown as Parameters<typeof generateMinutes>[0]["segments"]) : [],
+        outputLang: detectedLang,
+      });
+
+      await prisma.minutes.upsert({
+        where: { meetingId: next.id },
+        create: { meetingId: next.id, outputLang: "zh", minutesText, followUps: null },
+        update: { outputLang: "zh", minutesText, followUps: null },
+      });
+    }
 
     await prisma.meeting.update({ where: { id: next.id }, data: { status: "DONE" } });
+    console.log(`[worker] DONE meeting=${next.id}`);
 
     return true;
   } catch (e: unknown) {

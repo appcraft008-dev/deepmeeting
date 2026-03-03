@@ -1,13 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 import TranscriptEditor from "./TranscriptEditor";
+import { useI18n } from "@/lib/i18n";
 
 type Meeting = {
   id: string;
   title: string;
   status: string;
+  payStatus?: string;
+  unlocked?: boolean;
+  paidAt?: string | null;
+  expiresAt?: string | null;
+  minutesPreview?: string;
   createdAt: string;
   meetingAt: string;
   location?: string | null;
@@ -16,61 +23,298 @@ type Meeting = {
   transcript?: unknown;
   minutes?: unknown;
   error?: string | null;
+  queueAheadPaid?: number;
+  queueConcurrency?: number;
 };
 
-export default function MeetingPage({ params }: { params: { id: string } }) {
+type ApiMeetingResponse = { meeting?: Meeting; error?: string };
+
+export default function MeetingPage() {
+  const { t } = useI18n();
+  const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  const id = params?.id;
+
+  const paidFlag = useMemo(() => searchParams?.get("paid") === "1", [searchParams]);
+  const canceledFlag = useMemo(() => searchParams?.get("canceled") === "1", [searchParams]);
+
   const [meeting, setMeeting] = useState<Meeting | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [actionMsg, setActionMsg] = useState<string>("");
 
   async function load() {
-    const res = await fetch(`/api/meetings/${params.id}`, { cache: "no-store" });
-    const data = await res.json();
-    setMeeting(data.meeting);
+    if (!id) return;
+    const url = paidFlag ? `/api/meetings/${id}?paid=1` : `/api/meetings/${id}`;
+    const res = await fetch(url, { cache: "no-store" });
+    const data = (await res.json().catch(() => ({}))) as ApiMeetingResponse;
+    if (!res.ok) throw new Error(data.error || `load failed: ${res.status}`);
+    setMeeting(data.meeting || null);
   }
 
+  async function retry() {
+    if (!id) return;
+    await fetch(`/api/meetings/${id}/retry`, { method: "POST" });
+    await load();
+  }
+
+  async function pay() {
+    if (!id) return;
+    setPaying(true);
+    try {
+      const res = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ meetingId: id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "checkout failed");
+      window.location.href = data.url;
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  const shouldPoll = useMemo(() => {
+    if (!id) return false;
+    if (!meeting) return true;
+
+    // Poll until meeting is done, payment is confirmed, and unlocked content is available.
+    if (meeting.status !== "DONE") return true;
+    if (meeting.payStatus !== "PAID") return true;
+
+    // Even after paid, minutes/transcript might still be generating.
+    if (!meeting.minutes || !meeting.transcript) return true;
+
+    return false;
+  }, [id, meeting]);
+
   useEffect(() => {
+    if (!id) return;
     load();
+    if (!shouldPoll) return;
     const t = setInterval(load, 2500);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [id, shouldPoll]);
 
-  if (!meeting) return <main className="p-6">Loading…</main>;
+  // Keep timers UI updated (progress elapsed + PDF countdown).
+  useEffect(() => {
+    if (!meeting) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [meeting]);
+
+  if (!id) return <main className="p-6">{t("common.loading")}</main>;
+  if (!meeting) return <main className="p-6">{t("common.loading")}</main>;
 
   return (
     <main className="mx-auto max-w-3xl p-6 space-y-6">
       <Link className="text-sm underline" href="/">
-        ← Back
+        {t("common.back")}
       </Link>
 
-      <section className="space-y-1">
+      <section className="space-y-2">
         <h1 className="text-2xl font-semibold">{meeting.title}</h1>
-        <div className="text-sm text-neutral-600">Status: {meeting.status}</div>
-        {meeting.error ? <div className="text-sm text-red-600">Error: {meeting.error}</div> : null}
+        {actionMsg ? (
+          <div className="rounded border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-2 text-sm text-amber-800 dark:text-amber-200">
+            {actionMsg}
+          </div>
+        ) : null}
+        <div className="text-sm text-neutral-600">{t("meeting.status")}: {meeting.status}</div>
+        {typeof meeting.queueAheadPaid === "number" && meeting.status !== "DONE" ? (
+          <div className="text-sm text-neutral-600">
+            {t("meeting.queue")}: {meeting.queueAheadPaid} {t("meeting.queueAhead")}{typeof meeting.queueConcurrency === "number" ? ` · ${t("meeting.concurrency")}: ${meeting.queueConcurrency}` : ""}
+          </div>
+        ) : null}
+        {(() => {
+          const status = meeting.status;
+          const steps: Array<{ key: string; label: string; pct: number }> = [
+            { key: "UPLOADED", label: "Uploaded", pct: 5 },
+            { key: "TRANSCRIBING", label: "Transcribing", pct: 25 },
+            { key: "NORMALIZING", label: "Normalizing", pct: 40 },
+            { key: "REPAIRING", label: "Repairing", pct: 55 },
+            { key: "TRANSCRIBED", label: "Transcribed", pct: 75 },
+            { key: "SUMMARIZING", label: "Summarizing", pct: 90 },
+            { key: "DONE", label: "Done", pct: 100 },
+          ];
+          const found = steps.find((s) => s.key === status);
+          const pct = found ? found.pct : status === "ERROR" ? 100 : 10;
+          const label = found ? found.label : status;
+          const fmt = (ms: number) => {
+            const s = Math.max(0, Math.floor(ms / 1000));
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const sec = s % 60;
+            if (h > 0) return `${h}h ${m}m ${sec}s`;
+            if (m > 0) return `${m}m ${sec}s`;
+            return `${sec}s`;
+          };
+
+          const startMs = new Date(meeting.createdAt).getTime();
+          const endMs = meeting.status === "DONE" || meeting.status === "ERROR" ? new Date(meeting.updatedAt).getTime() : now;
+          const elapsedMs = Math.max(0, endMs - startMs);
+
+          return (
+            <div className="mt-2 space-y-1">
+              <div className="text-xs text-neutral-500">Progress: {label} · {pct}% · Elapsed: {fmt(elapsedMs)}</div>
+              <div className="h-2 w-full rounded bg-neutral-200 dark:bg-neutral-800 overflow-hidden">
+                <div className="h-2 bg-emerald-600" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          );
+        })()}
+        <div className="text-sm text-neutral-600">
+          Pay: {meeting.payStatus || "UNPAID"}
+          {meeting.paidAt ? ` · PaidAt: ${meeting.paidAt}` : ""}
+          {meeting.expiresAt ? ` · ExpiresAt: ${meeting.expiresAt}` : ""}
+        </div>
+        {paidFlag ? <div className="text-sm text-green-700">{t("meeting.paymentSucceeded")}</div> : null}
+        {canceledFlag ? <div className="text-sm text-amber-700">{t("meeting.paymentCanceled")}</div> : null}
+        {meeting.error ? (
+          <div className="rounded border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30 p-3 text-sm text-red-700 dark:text-red-300 space-y-2">
+            <div>Error: {meeting.error}</div>
+            {meeting.status === "ERROR" ? (
+              <button onClick={retry} className="rounded border px-3 py-2 text-sm">
+                Retry processing
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
-      <section className="rounded border p-4 space-y-2">
+      <section className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-2">
         <div className="text-sm">Meeting time: {meeting.meetingAt}</div>
         <div className="text-sm">Location: {meeting.location || "(blank)"}</div>
         <div className="text-sm">Attendees: {meeting.attendees}</div>
         <div className="text-sm">Audio: {meeting.audioFilename}</div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="font-medium">Audio</h2>
-        <audio className="w-full" controls src={`/api/meetings/${meeting.id}/audio`} />
-      </section>
+      {/* Audio is rendered inside TranscriptEditor as a sticky control panel for easier correction. */}
 
-      <section className="space-y-2">
-        <h2 className="font-medium">Transcript</h2>
-        <TranscriptEditor meeting={meeting} />
-      </section>
+      {meeting.payStatus === "PAID" ? (
+        <>
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-medium">Transcript</h2>
+              <button
+                className="rounded border px-3 py-1.5 text-sm"
+                onClick={async () => {
+                  if (!confirm("Re-run full transcription? This may override your current transcript edits.")) return;
+                  setActionMsg("Submitted: retranscribe job enqueued. Waiting for worker…");
+                  try {
+                    const res = await fetch(`/api/meetings/${meeting.id}/transcript/regenerate`, { method: "POST" });
+                    const dataUnknown = (await res.json().catch(() => ({} as unknown))) as unknown;
+                    const data = dataUnknown as { error?: string };
+                    if (!res.ok) throw new Error(data.error || `Request failed: ${res.status}`);
 
-      <section className="space-y-2">
-        <h2 className="font-medium">Minutes</h2>
-        <pre className="rounded border p-3 text-xs overflow-auto bg-neutral-50 whitespace-pre-wrap">{(
-          meeting as unknown as { minutes?: { minutesText?: string } }
-        ).minutes?.minutesText ?? "(not ready)"}</pre>
-      </section>
+                    // Optimistic UI: reflect queued state immediately.
+                    setMeeting((m) => (m ? { ...m, status: "RETRANSCRIBE_REQUESTED" } : m));
+
+                    // Re-fetch soon to pick up TRANSCRIBING/DONE.
+                    setTimeout(() => load().catch(() => {}), 800);
+                    setTimeout(() => load().catch(() => {}), 2500);
+                    setActionMsg("Submitted: retranscribing in background (check Status: TRANSCRIBING)." );
+                  } catch (e: unknown) {
+                    const msg = e instanceof Error ? e.message : String(e);
+                    setActionMsg(`Retranscribe failed: ${msg}`);
+                    alert(`Retranscribe failed: ${msg}`);
+                  }
+                }}
+                type="button"
+              >
+                Retranscribe (full)
+              </button>
+            </div>
+            <TranscriptEditor
+              key={(() => {
+                const t = meeting.transcript as unknown as { id?: string } | undefined;
+                return t?.id || meeting.id;
+              })()}
+              meeting={meeting}
+              audioSrc={`/api/meetings/${meeting.id}/audio`}
+            />
+          </section>
+
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-medium">Downloads</h2>
+              <div className="flex items-center gap-3">
+                {meeting.expiresAt ? (
+                  <span className="text-xs text-neutral-600">
+                    {(() => {
+                      const exp = new Date(meeting.expiresAt!).getTime();
+                      const ms = exp - now;
+                      if (ms <= 0) return t("meeting.downloadsExpired");
+                      const s = Math.floor(ms / 1000);
+                      const d = Math.floor(s / 86400);
+                      const h = Math.floor((s % 86400) / 3600);
+                      const m = Math.floor((s % 3600) / 60);
+                      return `${t("meeting.downloadsRemaining")}: ${d}d ${h}h ${m}m`;
+                    })()}
+                  </span>
+                ) : null}
+                <div className="flex items-center gap-3">
+                  <a className="text-sm underline" href={`/api/meetings/${meeting.id}/transcript.docx`} target="_blank" rel="noreferrer">
+                    Transcript (Word)
+                  </a>
+                  <a className="text-sm underline" href={`/api/meetings/${meeting.id}/minutes.docx`} target="_blank" rel="noreferrer">
+                    Minutes (Word)
+                  </a>
+                </div>
+              </div>
+            </div>
+            <pre className="rounded border border-neutral-200 dark:border-neutral-800 p-3 text-xs overflow-auto bg-neutral-50 dark:bg-neutral-900 whitespace-pre-wrap">{(
+              meeting as unknown as { minutes?: { minutesText?: string } }
+            ).minutes?.minutesText ?? "(not ready)"}</pre>
+          </section>
+        </>
+      ) : (
+        <section className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="font-medium">{t("meeting.locked")}</div>
+            <span
+              className={`text-xs px-2 py-1 rounded border ${
+                meeting.status === "DONE" ? "bg-green-50 text-green-800 border-green-200" : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {meeting.status === "DONE" ? t("meeting.readyPay") : t("meeting.processing")}
+            </span>
+          </div>
+
+          <div className="text-sm text-neutral-600">
+            {t("meeting.flow") || "Flow: Upload → Processing → Pay €3.99 → Unlock full content + downloads (valid for 7 days)."}
+          </div>
+
+          {/* Blurred preview */}
+          <div className="relative rounded border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-3 overflow-hidden">
+            {meeting.minutesPreview ? (
+              <>
+                <div className="mb-2 text-[11px] text-neutral-600">
+                  Preview (first ~10% only)
+                </div>
+                <pre className="text-xs whitespace-pre-wrap blur-sm select-none">{meeting.minutesPreview}</pre>
+              </>
+            ) : (
+              <div className="text-sm text-neutral-600">
+                {meeting.status === "DONE" ? "Minutes are not ready (or failed). Please refresh later." : "Minutes are being generated. Preview will appear shortly."}
+              </div>
+            )}
+
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="rounded bg-white/90 dark:bg-neutral-950/90 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm">{t("meeting.payToUnlock")}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button onClick={pay} disabled={paying} className="rounded bg-black text-white px-3 py-2 disabled:opacity-40">
+              {paying ? t("meeting.paying") : t("meeting.pay")}
+            </button>
+            <button onClick={load} className="rounded border px-3 py-2 text-sm">{t("common.refresh")}</button>
+            {shouldPoll ? <span className="text-xs text-neutral-500">{t("meeting.autoRefreshing")}</span> : null}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

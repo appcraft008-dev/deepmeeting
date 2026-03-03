@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import ThemeToggle from "./ThemeToggle";
+import LanguageToggle from "./LanguageToggle";
+import { I18nProvider } from "@/lib/i18n";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,10 +27,22 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}>
+        {/* Apply persisted theme ASAP to reduce flash */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(() => { try { const t = localStorage.getItem('theme'); const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches; const theme = (t === 'light' || t === 'dark') ? t : (prefersDark ? 'dark' : 'light'); document.documentElement.classList.toggle('dark', theme === 'dark'); } catch (e) {} })();",
+          }}
+        />
+
+        <I18nProvider>
+          <div className="fixed bottom-3 right-3 z-50 flex items-center gap-2">
+            <LanguageToggle />
+            <ThemeToggle />
+          </div>
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

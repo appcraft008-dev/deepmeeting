@@ -4,15 +4,116 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
 
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
 
-  const meeting = await prisma.meeting.findUnique({
+  // First fetch
+  let meeting = await prisma.meeting.findUnique({
     where: { id },
     include: { transcript: true, minutes: true },
   });
 
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
 
-  return NextResponse.json({ meeting });
+  // Fallback unlock path:
+  // When user returns from Stripe with ?paid=1 but webhook forwarding is down,
+  // verify the Checkout Session and mark PAID.
+  const paidFlag = req.nextUrl.searchParams.get("paid") === "1";
+  if (paidFlag && meeting.payStatus !== "PAID" && meeting.stripeSessionId) {
+    try {
+      const { default: Stripe } = await import("stripe");
+      const stripeKey = process.env.STRIPE_SECRET_KEY;
+      if (!stripeKey) throw new Error("Missing STRIPE_SECRET_KEY");
+
+      const stripe = new Stripe(stripeKey);
+      const session = await stripe.checkout.sessions.retrieve(meeting.stripeSessionId);
+
+      if (session.payment_status === "paid") {
+        const paidAt = session.created ? new Date(session.created * 1000) : new Date();
+        await prisma.meeting.update({
+          where: { id: meeting.id },
+          data: { payStatus: "PAID", paidAt },
+        });
+
+        // Re-fetch after update so response includes unlocked content.
+        meeting = await prisma.meeting.findUnique({
+          where: { id },
+          include: { transcript: true, minutes: true },
+        });
+      }
+    } catch {
+      // Best-effort only: ignore and let polling/webhook handle it.
+    }
+  }
+
+  // Enforce paywall at the API layer.
+  const unlocked = meeting.payStatus === "PAID";
+
+  const minutesText = meeting.minutes?.minutesText ?? "";
+  // Preview: ~10% of content, capped at 450 chars (and at least 120 chars when possible).
+  const previewTarget = minutesText ? Math.min(450, Math.max(120, Math.ceil(minutesText.length * 0.1))) : 0;
+  const minutesPreview = minutesText ? (minutesText.length > previewTarget ? `${minutesText.slice(0, previewTarget)}…` : minutesText) : "";
+
+  const expiresAt = meeting.paidAt ? new Date(meeting.paidAt.getTime() + 7 * 24 * 60 * 60 * 1000) : null;
+
+  // During (re)transcribing/repairing, hide transcript to avoid editing stale content.
+  let transcriptView = unlocked && meeting.status === "DONE" ? meeting.transcript : null;
+  if (transcriptView) {
+    try {
+      const { composeTranscriptView } = await import("@/lib/composeTranscriptView");
+      const view = await composeTranscriptView(meeting.id);
+      transcriptView = {
+        ...transcriptView,
+        editedJson: {
+          ...(transcriptView.editedJson as unknown as Record<string, unknown>),
+          segments: view.segments,
+          wordPatches: view.wordPatches,
+        },
+      };
+    } catch {
+      // best-effort: fall back to stored transcript
+    }
+  }
+
+  const queueConcurrency = 2;
+  let queueAheadPaid: number | null = null;
+  try {
+    const activeStatuses = [
+      "UPLOADED",
+      "RETRANSCRIBE_REQUESTED",
+      "TRANSCRIBING",
+      "NORMALIZING",
+      "REPAIRING",
+      "TRANSCRIBED",
+      "SUMMARIZING",
+    ] as const;
+
+    if (meeting.payStatus === "PAID" && meeting.paidAt && activeStatuses.includes(meeting.status as unknown as (typeof activeStatuses)[number])) {
+      // Our worker prioritizes larger paidAt first (paidAt desc). So "ahead" means later-paid jobs.
+      queueAheadPaid = await prisma.meeting.count({
+        where: {
+          payStatus: "PAID",
+          paidAt: { gt: meeting.paidAt },
+          status: { in: activeStatuses as unknown as string[] },
+        },
+      });
+    } else {
+      queueAheadPaid = 0;
+    }
+  } catch {
+    queueAheadPaid = null;
+  }
+
+  const safeMeeting = {
+    ...meeting,
+    unlocked,
+    expiresAt: expiresAt ? expiresAt.toISOString() : null,
+    minutesPreview,
+    transcript: transcriptView,
+    minutes: unlocked ? meeting.minutes : null,
+    queueAheadPaid,
+    queueConcurrency,
+  };
+
+  return NextResponse.json({ meeting: safeMeeting });
 }

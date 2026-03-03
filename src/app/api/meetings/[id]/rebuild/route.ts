@@ -1,0 +1,52 @@
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+import { prisma } from "@/lib/db";
+import { normalizeDeepgram } from "@/lib/transcriptNormalize";
+import type { DeepgramResult } from "@/lib/deepgram";
+
+function buildTranscriptText(segments: Array<{ speakerRaw: string; text: string }>) {
+  return segments
+    .map((s) => `${s.speakerRaw}: ${String(s.text || "").trim()}`)
+    .filter(Boolean)
+    .join("\n");
+}
+
+export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+
+  const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
+  if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!meeting.transcript) return NextResponse.json({ error: "no transcript to rebuild" }, { status: 409 });
+
+  // transcript.rawJson is our normalized doc; it contains deepgram raw payload under `.raw`.
+  const doc = meeting.transcript.rawJson as unknown as { raw?: unknown };
+  const deepgramRaw = doc.raw;
+  if (!deepgramRaw) return NextResponse.json({ error: "missing deepgram raw payload" }, { status: 409 });
+
+  const normalized = normalizeDeepgram(deepgramRaw as unknown as DeepgramResult);
+
+  await prisma.transcript.update({
+    where: { meetingId: id },
+    data: {
+      rawJson: normalized as unknown as Record<string, unknown>,
+      editedJson: { provider: normalized.provider, diarized: normalized.diarized, segments: normalized.segments },
+    },
+  });
+
+  // Also rebuild minutes into a usable (non-empty) default:
+  // not a true LLM summary yet, but at least provides a readable minutes-style record.
+  const transcriptText = buildTranscriptText(normalized.segments);
+
+  const minutesText = `MEETING META\nTime: ${meeting.meetingAt.toISOString()}\nLocation: ${meeting.location || "(unspecified)"}\nAttendees: ${meeting.attendees}\n\nMINUTES (basic)\n(Note: AI minutes may not be enabled for this path.)\n\n${transcriptText || "(no transcript)"}\n`;
+
+  await prisma.minutes.upsert({
+    where: { meetingId: id },
+    create: { meetingId: id, outputLang: "auto", minutesText, followUps: null },
+    update: { outputLang: "auto", minutesText, followUps: null },
+  });
+
+  return NextResponse.json({ ok: true, segments: normalized.segments.length });
+}

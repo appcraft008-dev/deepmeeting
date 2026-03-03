@@ -26,8 +26,15 @@ model Meeting {
   status   String   @default("UPLOADED")
   error    String?
 
+  // Payments
+  payStatus       String   @default("UNPAID") // UNPAID | PAID | REFUNDED
+  stripeSessionId String?
+  paidAt          DateTime?
+
   transcript Transcript?
   minutes   Minutes?
+  repairTasks  RepairTask[]
+  repairPatches RepairPatch[]
 }
 
 model Transcript {
@@ -50,7 +57,49 @@ model Minutes {
   meetingId String   @unique
   meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
 
-  outputLang String  // default = audio language; can be changed
+  outputLang  String // default = audio language; can be changed
   minutesText String
-  followUps Json?
+  followUps   Json?
+}
+
+model RepairTask {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  kind     String // SEG_GAP | NO_WORDS | SPARSE
+  fromSec  Float
+  toSec    Float
+  priority Int    @default(0)
+
+  status    String @default("PENDING") // PENDING | RUNNING | DONE | ERROR
+  attempts  Int    @default(0)
+  lastError String?
+  resultJson Json?
+
+  @@index([meetingId, status, priority])
+}
+model RepairPatch {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  kind      String   // SEG_GAP | NO_WORDS | SPARSE
+  fromSec   Float
+  toSec     Float
+  engine    String   // openai | deepgram
+
+  segments  Json
+  words     Json
+
+  // Optional diagnostics
+  meta      Json?
+
+  @@index([meetingId])
+  @@index([meetingId, fromSec, toSec])
 }

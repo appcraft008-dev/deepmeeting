@@ -1,0 +1,21 @@
+model RepairPatch {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  meetingId String
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  kind      String   // SEG_GAP | NO_WORDS | SPARSE
+  fromSec   Float
+  toSec     Float
+  engine    String   // openai | deepgram
+
+  segments  Json
+  words     Json
+
+  // Optional diagnostics
+  meta      Json?
+
+  @@index([meetingId])
+  @@index([meetingId, fromSec, toSec])
+}

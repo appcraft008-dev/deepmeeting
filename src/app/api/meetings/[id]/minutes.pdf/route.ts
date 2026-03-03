@@ -1,0 +1,82 @@
+import { NextRequest } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+import { prisma } from "@/lib/db";
+import puppeteer from "puppeteer-core";
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+function escapeHtml(s: string) {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+
+  const meeting = await prisma.meeting.findUnique({
+    where: { id },
+    include: { minutes: true },
+  });
+
+  if (!meeting) return new Response("not found", { status: 404 });
+  if (meeting.payStatus !== "PAID") return new Response("payment required", { status: 402 });
+  if (!meeting.paidAt || Date.now() - meeting.paidAt.getTime() > SEVEN_DAYS_MS) {
+    return new Response("download expired", { status: 410 });
+  }
+
+  const minutesText = meeting.minutes?.minutesText || "(minutes not ready)";
+
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(meeting.title || "DeepMeeting")}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif; margin: 40px; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    .meta { color: #666; font-size: 11px; margin-bottom: 18px; }
+    pre { white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(meeting.title || "DeepMeeting")}</h1>
+  <div class="meta">Meeting ID: ${escapeHtml(meeting.id)}<br/>Paid at: ${escapeHtml(meeting.paidAt.toISOString())}</div>
+  <pre>${escapeHtml(minutesText)}</pre>
+</body>
+</html>`;
+
+  let browser: puppeteer.Browser | null = null;
+  try {
+    browser = await puppeteer.launch({
+      executablePath: CHROME_PATH,
+      headless: true,
+      args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    });
+
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "networkidle0" });
+
+    const pdf = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      margin: { top: "16mm", right: "16mm", bottom: "16mm", left: "16mm" },
+    });
+
+    return new Response(pdf, {
+      headers: {
+        "content-type": "application/pdf",
+        "content-disposition": `attachment; filename=deepmeeting-${meeting.id}.pdf`,
+      },
+    });
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+  }
+}

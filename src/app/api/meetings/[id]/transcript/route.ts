@@ -17,9 +17,19 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
   if (!meeting || !meeting.transcript) return NextResponse.json({ error: "transcript not found" }, { status: 404 });
 
+  // Store user edits separately so auto-repair patches never get overwritten.
+  // IMPORTANT: do not drop other editedJson fields (e.g. wordPatches) when saving.
+  const prev = (meeting.transcript.editedJson || {}) as Record<string, unknown>;
   await prisma.transcript.update({
     where: { meetingId: meeting.id },
-    data: { editedJson: { provider: meeting.transcript.provider, diarized: meeting.transcript.diarized, segments: payload.segments as unknown[] } },
+    data: {
+      editedJson: {
+        ...prev,
+        provider: meeting.transcript.provider,
+        diarized: meeting.transcript.diarized,
+        userSegments: payload.segments as unknown[],
+      },
+    },
   });
 
   return NextResponse.json({ ok: true });

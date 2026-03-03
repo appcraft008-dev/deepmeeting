@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 type MeetingRow = { id: string; title: string; status: string; createdAt: string };
 
 export default function Home() {
+  // i18n is available globally (EN/中文 toggle). Landing copy is currently EN-first.
+  // const { t } = useI18n();
   const [title, setTitle] = useState("");
   const [attendees, setAttendees] = useState("");
   const [meetingAt, setMeetingAt] = useState("");
@@ -45,49 +47,182 @@ export default function Home() {
   const canSubmit = useMemo(() => !!title && !!attendees && !!meetingAt && !!file && !busy, [title, attendees, meetingAt, file, busy]);
 
   return (
-    <main className="mx-auto max-w-3xl p-6 space-y-10">
-      <section className="space-y-2">
-        <h1 className="text-2xl font-semibold">DeepMeeting (local)</h1>
-        <p className="text-sm text-neutral-600">Upload audio → Transcription (original language) → Minutes (default: original language; optional translation).</p>
+    <main className="mx-auto max-w-5xl p-6 space-y-16">
+      {/* Hero */}
+      <section className="grid gap-10 md:grid-cols-2 md:items-center">
+        <div className="space-y-4">
+          <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 dark:border-neutral-800 px-3 py-1 text-xs text-neutral-600">
+            Word-level playback · Speaker labels · DOCX exports
+          </div>
+          <h1 className="text-4xl md:text-5xl font-semibold tracking-tight">Transcribe, summarize, and export meeting notes—fast.</h1>
+          <p className="text-sm md:text-base text-neutral-600">
+            Upload audio. Get an accurate transcript with speaker labels, word-level playback, and minutes in the original language.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <a href="#upload" className="rounded bg-black text-white px-4 py-2 text-sm">
+              Upload audio
+            </a>
+            <a href="#how" className="rounded border px-4 py-2 text-sm">
+              See how it works
+            </a>
+          </div>
+          <div className="text-xs text-neutral-500">
+            Typical 1-hour audio in ~12–15 minutes · Downloads valid for 7 days after payment
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-4">
+          <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white/70 dark:bg-neutral-950/50 p-4">
+            <div className="text-xs text-neutral-500">Preview</div>
+            <div className="mt-2 space-y-2">
+              <div className="rounded border border-neutral-200 dark:border-neutral-800 p-2">
+                <div className="text-xs text-neutral-500">Minutes</div>
+                <div className="text-sm">Decisions · Summary · Action items</div>
+              </div>
+              <div className="rounded border border-neutral-200 dark:border-neutral-800 p-2">
+                <div className="text-xs text-neutral-500">Transcript</div>
+                <div className="text-sm">Speaker labels · Editable · Word highlight</div>
+              </div>
+              <div className="rounded border border-neutral-200 dark:border-neutral-800 p-2">
+                <div className="text-xs text-neutral-500">Export</div>
+                <div className="text-sm">Transcript.docx + Minutes.docx</div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <section className="rounded-lg border p-4 space-y-4">
-        <h2 className="font-medium">New meeting</h2>
-        <form className="space-y-3" onSubmit={onSubmit}>
+      {/* Social proof / stats */}
+      <section className="grid gap-3 md:grid-cols-4">
+        {[
+          { k: "~12 min", v: "per 1h audio (typical)" },
+          { k: "Auto", v: "speaker diarization" },
+          { k: "Auto", v: "language detection" },
+          { k: "DOCX", v: "exports (transcript + minutes)" },
+        ].map((x) => (
+          <div key={x.v} className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
+            <div className="text-xl font-semibold">{x.k}</div>
+            <div className="text-xs text-neutral-600">{x.v}</div>
+          </div>
+        ))}
+      </section>
+
+      {/* Upload */}
+      <section id="upload" className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-6 space-y-4">
+        <div className="space-y-1">
+          <h2 className="text-xl font-semibold">Start a new meeting</h2>
+          <div className="text-sm text-neutral-600">Upload audio → processing → pay to unlock downloads.</div>
+        </div>
+        <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
           <label className="space-y-1 block">
             <div className="text-sm">Title</div>
-            <input className="w-full rounded border p-2" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
 
           <label className="space-y-1 block">
-            <div className="text-sm">Meeting time (manual)</div>
-            <input className="w-full rounded border p-2" value={meetingAt} onChange={(e) => setMeetingAt(e.target.value)} placeholder="2026-02-05 10:00" />
+            <div className="text-sm">Meeting time</div>
+            <input className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2" value={meetingAt} onChange={(e) => setMeetingAt(e.target.value)} placeholder="2026-02-05 10:00" />
           </label>
 
-          <label className="space-y-1 block">
+          <label className="space-y-1 block md:col-span-2">
             <div className="text-sm">Attendees (comma-separated)</div>
-            <input className="w-full rounded border p-2" value={attendees} onChange={(e) => setAttendees(e.target.value)} placeholder="Alice, Bob" />
+            <input className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2" value={attendees} onChange={(e) => setAttendees(e.target.value)} placeholder="Alice, Bob" />
           </label>
 
-          <label className="space-y-1 block">
+          <label className="space-y-1 block md:col-span-2">
             <div className="text-sm">Audio file</div>
             <input className="w-full" type="file" accept="audio/*" onChange={(e) => setFile(e.target.files?.[0] || null)} />
           </label>
 
-          <button disabled={!canSubmit} className="rounded bg-black text-white px-3 py-2 disabled:opacity-40">
-            {busy ? "Uploading…" : "Upload"}
-          </button>
+          <div className="md:col-span-2 flex items-center gap-3">
+            <button disabled={!canSubmit} className="rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40">
+              {busy ? "Uploading…" : "Upload"}
+            </button>
+            <div className="text-xs text-neutral-500">Minutes are generated in the original language (auto-detected).</div>
+          </div>
         </form>
       </section>
 
+      {/* How it works */}
+      <section id="how" className="space-y-4">
+        <h2 className="text-2xl font-semibold">How it works</h2>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
+            <div className="font-medium">1) Upload</div>
+            <div className="text-sm text-neutral-600">Upload an audio file (m4a/mp3/wav).</div>
+          </div>
+          <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
+            <div className="font-medium">2) Processing</div>
+            <div className="text-sm text-neutral-600">Transcript + minutes are generated automatically.</div>
+          </div>
+          <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
+            <div className="font-medium">3) Unlock & Download</div>
+            <div className="text-sm text-neutral-600">Pay to unlock DOCX exports (valid for 7 days).</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing */}
+      <section id="pricing" className="space-y-4">
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="text-2xl font-semibold">Pricing</h2>
+          <div className="text-sm text-neutral-600">Simple, by audio length.</div>
+        </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5">
+            <div className="text-sm text-neutral-500">Up to 2 hours</div>
+            <div className="text-3xl font-semibold">€3.99</div>
+            <ul className="mt-3 text-sm text-neutral-700 dark:text-neutral-300 list-disc pl-5 space-y-1">
+              <li>Transcript + minutes</li>
+              <li>Speaker labels + manual edits</li>
+              <li>DOCX exports</li>
+            </ul>
+          </div>
+          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5">
+            <div className="text-sm text-neutral-500">2–5 hours</div>
+            <div className="text-3xl font-semibold">€7.99</div>
+            <ul className="mt-3 text-sm text-neutral-700 dark:text-neutral-300 list-disc pl-5 space-y-1">
+              <li>Same features</li>
+              <li>Higher processing load</li>
+            </ul>
+          </div>
+          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5">
+            <div className="text-sm text-neutral-500">Over 5 hours</div>
+            <div className="text-3xl font-semibold">Not supported</div>
+            <div className="mt-3 text-sm text-neutral-600">Please split the file and upload again.</div>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section id="faq" className="space-y-4">
+        <h2 className="text-2xl font-semibold">FAQ</h2>
+        <div className="space-y-2">
+          {[
+            {
+              q: "Which languages are supported?",
+              a: "Transcription and minutes are generated in the original language (auto-detected).",
+            },
+            { q: "Can I edit speakers and keep exports consistent?", a: "Yes. Exports are generated from the same composed view you see in the UI." },
+            { q: "How long do downloads stay available?", a: "7 days after payment." },
+          ].map((x) => (
+            <details key={x.q} className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
+              <summary className="cursor-pointer font-medium">{x.q}</summary>
+              <div className="mt-2 text-sm text-neutral-600">{x.a}</div>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* Recent meetings */}
       <section className="space-y-3">
-        <h2 className="font-medium">Recent meetings</h2>
-        <div className="rounded-lg border divide-y">
+        <h2 className="text-2xl font-semibold">Recent meetings</h2>
+        <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800">
           {meetings.length === 0 ? (
             <div className="p-4 text-sm text-neutral-600">No meetings yet.</div>
           ) : (
             meetings.map((m) => (
-              <a key={m.id} href={`/meetings/${m.id}`} className="block p-4 hover:bg-neutral-50">
+              <a key={m.id} href={`/meetings/${m.id}`} className="block p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="font-medium">{m.title}</div>
@@ -98,6 +233,17 @@ export default function Home() {
               </a>
             ))
           )}
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white p-8">
+        <div className="max-w-2xl space-y-3">
+          <div className="text-2xl font-semibold">Stop replaying meetings. Get searchable notes in minutes.</div>
+          <div className="text-sm text-white/85">Transcript + minutes + DOCX exports. Auto language detection. Speaker labels.</div>
+          <a href="#upload" className="inline-block rounded bg-white text-black px-4 py-2 text-sm">
+            Upload audio
+          </a>
         </div>
       </section>
     </main>
