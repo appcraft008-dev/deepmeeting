@@ -33,7 +33,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@v4
@@ -57,43 +57,30 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
 
           PORT_OPT=""
-          if [ -n "${VPS_PORT:-}" ]; then PORT_OPT="-p ${VPS_PORT}"; fi
-
-          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} 'bash -s' <<REMOTE
-          set -euo pipefail
-          DEPLOY_DIR="/opt/deepmeeting/staging/app"
-          REPO_SSH="git@github.com:appcraft008-dev/deepmeeting.git"
-          mkdir -p /opt/deepmeeting/staging
-
-          mkdir -p /root/.ssh
-          chmod 700 /root/.ssh
-
-          # Reuse the same private key (stored in GitHub Actions secret) for pulling this private repo via Deploy Key.
-          # NOTE: This key's public half is registered as a Deploy Key on the deepmeeting repo.
-          cat >/root/.ssh/deepmeeting_github <<'KEY'
-$VPS_SSH_KEY
-KEY
-          chmod 600 /root/.ssh/deepmeeting_github
-          ssh-keyscan -t ed25519 github.com >> /root/.ssh/known_hosts 2>/dev/null || true
-          chmod 600 /root/.ssh/known_hosts
-
-          export GIT_SSH_COMMAND="ssh -i /root/.ssh/deepmeeting_github -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
-
-          if [ ! -d "${DEPLOY_DIR}/.git" ]; then
-            rm -rf "${DEPLOY_DIR}" || true
-            git clone "$REPO_SSH" "${DEPLOY_DIR}"
+          SCP_PORT_OPT=""
+          if [ -n "${VPS_PORT:-}" ]; then
+            PORT_OPT="-p ${VPS_PORT}"
+            SCP_PORT_OPT="-P ${VPS_PORT}"
           fi
 
-          cd "${DEPLOY_DIR}"
-          git fetch origin
-          git checkout staging
-          git reset --hard origin/staging
+          tar czf /tmp/deepmeeting-src.tgz --exclude=.git .
+          scp -o StrictHostKeyChecking=accept-new $SCP_PORT_OPT -i ~/.ssh/id_ed25519 /tmp/deepmeeting-src.tgz ${VPS_USER}@${VPS_HOST}:/tmp/deepmeeting-src.tgz
 
-          if [ ! -f .env ]; then
-            echo "ERROR: ${DEPLOY_DIR}/.env not found. Create it on the VPS (secrets + DATABASE_URL)." >&2
-            exit 2
-          fi
+          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} "bash -lc '
+            set -euo pipefail
+            DEPLOY_DIR="${DEPLOY_DIR}"
+            mkdir -p /opt/deepmeeting/staging
+            mkdir -p "$DEPLOY_DIR"
 
-          docker compose -f docker-compose.staging.yml up -d --build
-          docker image prune -f >/dev/null 2>&1 || true
-          REMOTE
+            tar xzf /tmp/deepmeeting-src.tgz -C "$DEPLOY_DIR"
+            rm -f /tmp/deepmeeting-src.tgz
+
+            cd "$DEPLOY_DIR"
+            if [ ! -f .env ]; then
+              echo "ERROR: $DEPLOY_DIR/.env not found. Create it on the VPS (secrets + DATABASE_URL)." >&2
+              exit 2
+            fi
+
+            docker compose -f docker-compose.staging.yml up -d --build
+            docker image prune -f >/dev/null 2>&1 || true
+          '"
