@@ -82,6 +82,6 @@ jobs:
             exit 2
           fi
 
-          docker compose -f docker-compose.staging.yml up -d --build
+          docker compose -p deepmeeting_staging -f docker-compose.staging.yml up -d --build
           docker image prune -f >/dev/null 2>&1 || true
           REMOTE
