@@ -59,14 +59,29 @@ jobs:
           PORT_OPT=""
           if [ -n "${VPS_PORT:-}" ]; then PORT_OPT="-p ${VPS_PORT}"; fi
 
-          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} 'bash -s' <<'REMOTE'
+          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} 'bash -s' <<REMOTE
           set -euo pipefail
           DEPLOY_DIR="/opt/deepmeeting/production/app"
+          REPO_SSH="git@github.com:appcraft008-dev/deepmeeting.git"
           mkdir -p /opt/deepmeeting/production
+
+          mkdir -p /root/.ssh
+          chmod 700 /root/.ssh
+
+          # Reuse the same private key (stored in GitHub Actions secret) for pulling this private repo via Deploy Key.
+          # NOTE: This key's public half is registered as a Deploy Key on the deepmeeting repo.
+          cat >/root/.ssh/deepmeeting_github <<'KEY'
+$VPS_SSH_KEY
+KEY
+          chmod 600 /root/.ssh/deepmeeting_github
+          ssh-keyscan -t ed25519 github.com >> /root/.ssh/known_hosts 2>/dev/null || true
+          chmod 600 /root/.ssh/known_hosts
+
+          export GIT_SSH_COMMAND="ssh -i /root/.ssh/deepmeeting_github -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
 
           if [ ! -d "${DEPLOY_DIR}/.git" ]; then
             rm -rf "${DEPLOY_DIR}" || true
-            git clone https://github.com/appcraft008-dev/deepmeeting.git "${DEPLOY_DIR}"
+            git clone "$REPO_SSH" "${DEPLOY_DIR}"
           fi
 
           cd "${DEPLOY_DIR}"
