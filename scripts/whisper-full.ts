@@ -41,7 +41,7 @@ async function main() {
   if (dur > budgetOpenAiSec) throw new Error(`budget exceeded: dur=${dur.toFixed(1)}s > ${budgetOpenAiSec}s`);
   let sentSec = 0;
 
-  const lang = process.env.OPENAI_ASR_LANGUAGE || "en";
+  const lang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
 
   type Seg = { startSec: number; endSec: number; speakerRaw: string; text: string };
   // NOTE: this ad-hoc script is whisper-only and does not diarize speakers.

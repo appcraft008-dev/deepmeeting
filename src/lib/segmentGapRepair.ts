@@ -84,7 +84,7 @@ export async function repairSegmentGapsFromAudio(opts: {
     gapThresholdSec = 5,
     maxGaps = 8,
     paddingSec = 0.8,
-    language = process.env.OPENAI_ASR_LANGUAGE || "en",
+    language = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined,
   } = opts;
 
   const segs = (segments || []).slice().sort((a, b) => a.startSec - b.startSec);

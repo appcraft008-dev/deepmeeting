@@ -71,7 +71,8 @@ async function main() {
   const to = toSec + padding;
 
   const wav = await ffmpegSliceToWavBuffer({ inputPath: audioPath, fromSec: from, toSec: to, loudnorm: true });
-  const oai = await openaiTranscribeVerbose({ audioWav: wav, language: process.env.OPENAI_ASR_LANGUAGE || "en" });
+  const lang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
+  const oai = await openaiTranscribeVerbose({ audioWav: wav, language: lang });
 
   const segs = (oai.segments.length
     ? oai.segments

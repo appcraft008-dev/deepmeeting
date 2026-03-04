@@ -306,7 +306,7 @@ export async function repairTranscriptGapsFromAudio(opts: {
         if (openaiUsedGaps >= openaiMaxGaps) return;
         if (openaiUsedSec + (to - from) > openaiMaxTotalSec) return;
 
-        const lang = process.env.OPENAI_ASR_LANGUAGE || "en";
+        const lang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
         const openaiTranscribeVerbose = getOpenAITranscribeVerbose();
         const oai = await openaiTranscribeVerbose({ audioWav: wav, language: lang });
 

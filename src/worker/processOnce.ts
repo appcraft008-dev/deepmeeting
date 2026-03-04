@@ -127,7 +127,8 @@ export async function processOnce() {
       if (dur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${dur.toFixed(1)}s > ${budgetOpenAiSec}s`);
       let sentSec = 0;
 
-      const lang = process.env.OPENAI_ASR_LANGUAGE || "en";
+      // If unset, do NOT force a language — let the ASR model auto-detect.
+      const lang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
 
       type Seg = { startSec: number; endSec: number; speakerRaw: string; text: string };
       type Word = { start: number; end: number; word?: string; punctuated_word?: string; speaker?: number };
@@ -339,7 +340,7 @@ export async function processOnce() {
       const { pseudoWordsFromText } = await import("../lib/pseudoWords");
       const { getAudioDurationSec } = await import("../lib/audioInfo");
 
-      const lang = process.env.OPENAI_ASR_LANGUAGE || "en";
+      const lang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
 
       const maxGapWindows = Number(process.env.MAINFLOW_WHISPER_MAX_WINDOWS || 6);
       let usedGapWindows = 0;
@@ -441,7 +442,7 @@ export async function processOnce() {
     const { openaiTranscribeVerbose } = await import("../lib/openaiAudio");
     const { pseudoWordsFromText } = await import("../lib/pseudoWords");
 
-    const lang = process.env.OPENAI_ASR_LANGUAGE || "en";
+    const lang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
     const maxWindows = Number(process.env.MAINFLOW_WHISPER_MAX_WINDOWS || 6);
     let usedWindows = 0;
 
