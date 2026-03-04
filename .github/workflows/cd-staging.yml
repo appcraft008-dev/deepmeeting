@@ -59,23 +59,26 @@ jobs:
           PORT_OPT=""
           if [ -n "${VPS_PORT:-}" ]; then PORT_OPT="-p ${VPS_PORT}"; fi
 
-          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} "bash -lc '
-            set -euo pipefail
-            mkdir -p /opt/deepmeeting/staging
-            if [ ! -d "${DEPLOY_DIR}/.git" ]; then
-              rm -rf "${DEPLOY_DIR}" || true
-              git clone https://github.com/appcraft008-dev/deepmeeting.git "${DEPLOY_DIR}"
-            fi
-            cd "${DEPLOY_DIR}"
-            git fetch origin
-            git checkout staging
-            git reset --hard origin/staging
+          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          DEPLOY_DIR="/opt/deepmeeting/staging/app"
+          mkdir -p /opt/deepmeeting/staging
 
-            if [ ! -f .env ]; then
-              echo "ERROR: ${DEPLOY_DIR}/.env not found. Create it on the VPS (secrets + DATABASE_URL)." >&2
-              exit 2
-            fi
+          if [ ! -d "${DEPLOY_DIR}/.git" ]; then
+            rm -rf "${DEPLOY_DIR}" || true
+            git clone https://github.com/appcraft008-dev/deepmeeting.git "${DEPLOY_DIR}"
+          fi
 
-            docker compose -f docker-compose.staging.yml up -d --build
-            docker image prune -f >/dev/null 2>&1 || true
-          '"
+          cd "${DEPLOY_DIR}"
+          git fetch origin
+          git checkout staging
+          git reset --hard origin/staging
+
+          if [ ! -f .env ]; then
+            echo "ERROR: ${DEPLOY_DIR}/.env not found. Create it on the VPS (secrets + DATABASE_URL)." >&2
+            exit 2
+          fi
+
+          docker compose -f docker-compose.staging.yml up -d --build
+          docker image prune -f >/dev/null 2>&1 || true
+          REMOTE
