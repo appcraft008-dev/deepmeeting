@@ -44,7 +44,11 @@ export default function Home() {
     }
   }
 
-  const canSubmit = useMemo(() => !!title && !!attendees && !!meetingAt && !!file && !busy, [title, attendees, meetingAt, file, busy]);
+  const canSubmit = useMemo(() => {
+    // Some browsers/autofill paths don't reliably trigger React onChange.
+    // onInput handlers above should help, but we also trim here.
+    return title.trim().length > 0 && attendees.trim().length > 0 && meetingAt.trim().length > 0 && !!file && !busy;
+  }, [title, attendees, meetingAt, file, busy]);
 
   return (
     <main className="mx-auto max-w-5xl p-6 space-y-16">
@@ -116,17 +120,34 @@ export default function Home() {
         <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
           <label className="space-y-1 block">
             <div className="text-sm">Title</div>
-            <input className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input
+              className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
+            />
           </label>
 
           <label className="space-y-1 block">
             <div className="text-sm">Meeting time</div>
-            <input className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2" value={meetingAt} onChange={(e) => setMeetingAt(e.target.value)} placeholder="2026-02-05 10:00" />
+            <input
+              className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
+              value={meetingAt}
+              onChange={(e) => setMeetingAt(e.target.value)}
+              onInput={(e) => setMeetingAt((e.target as HTMLInputElement).value)}
+              placeholder="2026-02-05 10:00"
+            />
           </label>
 
           <label className="space-y-1 block md:col-span-2">
             <div className="text-sm">Attendees (comma-separated)</div>
-            <input className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2" value={attendees} onChange={(e) => setAttendees(e.target.value)} placeholder="Alice, Bob" />
+            <input
+              className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
+              value={attendees}
+              onChange={(e) => setAttendees(e.target.value)}
+              onInput={(e) => setAttendees((e.target as HTMLInputElement).value)}
+              placeholder="Alice, Bob"
+            />
           </label>
 
           <label className="space-y-1 block md:col-span-2">
@@ -138,7 +159,12 @@ export default function Home() {
             <button disabled={!canSubmit} className="rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40">
               {busy ? "Uploading…" : "Upload"}
             </button>
-            <div className="text-xs text-neutral-500">Minutes are generated in the original language (auto-detected).</div>
+            <div className="text-xs text-neutral-500">
+              Minutes are generated in the original language (auto-detected).
+              {!canSubmit && (
+                <span className="ml-2">(Need: title + attendees + meeting time + file)</span>
+              )}
+            </div>
           </div>
         </form>
       </section>
