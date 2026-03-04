@@ -64,12 +64,16 @@ jobs:
           fi
 
           # Ship source bundle (private repo -> VPS without needing GitHub auth on VPS)
-          tar czf /tmp/deepmeeting-src.tgz --exclude=.git .
-          scp -o StrictHostKeyChecking=accept-new $SCP_PORT_OPT -i ~/.ssh/id_ed25519 /tmp/deepmeeting-src.tgz ${VPS_USER}@${VPS_HOST}:/tmp/deepmeeting-src.tgz
+          BUNDLE_ID="${GITHUB_RUN_ID:-$$}"
+          LOCAL_TGZ="/tmp/deepmeeting-src-${BUNDLE_ID}.tgz"
+          REMOTE_TGZ="/tmp/deepmeeting-src-${BUNDLE_ID}.tgz"
+          tar czf "$LOCAL_TGZ" --exclude=.git .
+          scp -o StrictHostKeyChecking=accept-new $SCP_PORT_OPT -i ~/.ssh/id_ed25519 "$LOCAL_TGZ" ${VPS_USER}@${VPS_HOST}:"$REMOTE_TGZ"
 
-          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} 'bash -s' <<'REMOTE'
+          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} 'bash -s' <<REMOTE
           set -euo pipefail
           DEPLOY_DIR="/opt/deepmeeting/production/app"
+          REMOTE_TGZ="$REMOTE_TGZ"
 
           mkdir -p /opt/deepmeeting/production
           mkdir -p "$DEPLOY_DIR"
@@ -77,8 +81,8 @@ jobs:
           TMP_DIR="/tmp/deepmeeting-src"
           rm -rf "$TMP_DIR"
           mkdir -p "$TMP_DIR"
-          tar xzf /tmp/deepmeeting-src.tgz -C "$TMP_DIR"
-          rm -f /tmp/deepmeeting-src.tgz
+          tar xzf "$REMOTE_TGZ" -C "$TMP_DIR"
+          rm -f "$REMOTE_TGZ"
 
           # Sync code into deploy dir but preserve local secrets/data
           rsync -a --delete \
