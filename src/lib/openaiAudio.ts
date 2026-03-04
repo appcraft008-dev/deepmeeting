@@ -22,7 +22,8 @@ export async function openaiTranscribeVerbose(opts: {
 
   // Node 18+ has global FormData/Blob
   const form = new FormData();
-  const blob = new Blob([opts.audioWav], { type: "audio/wav" });
+  const u8 = Uint8Array.from(opts.audioWav);
+  const blob = new Blob([u8], { type: "audio/wav" });
   form.append("file", blob, "chunk.wav");
   form.append("model", model);
 

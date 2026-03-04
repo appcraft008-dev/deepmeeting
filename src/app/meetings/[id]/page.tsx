@@ -16,12 +16,13 @@ type Meeting = {
   expiresAt?: string | null;
   minutesPreview?: string;
   createdAt: string;
+  updatedAt?: string;
   meetingAt: string;
   location?: string | null;
   attendees: string;
   audioFilename: string;
-  transcript?: unknown;
-  minutes?: unknown;
+  transcript?: { editedJson?: unknown; rawJson?: unknown } | null;
+  minutes?: { minutesText?: string } | null;
   error?: string | null;
   queueAheadPaid?: number;
   queueConcurrency?: number;
@@ -152,7 +153,8 @@ export default function MeetingPage() {
           };
 
           const startMs = new Date(meeting.createdAt).getTime();
-          const endMs = meeting.status === "DONE" || meeting.status === "ERROR" ? new Date(meeting.updatedAt).getTime() : now;
+          const endIso = meeting.updatedAt || meeting.createdAt;
+          const endMs = meeting.status === "DONE" || meeting.status === "ERROR" ? new Date(endIso).getTime() : now;
           const elapsedMs = Math.max(0, endMs - startMs);
 
           return (
@@ -231,7 +233,7 @@ export default function MeetingPage() {
                 const t = meeting.transcript as unknown as { id?: string } | undefined;
                 return t?.id || meeting.id;
               })()}
-              meeting={meeting}
+              meeting={{ ...meeting, transcript: meeting.transcript ?? undefined }}
               audioSrc={`/api/meetings/${meeting.id}/audio`}
             />
           </section>

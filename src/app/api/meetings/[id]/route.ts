@@ -46,6 +46,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     }
   }
 
+  // Re-fetch above is best-effort; meeting should still exist.
+  if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+
   // Enforce paywall at the API layer.
   const unlocked = meeting.payStatus === "PAID";
 

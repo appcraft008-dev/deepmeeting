@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
 import { normalizeDeepgram } from "@/lib/transcriptNormalize";
 import type { DeepgramResult } from "@/lib/deepgram";
+import type { Prisma } from "@/generated/prisma/client";
 
 function buildTranscriptText(segments: Array<{ speakerRaw: string; text: string }>) {
   return segments
@@ -31,7 +32,7 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
   await prisma.transcript.update({
     where: { meetingId: id },
     data: {
-      rawJson: normalized as unknown as Record<string, unknown>,
+      rawJson: normalized as unknown as Prisma.InputJsonValue,
       editedJson: { provider: normalized.provider, diarized: normalized.diarized, segments: normalized.segments },
     },
   });
@@ -44,8 +45,8 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
 
   await prisma.minutes.upsert({
     where: { meetingId: id },
-    create: { meetingId: id, outputLang: "auto", minutesText, followUps: null },
-    update: { outputLang: "auto", minutesText, followUps: null },
+    create: { meetingId: id, outputLang: "auto", minutesText },
+    update: { outputLang: "auto", minutesText },
   });
 
   return NextResponse.json({ ok: true, segments: normalized.segments.length });

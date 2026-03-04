@@ -71,13 +71,14 @@ export async function deepgramTranscribe(audio: Buffer, contentType = "applicati
     const timeout = setTimeout(() => ctrl.abort(), 20 * 60_000); // 20 minutes
 
     try {
+      const body: Uint8Array = new Uint8Array(audio);
       const res = await fetch(url.toString(), {
         method: "POST",
         headers: {
           Authorization: `Token ${apiKey}`,
           "Content-Type": contentType,
         },
-        body: audio,
+        body: body as unknown as BodyInit,
         signal: ctrl.signal,
       });
 

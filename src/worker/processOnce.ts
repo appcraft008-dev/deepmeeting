@@ -2,6 +2,9 @@ import "../lib/env";
 import fs from "node:fs/promises";
 import { prisma } from "../lib/db";
 import path from "node:path";
+import type { Prisma } from "../generated/prisma/client";
+import type { DeepgramWord } from "../lib/deepgram";
+import type { RepairReport, WordPatch } from "../lib/transcriptRepair";
 
 const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
@@ -81,7 +84,19 @@ export async function processOnce() {
     }
   }
 
-  const next = claimed;
+  const next = claimed as unknown as {
+    id: string;
+    audioObjectKey: string;
+    audioFilename: string;
+    status: string;
+    payStatus: string;
+    paidAt: Date | null;
+    createdAt: Date;
+    meetingAt: Date;
+    location: string | null;
+    attendees: string;
+    title: string;
+  };
 
   try {
     const filePath = path.join(uploadsDir, next.audioObjectKey);
@@ -276,8 +291,8 @@ export async function processOnce() {
 
         await prisma.minutes.upsert({
           where: { meetingId: next.id },
-          create: { meetingId: next.id, outputLang: "zh", minutesText, followUps: null },
-          update: { outputLang: "zh", minutesText, followUps: null },
+          create: { meetingId: next.id, outputLang: "zh", minutesText },
+          update: { outputLang: "zh", minutesText },
         });
       }
 
@@ -431,7 +446,7 @@ export async function processOnce() {
     let usedWindows = 0;
 
     let mergedWords = mergedWords0;
-    let normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as Parameters<typeof normalizeDeepgram>[1]["wordsOverride"] });
+    let normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as DeepgramWord[] });
 
     // Persist main-flow fill as wordPatches so scan/compose can see it (and UI can overlay).
     {
@@ -509,7 +524,7 @@ export async function processOnce() {
         mergedWords = [...mergedWords, { start: g.from, end: Math.min(g.from + 0.05, g.to), word: "(silence)", punctuated_word: "(silence)" } as unknown as DGWordLike].sort(
           (a, b) => a.start - b.start,
         );
-        normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as Parameters<typeof normalizeDeepgram>[1]["wordsOverride"] });
+        normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as DeepgramWord[] });
         continue;
       }
 
@@ -531,7 +546,7 @@ export async function processOnce() {
 
       if (added.length) {
         mergedWords = [...mergedWords, ...added].sort((a, b) => a.start - b.start);
-        normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as Parameters<typeof normalizeDeepgram>[1]["wordsOverride"] });
+        normalized = normalizeDeepgram(dgRaw, { wordsOverride: mergedWords as unknown as DeepgramWord[] });
 
         // Persist this segment-gap fill as a wordPatch.
         const wf2 = (normalized as unknown as { wordPatches?: unknown }).wordPatches as
@@ -564,7 +579,7 @@ export async function processOnce() {
     );
 
     // Optional: auto-repair large word gaps by slicing audio and retranscribing small chunks.
-    let repairedSegments = normalized.segments;
+    let repairedSegments: unknown = normalized.segments;
     let repairReport: unknown = null;
     if (process.env.DEEPGRAM_AUTO_REPAIR_GAPS === "1") {
       try {
@@ -574,17 +589,17 @@ export async function processOnce() {
         const prevRow = await prisma.transcript.findUnique({ where: { meetingId: next.id } });
         const prevEdited =
           (prevRow?.editedJson as unknown as { repairReport?: unknown; wordPatches?: unknown } | null) || null;
-        const previousReport = prevEdited?.repairReport as unknown as Record<string, unknown> | null;
-        const previousWordPatches = Array.isArray(prevEdited?.wordPatches)
-          ? (prevEdited?.wordPatches as unknown as Array<Record<string, unknown>>)
-          : null;
+        const previousReport = (prevEdited?.repairReport as unknown as RepairReport | null) || null;
+        const previousWordPatches = (Array.isArray(prevEdited?.wordPatches)
+          ? (prevEdited?.wordPatches as unknown as WordPatch[])
+          : null) || null;
 
         const { segments, report, wordPatches } = await repairTranscriptGapsFromAudio({
           audioPath: filePath,
           deepgramRaw: dgRaw,
           baseSegments: normalized.segments as unknown as Array<Record<string, unknown>>,
-          previousReport: previousReport as unknown as Record<string, unknown> | null,
-          previousWordPatches: previousWordPatches as unknown as Array<Record<string, unknown>> | null,
+          previousReport,
+          previousWordPatches,
           thresholdSec: Number(process.env.DEEPGRAM_GAP_THRESHOLD_SEC || 10),
           maxGaps: Number(process.env.DEEPGRAM_GAP_MAX_GAPS || 6),
           maxTotalSec: Number(process.env.DEEPGRAM_GAP_MAX_TOTAL_SEC || 360),
@@ -694,7 +709,7 @@ export async function processOnce() {
               status: "PENDING",
               attempts: 0,
               lastError: null,
-              resultJson: t.meta || null,
+              resultJson: t.meta ? (t.meta as unknown as Prisma.InputJsonValue) : undefined,
             })),
           });
           console.log(`[worker] enqueued repairTasks=${tasks.length}`);
@@ -723,14 +738,14 @@ export async function processOnce() {
           segments: repairedSegments,
           repairReport,
           wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
-        } as unknown as Record<string, unknown>,
+        } as unknown as Prisma.InputJsonValue,
         editedJson: {
           provider: normalized.provider,
           diarized: normalized.diarized,
           segments: repairedSegments,
           repairReport,
           wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
-        },
+        } as unknown as Prisma.InputJsonValue,
       },
       update: {
         provider: "deepgram",
@@ -740,14 +755,14 @@ export async function processOnce() {
           segments: repairedSegments,
           repairReport,
           wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
-        } as unknown as Record<string, unknown>,
+        } as unknown as Prisma.InputJsonValue,
         editedJson: {
           provider: normalized.provider,
           diarized: normalized.diarized,
           segments: repairedSegments,
           repairReport,
           wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
-        },
+        } as unknown as Prisma.InputJsonValue,
       },
     });
 
@@ -785,8 +800,8 @@ export async function processOnce() {
 
       await prisma.minutes.upsert({
         where: { meetingId: next.id },
-        create: { meetingId: next.id, outputLang: "zh", minutesText, followUps: null },
-        update: { outputLang: "zh", minutesText, followUps: null },
+        create: { meetingId: next.id, outputLang: "zh", minutesText },
+        update: { outputLang: "zh", minutesText },
       });
     }
 

@@ -37,8 +37,8 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
 
   await prisma.minutes.upsert({
     where: { meetingId: id },
-    create: { meetingId: id, outputLang, minutesText, followUps: null },
-    update: { outputLang, minutesText, followUps: null },
+    create: { meetingId: id, outputLang, minutesText },
+    update: { outputLang, minutesText },
   });
 
   await prisma.meeting.update({ where: { id }, data: { status: "DONE" } });

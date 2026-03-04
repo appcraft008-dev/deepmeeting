@@ -4,7 +4,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db";
-import puppeteer from "puppeteer-core";
+import puppeteer, { type Browser } from "puppeteer-core";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -53,7 +53,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 </body>
 </html>`;
 
-  let browser: puppeteer.Browser | null = null;
+  let browser: Browser | null = null;
   try {
     browser = await puppeteer.launch({
       executablePath: CHROME_PATH,
@@ -70,7 +70,10 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
       margin: { top: "16mm", right: "16mm", bottom: "16mm", left: "16mm" },
     });
 
-    return new Response(pdf, {
+    const u8 = Uint8Array.from(pdf);
+    const blob = new Blob([u8], { type: "application/pdf" });
+
+    return new Response(blob, {
       headers: {
         "content-type": "application/pdf",
         "content-disposition": `attachment; filename=deepmeeting-${meeting.id}.pdf`,

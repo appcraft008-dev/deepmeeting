@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import type { Prisma } from "@/generated/prisma/client";
 
 type Segment = { startSec: number; endSec: number; speakerRaw: string; text: string };
 type WordLike = { start: number; end: number };
@@ -161,7 +162,7 @@ export async function enqueueQualityTasks(opts: {
     return out;
   };
 
-  const data = [
+  const data: Prisma.RepairTaskCreateManyInput[] = [
     ...segGaps.flatMap((g) =>
       splitRange(g.fromSec, g.toSec).map((r) => ({
         meetingId,
@@ -172,7 +173,7 @@ export async function enqueueQualityTasks(opts: {
         status: "PENDING",
         attempts: 0,
         lastError: null,
-        resultJson: { durSec: r.toSec - r.fromSec } as unknown as Record<string, unknown>,
+        resultJson: { durSec: r.toSec - r.fromSec } as unknown as Prisma.InputJsonValue,
       })),
     ),
     ...noWords.flatMap((g) =>
@@ -185,7 +186,7 @@ export async function enqueueQualityTasks(opts: {
         status: "PENDING",
         attempts: 0,
         lastError: null,
-        resultJson: { words: g.words } as unknown as Record<string, unknown>,
+        resultJson: { words: g.words } as unknown as Prisma.InputJsonValue,
       })),
     ),
   ];

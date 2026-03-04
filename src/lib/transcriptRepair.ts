@@ -168,11 +168,17 @@ export function findSparseWordWindows(opts: {
   return out;
 }
 
+function num(v: unknown, fallback = 0) {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function offsetSegments(segs: Array<Record<string, unknown>>, offsetSec: number) {
   return segs.map((s) => ({
     ...s,
-    startSec: (s.startSec ?? 0) + offsetSec,
-    endSec: (s.endSec ?? 0) + offsetSec,
+    startSec: num(s.startSec) + offsetSec,
+    endSec: num(s.endSec) + offsetSec,
   }));
 }
 
@@ -182,9 +188,9 @@ function mergeSegments(
   toSec: number,
   insert: Array<Record<string, unknown>>,
 ) {
-  const kept = base.filter((s) => !(s.startSec < toSec && s.endSec > fromSec));
+  const kept = base.filter((s) => !(num(s.startSec) < toSec && num(s.endSec) > fromSec));
   const merged = [...kept, ...insert];
-  merged.sort((a, b) => a.startSec - b.startSec);
+  merged.sort((a, b) => num(a.startSec) - num(b.startSec));
   return merged;
 }
 

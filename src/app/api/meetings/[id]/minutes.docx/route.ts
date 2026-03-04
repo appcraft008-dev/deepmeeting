@@ -80,9 +80,10 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
   });
 
   const buf = await Packer.toBuffer(doc);
+  const body = new Uint8Array(buf);
   const filename = `${meeting.title || "minutes"}.minutes.docx`;
 
-  return new NextResponse(buf, {
+  return new NextResponse(body, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,

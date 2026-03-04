@@ -612,7 +612,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
       text: rightParts.map((s) => s.text).join(" "),
     };
 
-    setUndo(segments);
+    pushUndoSnapshot(segments);
     setSegments((prev) => {
       const next = [...prev];
       next.splice(i, 1, left, right);
@@ -795,7 +795,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
       text: rightParts.map((s) => s.text).join(" "),
     };
 
-    setUndo(segments);
+    pushUndoSnapshot(segments);
     setSegments((prev) => {
       const next = [...prev];
       next.splice(i, 1, left, right);

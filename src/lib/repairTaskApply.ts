@@ -72,14 +72,30 @@ export async function applyRepairTask(taskId: string) {
 
   const p = prisma as unknown as PrismaLike;
 
-  const task = await p.repairTask.findUnique({ where: { id: taskId } });
-  if (!task) throw new Error("task not found");
+  const taskRow = await p.repairTask.findUnique({ where: { id: taskId } });
+  const task = taskRow as
+    | {
+        id: string;
+        meetingId: string;
+        fromSec: number;
+        toSec: number;
+        kind: string;
+      }
+    | null;
+  if (!task?.meetingId) throw new Error("task not found");
 
-  const meeting = await p.meeting.findUnique({ where: { id: task.meetingId } });
-  if (!meeting) throw new Error("meeting not found");
+  const meetingRow = await p.meeting.findUnique({ where: { id: task.meetingId } });
+  const meeting = meetingRow as
+    | {
+        id: string;
+        audioObjectKey: string;
+      }
+    | null;
+  if (!meeting?.id) throw new Error("meeting not found");
 
-  const transcript = await p.transcript.findUnique({ where: { meetingId: meeting.id } });
-  if (!transcript) throw new Error("transcript not found");
+  const transcriptRow = await p.transcript.findUnique({ where: { meetingId: meeting.id } });
+  const transcript = transcriptRow as { meetingId: string } | null;
+  if (!transcript?.meetingId) throw new Error("transcript not found");
 
   // Important: do NOT write auto-repair results into editedJson (it can be overwritten by user edits).
   // Auto repair produces RepairPatch rows instead.
