@@ -127,8 +127,11 @@ export async function processOnce() {
       if (dur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${dur.toFixed(1)}s > ${budgetOpenAiSec}s`);
       let sentSec = 0;
 
-      // If unset, do NOT force a language — let the ASR model auto-detect.
-      const lang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
+      // If OPENAI_ASR_LANGUAGE is set, we honor it.
+      // Otherwise: auto-detect on the first successful chunk, then stick to that language
+      // to avoid per-chunk language flipping.
+      const envLang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
+      let detectedLang: string | undefined;
 
       type Seg = { startSec: number; endSec: number; speakerRaw: string; text: string };
       type Word = { start: number; end: number; word?: string; punctuated_word?: string; speaker?: number };
@@ -170,7 +173,7 @@ export async function processOnce() {
         let lastErr: unknown = null;
         for (let a = 1; a <= attemptMax; a++) {
           try {
-            return await openaiTranscribeVerbose({ audioWav: wav, language: lang });
+            return await openaiTranscribeVerbose({ audioWav: wav, language: envLang || detectedLang });
           } catch (e: unknown) {
             lastErr = e;
             const msg = e instanceof Error ? e.message : String(e);
@@ -200,6 +203,21 @@ export async function processOnce() {
 
           const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: from, toSec: to, loudnorm: true });
           const oai = await transcribeWithRetry(wav, 3);
+
+          // Detect language once (best-effort) and stick to it for the rest of chunks.
+          if (!envLang && !detectedLang) {
+            try {
+              const { detectLangFromText } = await import("../lib/langDetect");
+              const sample = String(oai.text || oai.segments?.map((s) => s.text).join(" ") || "").slice(0, 2000);
+              const dl = (await detectLangFromText(sample)).trim();
+              if (dl && dl !== "auto") {
+                detectedLang = dl;
+                console.log(`[worker] whisper-only detectedLang=${detectedLang}`);
+              }
+            } catch {
+              // ignore
+            }
+          }
 
           const segs = (oai.segments.length
             ? oai.segments
