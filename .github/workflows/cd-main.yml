@@ -33,26 +33,49 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
-      - name: Deploy (optional webhook)
+      - uses: actions/checkout@v4
+
+      - name: Deploy to VPS via SSH (main -> production)
         env:
-          URL: ${{ secrets.PROD_DEPLOY_WEBHOOK_URL }}
-          TOKEN: ${{ secrets.PROD_DEPLOY_WEBHOOK_TOKEN }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          DEPLOY_DIR: /opt/deepmeeting/production/app
         run: |
           set -euo pipefail
-
-          if [ -z "${URL:-}" ]; then
-            echo "No PROD_DEPLOY_WEBHOOK_URL configured."
-            echo "Add repo secret PROD_DEPLOY_WEBHOOK_URL (and optional PROD_DEPLOY_WEBHOOK_TOKEN) to enable CD."
-            exit 0
+          if [ -z "${VPS_HOST:-}" ] || [ -z "${VPS_USER:-}" ] || [ -z "${VPS_SSH_KEY:-}" ]; then
+            echo "Missing VPS secrets. Configure: VPS_HOST, VPS_USER, VPS_PORT(optional), VPS_SSH_KEY.";
+            exit 1
           fi
 
-          echo "Triggering production deploy webhook..."
-          curl -fsS -X POST \
-            -H "Authorization: Bearer ${TOKEN:-}" \
-            -H "Content-Type: application/json" \
-            --data '{"ref":"main","repo":"deepmeeting"}' \
-            "$URL"
-          echo "Production deploy triggered."
+          mkdir -p ~/.ssh
+          echo "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          PORT_OPT=""
+          if [ -n "${VPS_PORT:-}" ]; then PORT_OPT="-p ${VPS_PORT}"; fi
+
+          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} "bash -lc '
+            set -euo pipefail
+            mkdir -p /opt/deepmeeting/production
+            if [ ! -d "${DEPLOY_DIR}/.git" ]; then
+              rm -rf "${DEPLOY_DIR}" || true
+              git clone https://github.com/appcraft008-dev/deepmeeting.git "${DEPLOY_DIR}"
+            fi
+            cd "${DEPLOY_DIR}"
+            git fetch origin
+            git checkout main
+            git reset --hard origin/main
+
+            if [ ! -f .env ]; then
+              echo "ERROR: ${DEPLOY_DIR}/.env not found. Create it on the VPS (secrets + DATABASE_URL)." >&2
+              exit 2
+            fi
+
+            docker compose -f docker-compose.prod.yml up -d --build
+            docker image prune -f >/dev/null 2>&1 || true
+          '"
