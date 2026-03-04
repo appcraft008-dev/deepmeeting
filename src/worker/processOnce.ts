@@ -48,7 +48,13 @@ export async function processOnce() {
 
     // 2) Otherwise, take meeting jobs.
     const next = await tx.meeting.findFirst({
-      where: { status: { in: ["UPLOADED", "RETRANSCRIBE_REQUESTED"] } },
+      where: {
+        OR: [
+          { status: { in: ["UPLOADED", "RETRANSCRIBE_REQUESTED"] } },
+          // After payment, a preview-only meeting must be eligible for full processing.
+          { status: "PREVIEW_DONE", payStatus: "PAID" },
+        ],
+      },
       // Prioritize paid meetings (commercial path). Unpaid backlog must not block paid users.
       orderBy: [{ paidAt: "desc" }, { createdAt: "asc" }],
     });
@@ -118,13 +124,18 @@ export async function processOnce() {
       const maxAudioSec = Number(process.env.WHISPER_FULL_MAX_AUDIO_SEC || 4500);
       if (dur > maxAudioSec) throw new Error(`whisper-only refused: audio too long ${dur.toFixed(1)}s > ${maxAudioSec}s`);
 
+      // Preview-first paywall: unpaid users only get the first N seconds transcript.
+      const previewSec = Number(process.env.PREVIEW_TRANSCRIPT_SEC || 300);
+      const isPaid = next.payStatus === "PAID";
+      const targetDur = isPaid ? dur : Math.min(dur, previewSec);
+
       const chunkSec = Number(process.env.WHISPER_FULL_CHUNK_SEC || 150);
-      const chunks = Math.max(1, Math.ceil(dur / chunkSec));
+      const chunks = Math.max(1, Math.ceil(targetDur / chunkSec));
       const concurrency = Math.max(1, Number(process.env.WHISPER_FULL_CONCURRENCY || 4));
 
       const budgetOpenAiSec = Number(process.env.REPAIR_BUDGET_MAX_OPENAI_SEC || 7200);
       // Pre-check budget to keep concurrency logic simple.
-      if (dur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${dur.toFixed(1)}s > ${budgetOpenAiSec}s`);
+      if (targetDur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${targetDur.toFixed(1)}s > ${budgetOpenAiSec}s`);
       let sentSec = 0;
 
       // If unset, do NOT force a language — let the ASR model auto-detect.
@@ -153,7 +164,7 @@ export async function processOnce() {
       }
 
       console.log(
-        `[worker] whisper-only start dur=${dur.toFixed(1)}s chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
+        `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s paid=${isPaid} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
       );
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
 
@@ -192,7 +203,7 @@ export async function processOnce() {
           const i = nextIdx++;
           if (i >= chunks) return;
           const from = i * chunkSec;
-          const to = Math.min(dur, (i + 1) * chunkSec);
+          const to = Math.min(targetDur, (i + 1) * chunkSec);
           const sec = Math.max(0, to - from);
           if (sec <= 0.1) {
             results[i] = { from, to, segs: [] };
@@ -242,6 +253,8 @@ export async function processOnce() {
           rawJson: {
             provider: "openai+deepgram-diarize",
             diarized: speakerTurns.length > 0,
+            preview: !isPaid,
+            previewSec: !isPaid ? targetDur : null,
             segments: outSegs,
             segmentsFine: outSegs,
             wordPatches: outPatches,
@@ -255,6 +268,8 @@ export async function processOnce() {
           rawJson: {
             provider: "openai+deepgram-diarize",
             diarized: speakerTurns.length > 0,
+            preview: !isPaid,
+            previewSec: !isPaid ? targetDur : null,
             segments: outSegs,
             segmentsFine: outSegs,
             wordPatches: outPatches,
@@ -267,7 +282,19 @@ export async function processOnce() {
       const elapsed = (Date.now() - t0) / 1000;
       console.log(`[worker] whisper-only done segs=${outSegs.length} patches=${outPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
 
-      // Continue to minutes generation below.
+      if (!isPaid) {
+        await prisma.meeting.update({
+          where: { id: next.id },
+          data: {
+            status: "PREVIEW_DONE",
+            error: null,
+          },
+        });
+        console.log(`[worker] PREVIEW_DONE meeting=${next.id} previewSec=${Math.min(previewSec, dur).toFixed(1)}`);
+        return true;
+      }
+
+      // Paid path: continue to minutes generation below.
       if (next.status !== "RETRANSCRIBE_REQUESTED") {
         await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
         await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });

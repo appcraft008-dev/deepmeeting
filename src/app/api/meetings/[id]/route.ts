@@ -60,7 +60,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const expiresAt = meeting.paidAt ? new Date(meeting.paidAt.getTime() + 7 * 24 * 60 * 60 * 1000) : null;
 
   // During (re)transcribing/repairing, hide transcript to avoid editing stale content.
-  let transcriptView = unlocked && meeting.status === "DONE" ? meeting.transcript : null;
+  // Unpaid users can see preview transcript when available.
+  const canShowPreview = !unlocked && meeting.status === "PREVIEW_DONE";
+  let transcriptView = (unlocked && meeting.status === "DONE") || canShowPreview ? meeting.transcript : null;
   if (transcriptView) {
     try {
       const { composeTranscriptView } = await import("@/lib/composeTranscriptView");

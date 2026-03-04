@@ -194,40 +194,43 @@ export default function MeetingPage() {
 
       {/* Audio is rendered inside TranscriptEditor as a sticky control panel for easier correction. */}
 
-      {meeting.payStatus === "PAID" ? (
+      {meeting.payStatus === "PAID" || meeting.status === "PREVIEW_DONE" ? (
         <>
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="font-medium">Transcript</h2>
-              <button
-                className="rounded border px-3 py-1.5 text-sm"
-                onClick={async () => {
-                  if (!confirm("Re-run full transcription? This may override your current transcript edits.")) return;
-                  setActionMsg("Submitted: retranscribe job enqueued. Waiting for worker…");
-                  try {
-                    const res = await fetch(`/api/meetings/${meeting.id}/transcript/regenerate`, { method: "POST" });
-                    const dataUnknown = (await res.json().catch(() => ({} as unknown))) as unknown;
-                    const data = dataUnknown as { error?: string };
-                    if (!res.ok) throw new Error(data.error || `Request failed: ${res.status}`);
+              <h2 className="font-medium">Transcript{meeting.payStatus !== "PAID" ? " (Preview: first 5 minutes)" : ""}</h2>
+              {meeting.payStatus === "PAID" ? (
+                <button
+                  className="rounded border px-3 py-1.5 text-sm"
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm("Re-run full transcription? This may override your current transcript edits.")) return;
+                    setActionMsg("Submitted: retranscribe job enqueued. Waiting for worker…");
+                    try {
+                      const res = await fetch(`/api/meetings/${meeting.id}/transcript/regenerate`, { method: "POST" });
+                      const dataUnknown = (await res.json().catch(() => ({} as unknown))) as unknown;
+                      const data = dataUnknown as { error?: string };
+                      if (!res.ok) throw new Error(data.error || `Request failed: ${res.status}`);
 
-                    // Optimistic UI: reflect queued state immediately.
-                    setMeeting((m) => (m ? { ...m, status: "RETRANSCRIBE_REQUESTED" } : m));
+                      // Optimistic UI: reflect queued state immediately.
+                      setMeeting((m) => (m ? { ...m, status: "RETRANSCRIBE_REQUESTED" } : m));
 
-                    // Re-fetch soon to pick up TRANSCRIBING/DONE.
-                    setTimeout(() => load().catch(() => {}), 800);
-                    setTimeout(() => load().catch(() => {}), 2500);
-                    setActionMsg("Submitted: retranscribing in background (check Status: TRANSCRIBING)." );
-                  } catch (e: unknown) {
-                    const msg = e instanceof Error ? e.message : String(e);
-                    setActionMsg(`Retranscribe failed: ${msg}`);
-                    alert(`Retranscribe failed: ${msg}`);
-                  }
-                }}
-                type="button"
-              >
-                Retranscribe (full)
-              </button>
+                      // Re-fetch soon to pick up TRANSCRIBING/DONE.
+                      setTimeout(() => load().catch(() => {}), 800);
+                      setTimeout(() => load().catch(() => {}), 2500);
+                      setActionMsg("Submitted: retranscribing in background (check Status: TRANSCRIBING).");
+                    } catch (e: unknown) {
+                      const msg = e instanceof Error ? e.message : String(e);
+                      setActionMsg(`Retranscribe failed: ${msg}`);
+                      alert(`Retranscribe failed: ${msg}`);
+                    }
+                  }}
+                >
+                  Retranscribe (full)
+                </button>
+              ) : null}
             </div>
+
             <TranscriptEditor
               key={(() => {
                 const t = meeting.transcript as unknown as { id?: string } | undefined;
