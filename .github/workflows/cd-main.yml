@@ -74,8 +74,17 @@ jobs:
           mkdir -p /opt/deepmeeting/production
           mkdir -p "$DEPLOY_DIR"
 
-          tar xzf /tmp/deepmeeting-src.tgz -C "$DEPLOY_DIR"
+          TMP_DIR="/tmp/deepmeeting-src"
+          rm -rf "$TMP_DIR"
+          mkdir -p "$TMP_DIR"
+          tar xzf /tmp/deepmeeting-src.tgz -C "$TMP_DIR"
           rm -f /tmp/deepmeeting-src.tgz
+
+          # Sync code into deploy dir but preserve local secrets/data
+          rsync -a --delete \
+            --exclude ".env" \
+            --exclude "data" \
+            "$TMP_DIR"/ "$DEPLOY_DIR"/
 
           cd "$DEPLOY_DIR"
           if [ ! -f .env ]; then
