@@ -40,7 +40,7 @@ export default function MeetingPage() {
   const canceledFlag = useMemo(() => searchParams?.get("canceled") === "1", [searchParams]);
 
   const [meeting, setMeeting] = useState<Meeting | null>(null);
-  const [paying, setPaying] = useState(false);
+  const [paying] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [actionMsg, setActionMsg] = useState<string>("");
 
@@ -61,19 +61,19 @@ export default function MeetingPage() {
 
   async function pay() {
     if (!id) return;
-    setPaying(true);
-    try {
-      const res = await fetch("/api/stripe/checkout", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ meetingId: id }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "checkout failed");
-      window.location.href = data.url;
-    } finally {
-      setPaying(false);
+
+    // Open synchronously to avoid popup blockers.
+    // We open our own /checkout/start endpoint which redirects to Stripe server-side.
+    const url = `/checkout/start?meetingId=${encodeURIComponent(id)}`;
+    const popup = window.open(url, "stripe_checkout", "width=520,height=720");
+
+    if (!popup) {
+      // Popup blocked → fall back to same-window navigation.
+      window.location.href = url;
+      return;
     }
+
+    setActionMsg("Checkout opened in a new window. After payment, it will close automatically and refresh this page.");
   }
 
   const shouldPoll = useMemo(() => {
@@ -230,6 +230,15 @@ export default function MeetingPage() {
                 </button>
               ) : null}
             </div>
+
+            {meeting.payStatus !== "PAID" ? (
+              <div className="rounded border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+                <div>Preview is ready. Pay to transcribe the remaining audio and unlock downloads.</div>
+                <button onClick={pay} className="rounded bg-black text-white px-3 py-2 text-sm">
+                  {t("meeting.pay")}
+                </button>
+              </div>
+            ) : null}
 
             <TranscriptEditor
               key={(() => {

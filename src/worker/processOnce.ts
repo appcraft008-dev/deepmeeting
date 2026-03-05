@@ -94,6 +94,7 @@ export async function processOnce() {
     id: string;
     audioObjectKey: string;
     audioFilename: string;
+    asrOutputLang?: string;
     status: string;
     payStatus: string;
     paidAt: Date | null;
@@ -115,7 +116,7 @@ export async function processOnce() {
       const t0 = Date.now();
       const { getAudioDurationSec } = await import("../lib/audioInfo");
       const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
-      const { openaiTranscribeVerbose } = await import("../lib/openaiAudio");
+      const { openaiTranscribeVerbose, openaiTranslateToEnglishVerbose } = await import("../lib/openaiAudio");
       const { pseudoWordsFromText } = await import("../lib/pseudoWords");
       const { deepgramTranscribe } = await import("../lib/deepgram");
       const { speakerTurnsFromDeepgram, speakerForRange } = await import("../lib/diarizeFromDeepgram");
@@ -138,9 +139,13 @@ export async function processOnce() {
       if (targetDur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${targetDur.toFixed(1)}s > ${budgetOpenAiSec}s`);
       let sentSec = 0;
 
-      // If unset, do NOT force a language — let the ASR model auto-detect.
-      // (Important for bilingual audio: forcing a single detected language can be wrong.)
-      const lang = (process.env.OPENAI_ASR_LANGUAGE || "").trim() || undefined;
+      const outputLang = String(next.asrOutputLang || "en").trim().toLowerCase() || "en";
+
+      // If user selected a target language, we may need to translate.
+      // - outputLang="auto" => keep original language (auto-detect)
+      // - outputLang="en" => use /audio/translations (English)
+      // - otherwise => force transcription language (best-effort)
+      const lang = outputLang === "auto" ? undefined : outputLang === "en" ? undefined : outputLang;
 
       type Seg = { startSec: number; endSec: number; speakerRaw: string; text: string };
       type Word = { start: number; end: number; word?: string; punctuated_word?: string; speaker?: number };
@@ -164,7 +169,7 @@ export async function processOnce() {
       }
 
       console.log(
-        `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s paid=${isPaid} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
+        `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s paid=${isPaid} outputLang=${outputLang} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
       );
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
 
@@ -182,6 +187,9 @@ export async function processOnce() {
         let lastErr: unknown = null;
         for (let a = 1; a <= attemptMax; a++) {
           try {
+            if (outputLang === "en") {
+              return await openaiTranslateToEnglishVerbose({ audioWav: wav });
+            }
             return await openaiTranscribeVerbose({ audioWav: wav, language: lang });
           } catch (e: unknown) {
             lastErr = e;

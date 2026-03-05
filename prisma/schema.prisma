@@ -23,6 +23,11 @@ model Meeting {
   audioObjectKey String
   audioFilename  String
 
+  // Transcription output language preference.
+  // - "auto": keep original language (auto-detect)
+  // - "en"/"es"/"zh"...: output in that language (may involve translation)
+  asrOutputLang String @default("en")
+
   status   String   @default("UPLOADED")
   error    String?
 

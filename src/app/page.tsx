@@ -11,6 +11,7 @@ export default function Home() {
   const [attendees, setAttendees] = useState("");
   const [meetingAt, setMeetingAt] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [asrOutputLang, setAsrOutputLang] = useState<string>("en");
   const [meetings, setMeetings] = useState<MeetingRow[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -34,6 +35,7 @@ export default function Home() {
       fd.append("attendees", attendees);
       fd.append("meetingAt", meetingAt);
       fd.append("file", file);
+      fd.append("asrOutputLang", asrOutputLang);
 
       const res = await fetch("/api/meetings", { method: "POST", body: fd });
       const data = await res.json();
@@ -148,6 +150,23 @@ export default function Home() {
               onInput={(e) => setAttendees((e.target as HTMLInputElement).value)}
               placeholder="Alice, Bob"
             />
+          </label>
+
+          <label className="space-y-1 block md:col-span-2">
+            <div className="text-sm">Transcription language</div>
+            <select
+              className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
+              value={asrOutputLang}
+              onChange={(e) => setAsrOutputLang(e.target.value)}
+            >
+              <option value="en">English (default)</option>
+              <option value="auto">Original language (auto-detect)</option>
+              <option value="es">Spanish</option>
+              <option value="zh">Chinese</option>
+            </select>
+            <div className="text-xs text-neutral-500">
+              Choose the language you want the transcript in. Non-English audio may be translated when English is selected.
+            </div>
           </label>
 
           <label className="space-y-1 block md:col-span-2">

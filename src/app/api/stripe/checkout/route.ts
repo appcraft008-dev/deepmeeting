@@ -57,8 +57,9 @@ export async function POST(req: NextRequest) {
       ],
       // Let Stripe send us meetingId via webhook.
       metadata: { meetingId },
-      success_url: `${origin}/meetings/${meetingId}?paid=1`,
-      cancel_url: `${origin}/meetings/${meetingId}?canceled=1`,
+      // Popup-friendly success/cancel: close popup and refresh opener.
+      success_url: `${origin}/checkout/success?meetingId=${meetingId}`,
+      cancel_url: `${origin}/checkout/cancel?meetingId=${meetingId}`,
     });
 
     await prisma.meeting.update({

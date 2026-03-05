@@ -23,6 +23,7 @@ export async function POST(req: NextRequest) {
   const attendees = String(form.get("attendees") || "").trim();
   const meetingAt = String(form.get("meetingAt") || "").trim();
   const file = form.get("file");
+  const asrOutputLang = String(form.get("asrOutputLang") || "en").trim() || "en";
 
   if (!title) return NextResponse.json({ error: "title required" }, { status: 400 });
   if (!attendees) return NextResponse.json({ error: "attendees required" }, { status: 400 });
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
       meetingAt: new Date(meetingAt),
       audioObjectKey: objectKey,
       audioFilename: file.name,
+      asrOutputLang,
       status: "UPLOADED",
     },
     select: { id: true },
