@@ -250,38 +250,40 @@ export default function MeetingPage() {
             />
           </section>
 
-          <section className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-medium">Downloads</h2>
-              <div className="flex items-center gap-3">
-                {meeting.expiresAt ? (
-                  <span className="text-xs text-neutral-600">
-                    {(() => {
-                      const exp = new Date(meeting.expiresAt!).getTime();
-                      const ms = exp - now;
-                      if (ms <= 0) return t("meeting.downloadsExpired");
-                      const s = Math.floor(ms / 1000);
-                      const d = Math.floor(s / 86400);
-                      const h = Math.floor((s % 86400) / 3600);
-                      const m = Math.floor((s % 3600) / 60);
-                      return `${t("meeting.downloadsRemaining")}: ${d}d ${h}h ${m}m`;
-                    })()}
-                  </span>
-                ) : null}
+          {meeting.payStatus === "PAID" ? (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-medium">Downloads</h2>
                 <div className="flex items-center gap-3">
-                  <a className="text-sm underline" href={`/api/meetings/${meeting.id}/transcript.docx`} target="_blank" rel="noreferrer">
-                    Transcript (Word)
-                  </a>
-                  <a className="text-sm underline" href={`/api/meetings/${meeting.id}/minutes.docx`} target="_blank" rel="noreferrer">
-                    Minutes (Word)
-                  </a>
+                  {meeting.expiresAt ? (
+                    <span className="text-xs text-neutral-600">
+                      {(() => {
+                        const exp = new Date(meeting.expiresAt!).getTime();
+                        const ms = exp - now;
+                        if (ms <= 0) return t("meeting.downloadsExpired");
+                        const s = Math.floor(ms / 1000);
+                        const d = Math.floor(s / 86400);
+                        const h = Math.floor((s % 86400) / 3600);
+                        const m = Math.floor((s % 3600) / 60);
+                        return `${t("meeting.downloadsRemaining")}: ${d}d ${h}h ${m}m`;
+                      })()}
+                    </span>
+                  ) : null}
+                  <div className="flex items-center gap-3">
+                    <a className="text-sm underline" href={`/api/meetings/${meeting.id}/transcript.docx`} target="_blank" rel="noreferrer">
+                      Transcript (Word)
+                    </a>
+                    <a className="text-sm underline" href={`/api/meetings/${meeting.id}/minutes.docx`} target="_blank" rel="noreferrer">
+                      Minutes (Word)
+                    </a>
+                  </div>
                 </div>
               </div>
-            </div>
-            <pre className="rounded border border-neutral-200 dark:border-neutral-800 p-3 text-xs overflow-auto bg-neutral-50 dark:bg-neutral-900 whitespace-pre-wrap">{(
-              meeting as unknown as { minutes?: { minutesText?: string } }
-            ).minutes?.minutesText ?? "(not ready)"}</pre>
-          </section>
+              <pre className="rounded border border-neutral-200 dark:border-neutral-800 p-3 text-xs overflow-auto bg-neutral-50 dark:bg-neutral-900 whitespace-pre-wrap">{(
+                meeting as unknown as { minutes?: { minutesText?: string } }
+              ).minutes?.minutesText ?? "(not ready)"}</pre>
+            </section>
+          ) : null}
         </>
       ) : (
         <section className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-3">
