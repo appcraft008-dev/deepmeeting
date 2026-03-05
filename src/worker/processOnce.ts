@@ -113,6 +113,13 @@ export async function processOnce() {
 
     // Whisper-only mode (for A/B test vs Deepgram)
     if (asrMode === "whisper") {
+      // We may need transcript metadata (e.g. previewSec) for paid continuation.
+      const meetingFull = await prisma.meeting.findUnique({ where: { id: next.id }, include: { transcript: true } });
+      const prevRaw = (meetingFull?.transcript?.rawJson || null) as unknown as { previewSec?: unknown; preview?: unknown; segments?: unknown; wordPatches?: unknown } | null;
+      const prevPreviewSec = typeof prevRaw?.previewSec === "number" && Number.isFinite(prevRaw.previewSec) ? prevRaw.previewSec : null;
+      const prevSegments = Array.isArray(prevRaw?.segments) ? (prevRaw!.segments as unknown[]) : [];
+      const prevWordPatches = Array.isArray(prevRaw?.wordPatches) ? (prevRaw!.wordPatches as unknown[]) : [];
+
       const t0 = Date.now();
       const { getAudioDurationSec } = await import("../lib/audioInfo");
       const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
@@ -131,7 +138,12 @@ export async function processOnce() {
       const targetDur = isPaid ? dur : Math.min(dur, previewSec);
 
       const chunkSec = Number(process.env.WHISPER_FULL_CHUNK_SEC || 150);
-      const chunks = Math.max(1, Math.ceil(targetDur / chunkSec));
+
+      // Paid continuation: if we already produced a preview transcript, continue from previewSec
+      // instead of re-transcribing the first 5 minutes.
+      const continueFromSec = isPaid && next.status === "PREVIEW_DONE" && typeof prevPreviewSec === "number" ? Math.min(prevPreviewSec, targetDur) : 0;
+      const remainingDur = Math.max(0, targetDur - continueFromSec);
+      const chunks = Math.max(1, Math.ceil(remainingDur / chunkSec));
       const concurrency = Math.max(1, Number(process.env.WHISPER_FULL_CONCURRENCY || 4));
 
       const budgetOpenAiSec = Number(process.env.REPAIR_BUDGET_MAX_OPENAI_SEC || 7200);
@@ -154,6 +166,10 @@ export async function processOnce() {
       const outSegs: Seg[] = [];
       const outPatches: WordPatch[] = [];
 
+      // If continuing after preview, keep the preview segments/patches and append new ones.
+      const baseSegs = continueFromSec > 0 ? (prevSegments as unknown as Seg[]) : [];
+      const basePatches = continueFromSec > 0 ? (prevWordPatches as unknown as WordPatch[]) : [];
+
       // Speaker diarization (Deepgram): best-effort. We only use it for speaker labels.
       let speakerTurns: Array<{ fromSec: number; toSec: number; speaker: string }> = [];
       try {
@@ -169,7 +185,7 @@ export async function processOnce() {
       }
 
       console.log(
-        `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s paid=${isPaid} outputLang=${outputLang} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
+        `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s continueFromSec=${continueFromSec.toFixed(1)} paid=${isPaid} outputLang=${outputLang} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
       );
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
 
@@ -210,8 +226,8 @@ export async function processOnce() {
         for (;;) {
           const i = nextIdx++;
           if (i >= chunks) return;
-          const from = i * chunkSec;
-          const to = Math.min(targetDur, (i + 1) * chunkSec);
+          const from = continueFromSec + i * chunkSec;
+          const to = Math.min(targetDur, continueFromSec + (i + 1) * chunkSec);
           const sec = Math.max(0, to - from);
           if (sec <= 0.1) {
             results[i] = { from, to, segs: [] };
@@ -249,8 +265,9 @@ export async function processOnce() {
         if (wordsChunk.length) outPatches.push({ fromSec: r.from, toSec: r.to, words: wordsChunk, source: "whisper-full" });
       }
 
-      outSegs.sort((a, b) => a.startSec - b.startSec);
-      outPatches.sort((a, b) => a.fromSec - b.fromSec);
+      // Merge with preview outputs if any.
+      const mergedSegs = [...baseSegs, ...outSegs].sort((a, b) => a.startSec - b.startSec);
+      const mergedPatches = [...basePatches, ...outPatches].sort((a, b) => a.fromSec - b.fromSec);
 
       await prisma.transcript.upsert({
         where: { meetingId: next.id },
@@ -263,12 +280,12 @@ export async function processOnce() {
             diarized: speakerTurns.length > 0,
             preview: !isPaid,
             previewSec: !isPaid ? targetDur : null,
-            segments: outSegs,
-            segmentsFine: outSegs,
-            wordPatches: outPatches,
+            segments: mergedSegs,
+            segmentsFine: mergedSegs,
+            wordPatches: mergedPatches,
             raw: null,
           },
-          editedJson: { provider: "openai+deepgram-diarize", diarized: speakerTurns.length > 0, segments: outSegs, wordPatches: outPatches },
+          editedJson: { provider: "openai+deepgram-diarize", diarized: speakerTurns.length > 0, segments: mergedSegs, wordPatches: mergedPatches },
         },
         update: {
           provider: "openai+deepgram-diarize",
@@ -278,17 +295,17 @@ export async function processOnce() {
             diarized: speakerTurns.length > 0,
             preview: !isPaid,
             previewSec: !isPaid ? targetDur : null,
-            segments: outSegs,
-            segmentsFine: outSegs,
-            wordPatches: outPatches,
+            segments: mergedSegs,
+            segmentsFine: mergedSegs,
+            wordPatches: mergedPatches,
             raw: null,
           },
-          editedJson: { provider: "openai+deepgram-diarize", diarized: speakerTurns.length > 0, segments: outSegs, wordPatches: outPatches },
+          editedJson: { provider: "openai+deepgram-diarize", diarized: speakerTurns.length > 0, segments: mergedSegs, wordPatches: mergedPatches },
         },
       });
 
       const elapsed = (Date.now() - t0) / 1000;
-      console.log(`[worker] whisper-only done segs=${outSegs.length} patches=${outPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
+      console.log(`[worker] whisper-only done segs=${mergedSegs.length} patches=${mergedPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
 
       if (!isPaid) {
         await prisma.meeting.update({
@@ -310,7 +327,7 @@ export async function processOnce() {
         const { detectLangFromText } = await import("../lib/langDetect");
         const { generateMinutes } = await import("../lib/minutesGenerate");
 
-        const sampleText = outSegs
+        const sampleText = mergedSegs
           .slice(0, 80)
           .map((s) => s.text)
           .join(" \n")
@@ -322,7 +339,7 @@ export async function processOnce() {
           meetingAtIso: next.meetingAt.toISOString(),
           attendees: next.attendees,
           location: next.location,
-          segments: outSegs as unknown as Parameters<typeof generateMinutes>[0]["segments"],
+          segments: mergedSegs as unknown as Parameters<typeof generateMinutes>[0]["segments"],
           outputLang: detectedLang,
         });
 
