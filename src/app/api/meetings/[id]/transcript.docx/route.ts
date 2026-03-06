@@ -4,12 +4,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db";
+import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 
 type Seg = { startSec: number; endSec: number; speakerRaw: string; speakerEdited?: string; nameEdited?: string; text: string };
 
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
+
+  const access = await requireMeetingAccess(req, id);
+  if (!access) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const meeting = await prisma.meeting.findUnique({
     where: { id },
@@ -19,11 +23,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (meeting.payStatus !== "PAID") return NextResponse.json({ error: "payment required" }, { status: 402 });
 
-  // 7-day expiry
-  if (meeting.paidAt) {
-    const expiresAt = meeting.paidAt.getTime() + 7 * 24 * 60 * 60 * 1000;
-    if (Date.now() > expiresAt) return NextResponse.json({ error: "expired" }, { status: 410 });
-  }
+  // NOTE: Paid users can download transcript DOCX indefinitely.
 
   // Use composed view so it matches what user sees (userSegments + overlays).
   const { composeTranscriptView } = await import("@/lib/composeTranscriptView");

@@ -35,6 +35,18 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(`${getOrigin(req)}/meetings/${meetingId}?paid=1`);
     }
 
+    // Preview TTL enforcement: do not allow paying for an expired preview meeting.
+    // User must upload again to restart the preview/pay flow.
+    if (meeting.status === "PREVIEW_EXPIRED") {
+      return NextResponse.redirect(`${getOrigin(req)}/meetings/${meetingId}?canceled=1&reason=preview_expired`);
+    }
+    if (meeting.status === "PREVIEW_LIMIT") {
+      return NextResponse.redirect(`${getOrigin(req)}/meetings/${meetingId}?canceled=1&reason=preview_limit`);
+    }
+    if (meeting.previewExpiresAt && meeting.previewExpiresAt.getTime() < Date.now()) {
+      return NextResponse.redirect(`${getOrigin(req)}/meetings/${meetingId}?canceled=1&reason=preview_expired`);
+    }
+
     const stripe = getStripe();
     const origin = getOrigin(req);
 

@@ -1,6 +1,6 @@
 import { prisma } from "./db";
 
-type Segment = { startSec: number; endSec: number; speakerRaw: string; text: string };
+type Segment = { startSec: number; endSec: number; speakerRaw: string; text: string; speakerEdited?: string; nameEdited?: string };
 
 function countWordsOrHan(text: string) {
   const t = String(text || "").trim();
@@ -12,6 +12,46 @@ function countWordsOrHan(text: string) {
   if (han > 0) return han;
 
   return t.split(/\s+/).filter(Boolean).length;
+}
+
+function smoothSpeakers(segs: Segment[], opts?: { maxGapSec?: number; shortSegSec?: number; shortTextChars?: number }): Segment[] {
+  const maxGapSec = opts?.maxGapSec ?? 1.0;
+  const shortSegSec = opts?.shortSegSec ?? 1.2;
+  const shortTextChars = opts?.shortTextChars ?? 20;
+
+  const out: Segment[] = [];
+  const sorted = segs.slice().sort((a, b) => a.startSec - b.startSec);
+
+  for (const s0 of sorted) {
+    const s = { ...s0 };
+    const prev = out[out.length - 1];
+    if (prev) {
+      const gap = Math.max(0, s.startSec - prev.endSec);
+      const dur = s.endSec - s.startSec;
+      const txt = String(s.text || "").trim();
+
+      // Heuristic: if the new segment is very short and close to the previous one,
+      // keep the previous speaker to reduce flip-flopping.
+      if (gap <= maxGapSec && dur <= shortSegSec && txt.length <= shortTextChars) {
+        s.speakerRaw = prev.speakerRaw;
+      }
+    }
+    out.push(s);
+  }
+
+  return out;
+}
+
+function applySpeakerNameMap(segs: Segment[], map: Record<string, string>): Segment[] {
+  if (!map || typeof map !== "object") return segs;
+  return segs.map((s) => {
+    const key = String(s.speakerEdited || s.speakerRaw || "");
+    const name = map[key];
+    if (!name) return s;
+    // Do not override an explicit per-segment nameEdited.
+    if (s.nameEdited) return s;
+    return { ...s, nameEdited: String(name) };
+  });
 }
 
 function autoMergeSameSpeaker(segs: Segment[], opts?: { maxWords?: number; maxSec?: number; maxGapSec?: number }): Segment[] {
@@ -91,6 +131,11 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
     ? (edited.userSegments as Segment[])
     : [];
 
+  // NOTE: auto-merge toggle removed from UI (kept merged by default).
+  // We no longer honor edited.viewPrefs.autoMergeSameSpeaker.
+  const autoMergeEnabled = true;
+  const speakerNameMap = (edited.speakerNameMap || {}) as Record<string, string>;
+
   const baseSegments: Segment[] = Array.isArray(edited.segments)
     ? (edited.segments as Segment[])
     : Array.isArray(raw.segments)
@@ -129,15 +174,24 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
     if (words2.length) wordPatches = mergeWordPatches(wordPatches, { fromSec, toSec, source: p.engine, words: words2 });
   }
 
-  // Auto merge adjacent segments for the same speaker (product default).
-  // But if userSegments exist, manual edits win and we do not auto-merge.
+  // Speaker smoothing and naming (safe defaults).
   if (!userSegments.length) {
-    segments = autoMergeSameSpeaker(segments, { maxWords: 300, maxSec: 150, maxGapSec: 1.5 });
+    segments = smoothSpeakers(segments);
   }
+  segments = applySpeakerNameMap(segments, speakerNameMap);
 
   // Apply userSegments last so manual edits win.
   if (userSegments.length) {
     segments = userSegments.slice().sort((a, b) => a.startSec - b.startSec);
+    // Even for userSegments, apply speaker name mapping if segment doesn't already have nameEdited.
+    segments = applySpeakerNameMap(segments, speakerNameMap);
+  }
+
+  // Auto merge adjacent segments for the same speaker (view-only).
+  // This is controlled by viewPrefs and applies even when userSegments exist,
+  // so the toggle always has an effect without destroying stored edits.
+  if (autoMergeEnabled) {
+    segments = autoMergeSameSpeaker(segments, { maxWords: 300, maxSec: 150, maxGapSec: 1.5 });
   }
 
   return { segments, wordPatches };

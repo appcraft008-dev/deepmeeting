@@ -9,6 +9,7 @@ import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 
 import { prisma } from "@/lib/db";
+import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 
 function guessContentType(filename: string) {
   const f = filename.toLowerCase();
@@ -23,11 +24,38 @@ function guessContentType(filename: string) {
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
 
+  const access = await requireMeetingAccess(req, id);
+  if (!access) return NextResponse.json({ error: "not found" }, { status: 404 });
+
   const meeting = await prisma.meeting.findUnique({
     where: { id },
-    select: { audioObjectKey: true, audioFilename: true },
+    select: { audioObjectKey: true, audioFilename: true, payStatus: true, paidAt: true, status: true, previewExpiresAt: true },
   });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+
+  // Audio retention policy:
+  // - PREVIEW_EXPIRED / PREVIEW_LIMIT: audio is not playable (even if paid happened accidentally).
+  // - Paid: allow within 7 days; after that, audio expires.
+  // - Unpaid: allow preview playback only (until previewExpiresAt).
+  if (meeting.status === "PREVIEW_EXPIRED" || meeting.status === "PREVIEW_LIMIT") {
+    return NextResponse.json({ error: "audio deleted" }, { status: 410 });
+  }
+
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+  if (meeting.payStatus === "PAID") {
+    if (!meeting.paidAt || Date.now() - new Date(meeting.paidAt).getTime() > SEVEN_DAYS_MS) {
+      return NextResponse.json({ error: "audio expired" }, { status: 410 });
+    }
+  } else {
+    // Also treat PREVIEW_DONE as expired when previewExpiresAt passed (status update may lag).
+    const previewExpiresAt = (meeting as unknown as { previewExpiresAt?: string | Date | null }).previewExpiresAt;
+    if (meeting.status === "PREVIEW_DONE" && previewExpiresAt) {
+      const ts = new Date(previewExpiresAt).getTime();
+      if (Number.isFinite(ts) && ts < Date.now()) {
+        return NextResponse.json({ error: "audio deleted" }, { status: 410 });
+      }
+    }
+  }
 
   const uploadsDir = path.join(process.cwd(), "data", "uploads");
   const filePath = path.join(uploadsDir, meeting.audioObjectKey);

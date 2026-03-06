@@ -10,6 +10,74 @@ const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
 
 export async function processOnce() {
+  // Lightweight maintenance: enforce preview TTL/quota by deleting unpaid audio ASAP.
+  try {
+    const now = new Date();
+
+    // 1) Convert expired previews into PREVIEW_EXPIRED.
+    await prisma.meeting.updateMany({
+      where: {
+        payStatus: "UNPAID",
+        status: "PREVIEW_DONE",
+        previewExpiresAt: { lt: now },
+      },
+      data: {
+        status: "PREVIEW_EXPIRED",
+        error: "preview expired",
+      },
+    });
+
+    // 2) Immediately delete AUDIO for unpaid meetings that are expired/limited.
+    // Rationale: user cannot operate anymore; keep a "shell" meeting record for UX, but reclaim disk.
+    const doomed = await prisma.meeting.findMany({
+      where: {
+        payStatus: "UNPAID",
+        status: { in: ["PREVIEW_EXPIRED", "PREVIEW_LIMIT"] },
+      },
+      take: 50,
+      select: { id: true, audioObjectKey: true },
+    });
+
+    if (doomed.length) {
+      for (const m of doomed) {
+        try {
+          await fs.unlink(path.join(uploadsDir, m.audioObjectKey));
+        } catch {
+          // ignore
+        }
+        await prisma.meeting.update({
+          where: { id: m.id },
+          data: {
+            error: "audio deleted (unpaid preview expired/limited)",
+          },
+        }).catch(() => {});
+      }
+    }
+
+    // 3) Paid meetings: keep transcript/minutes indefinitely, but delete audio after 7 days.
+    const paidAudioCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const oldPaid = await prisma.meeting.findMany({
+      where: {
+        payStatus: "PAID",
+        paidAt: { lt: paidAudioCutoff },
+      },
+      take: 50,
+      select: { id: true, audioObjectKey: true },
+    });
+    if (oldPaid.length) {
+      for (const m of oldPaid) {
+        try {
+          await fs.unlink(path.join(uploadsDir, m.audioObjectKey));
+          // We can't null audioObjectKey (required). Leave DB row; audio route will 404 once missing.
+        } catch {
+          // ignore
+        }
+      }
+    }
+  } catch {
+    // best-effort
+  }
+
   // Claim exactly one job (safe for multiple worker processes).
   // Also: recover stale jobs that got stuck (e.g. worker killed mid-run).
   const claimed = await prisma.$transaction(async (tx) => {
@@ -94,6 +162,9 @@ export async function processOnce() {
     id: string;
     audioObjectKey: string;
     audioFilename: string;
+    audioHash?: string;
+    guestId?: string | null;
+    userId?: string | null;
     asrOutputLang?: string;
     status: string;
     payStatus: string;
@@ -135,6 +206,38 @@ export async function processOnce() {
       // Preview-first paywall: unpaid users only get the first N seconds transcript.
       const previewSec = Number(process.env.PREVIEW_TRANSCRIPT_SEC || 300);
       const isPaid = next.payStatus === "PAID";
+
+      // Enforce daily preview quota (3/day) per identity.
+      // (Auth not fully rolled out yet, but we already support userId on meetings.)
+      if (!isPaid) {
+        const userId = next.userId || "";
+        const guestId = next.guestId || "";
+        const now = new Date();
+        const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
+        const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
+
+        const whereIdentity = userId ? ({ userId } as const) : guestId ? ({ guestId, userId: null } as const) : null;
+        if (whereIdentity) {
+          const used = await prisma.meeting.count({
+            where: {
+              ...whereIdentity,
+              previewUsedAt: { gte: start, lt: end },
+            },
+          });
+          if (used >= 3) {
+            await prisma.meeting.update({
+              where: { id: next.id },
+              data: {
+                status: "PREVIEW_LIMIT",
+                error: "Daily preview limit reached (3/day).",
+              },
+            });
+            console.log(`[worker] preview blocked by quota userId=${userId || "-"} guestId=${guestId || "-"} used=${used}`);
+            return true;
+          }
+        }
+      }
+
       const targetDur = isPaid ? dur : Math.min(dur, previewSec);
 
       const chunkSec = Number(process.env.WHISPER_FULL_CHUNK_SEC || 150);
@@ -151,7 +254,8 @@ export async function processOnce() {
       if (targetDur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${targetDur.toFixed(1)}s > ${budgetOpenAiSec}s`);
       let sentSec = 0;
 
-      const outputLang = String(next.asrOutputLang || "en").trim().toLowerCase() || "en";
+      let outputLang = String(next.asrOutputLang || "en").trim().toLowerCase() || "en";
+      if (outputLang !== "en" && outputLang !== "auto") outputLang = "auto";
 
       // If user selected a target language, we may need to translate.
       // - outputLang="auto" => keep original language (auto-detect)
@@ -308,14 +412,20 @@ export async function processOnce() {
       console.log(`[worker] whisper-only done segs=${mergedSegs.length} patches=${mergedPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
 
       if (!isPaid) {
+        const now = new Date();
+        const previewExpiresAt = new Date(now.getTime() + 15 * 60 * 1000);
         await prisma.meeting.update({
           where: { id: next.id },
           data: {
             status: "PREVIEW_DONE",
             error: null,
+            previewUsedAt: now,
+            previewExpiresAt,
           },
         });
-        console.log(`[worker] PREVIEW_DONE meeting=${next.id} previewSec=${Math.min(previewSec, dur).toFixed(1)}`);
+        console.log(
+          `[worker] PREVIEW_DONE meeting=${next.id} previewSec=${Math.min(previewSec, dur).toFixed(1)} expiresAt=${previewExpiresAt.toISOString()}`,
+        );
         return true;
       }
 

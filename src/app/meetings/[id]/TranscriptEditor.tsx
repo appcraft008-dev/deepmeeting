@@ -73,6 +73,14 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
   const [rate, setRate] = useState(1);
   const [audioTime, setAudioTime] = useState<number | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [speakerPanel, setSpeakerPanel] = useState(false);
+  const [speakerNameMap, setSpeakerNameMap] = useState<Record<string, string>>(() => {
+    const edited = (meeting.transcript?.editedJson || {}) as Record<string, unknown>;
+    const map = (edited.speakerNameMap || {}) as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(map)) out[String(k)] = String(v);
+    return out;
+  });
 
   // Debug/observability: expose current playback time for automation/assertions.
   useEffect(() => {
@@ -849,6 +857,93 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
         </div>
 
         <div className="p-2 pt-0 flex flex-wrap items-center gap-2">
+          {speakerPanel ? (
+            <div className="w-full rounded border border-neutral-200 dark:border-neutral-800 p-2 text-sm space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-medium">Rename speakers</div>
+                <button type="button" className="rounded border px-2 py-1 text-sm" onClick={() => setSpeakerPanel(false)}>Close</button>
+              </div>
+
+              {Array.from(
+                new Set(
+                  segments.map((s) => String(s.speakerEdited || s.speakerRaw || "Speaker").trim()).filter(Boolean),
+                ),
+              ).map((sp) => (
+                <div key={sp} className="flex items-center gap-2">
+                  <div className="w-40 text-xs text-neutral-600">{sp}</div>
+                  <input
+                    className="flex-1 rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2 text-sm"
+                    placeholder="Display name"
+                    value={speakerNameMap[sp] || ""}
+                    onChange={(e) => setSpeakerNameMap((m) => ({ ...m, [sp]: e.target.value }))}
+                  />
+                </div>
+              ))}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="rounded bg-black text-white px-3 py-2 text-sm"
+                  onClick={async () => {
+                    setStatus("Saving speaker names...");
+                    try {
+                      const res = await fetch(`/api/meetings/${meeting.id}/transcript`, {
+                        method: "PATCH",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ speakerNameMap }),
+                      });
+                      const data = await res.json().catch(() => ({} as unknown));
+                      if (!res.ok) throw new Error((data as { error?: string }).error || "save failed");
+                      setStatus("Saved speaker names.");
+                      // Apply to current view without a full reload.
+                      setSegments((segs) =>
+                        segs.map((s) => {
+                          const key = String(s.speakerEdited || s.speakerRaw || "").trim();
+                          const name = speakerNameMap[key];
+                          if (!name) return s;
+                          if ((s as unknown as { nameEdited?: string }).nameEdited) return s;
+                          return { ...s, nameEdited: String(name) } as unknown as Seg;
+                        }),
+                      );
+                      setSpeakerPanel(false);
+                    } catch (e: unknown) {
+                      const msg = e instanceof Error ? e.message : String(e);
+                      setStatus(`Save failed: ${msg}`);
+                    }
+                  }}
+                >
+                  Save names
+                </button>
+
+                <button
+                  type="button"
+                  className="rounded border px-3 py-2 text-sm"
+                  onClick={async () => {
+                    setStatus("Clearing speaker names...");
+                    try {
+                      const res = await fetch(`/api/meetings/${meeting.id}/transcript`, {
+                        method: "PATCH",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ speakerNameMap: {} }),
+                      });
+                      const data = await res.json().catch(() => ({} as unknown));
+                      if (!res.ok) throw new Error((data as { error?: string }).error || "clear failed");
+                      setSpeakerNameMap({});
+                      setSegments((segs) => segs.map((s) => ({ ...s, nameEdited: undefined })));
+                      setStatus("Cleared speaker names.");
+                    } catch (e: unknown) {
+                      const msg = e instanceof Error ? e.message : String(e);
+                      setStatus(`Clear failed: ${msg}`);
+                    }
+                  }}
+                >
+                  Clear
+                </button>
+
+                <div className="text-xs text-neutral-500">Applies to composed view and exports.</div>
+              </div>
+            </div>
+          ) : null}
           {/* 1) Edit */}
           <div className="flex items-center gap-1 rounded border p-1">
             <span className="px-1 text-xs text-neutral-500">{t("te.edit")}</span>
@@ -877,6 +972,18 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
               type="button"
             >
               {saving ? t("te.saving") : t("te.save")}
+            </button>
+          </div>
+
+          {/* Speakers */}
+          <div className="flex items-center gap-1 rounded border p-1">
+            <span className="px-1 text-xs text-neutral-500">Speakers</span>
+            <button
+              className="rounded border px-2 py-1 text-sm"
+              type="button"
+              onClick={() => setSpeakerPanel((v) => !v)}
+            >
+              {speakerPanel ? "Hide" : "Rename"}
             </button>
           </div>
 

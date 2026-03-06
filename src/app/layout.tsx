@@ -3,7 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ThemeToggle from "./ThemeToggle";
 import LanguageToggle from "./LanguageToggle";
-import { I18nProvider } from "@/lib/i18n";
+import Providers from "./Providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -36,13 +36,21 @@ export default function RootLayout({
           }}
         />
 
-        <I18nProvider>
-          <div className="fixed bottom-3 right-3 z-50 flex items-center gap-2">
-            <LanguageToggle />
-            <ThemeToggle />
+        <Providers>
+          {/* UI controls */}
+          <div className="fixed bottom-3 right-3 z-50 pointer-events-none">
+            <div className="pointer-events-auto">
+              <ThemeToggle />
+            </div>
+          </div>
+
+          <div className="fixed bottom-3 right-14 z-50 pointer-events-none">
+            <div className="pointer-events-auto">
+              <LanguageToggle />
+            </div>
           </div>
           {children}
-        </I18nProvider>
+        </Providers>
       </body>
     </html>
   );

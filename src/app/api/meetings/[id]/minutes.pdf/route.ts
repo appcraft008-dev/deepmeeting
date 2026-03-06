@@ -4,9 +4,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db";
+import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import puppeteer, { type Browser } from "puppeteer-core";
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+// (audio retention is separate; minutes PDF can be downloaded indefinitely)
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 function escapeHtml(s: string) {
@@ -18,8 +19,11 @@ function escapeHtml(s: string) {
     .replace(/'/g, "&#39;");
 }
 
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
+
+  const access = await requireMeetingAccess(req, id);
+  if (!access) return new Response("not found", { status: 404 });
 
   const meeting = await prisma.meeting.findUnique({
     where: { id },
@@ -28,9 +32,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
   if (!meeting) return new Response("not found", { status: 404 });
   if (meeting.payStatus !== "PAID") return new Response("payment required", { status: 402 });
-  if (!meeting.paidAt || Date.now() - meeting.paidAt.getTime() > SEVEN_DAYS_MS) {
-    return new Response("download expired", { status: 410 });
-  }
+  // NOTE: Paid users can download minutes indefinitely.
 
   const minutesText = meeting.minutes?.minutesText || "(minutes not ready)";
 
@@ -48,7 +50,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 </head>
 <body>
   <h1>${escapeHtml(meeting.title || "DeepMeeting")}</h1>
-  <div class="meta">Meeting ID: ${escapeHtml(meeting.id)}<br/>Paid at: ${escapeHtml(meeting.paidAt.toISOString())}</div>
+  <div class="meta">Meeting ID: ${escapeHtml(meeting.id)}<br/>Paid at: ${escapeHtml((meeting.paidAt || new Date()).toISOString())}</div>
   <pre>${escapeHtml(minutesText)}</pre>
 </body>
 </html>`;

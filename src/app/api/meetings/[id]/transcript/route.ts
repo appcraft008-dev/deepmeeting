@@ -3,17 +3,26 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
+import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import type { Prisma } from "@/generated/prisma/client";
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const body = (await req.json().catch(() => null)) as unknown;
 
-  const payload = body as { segments?: unknown } | null;
-  // Expect { segments: [...] }
-  if (!payload || !Array.isArray(payload.segments)) {
-    return NextResponse.json({ error: "segments required" }, { status: 400 });
+  const payload = body as { segments?: unknown; viewPrefs?: unknown; speakerNameMap?: unknown } | null;
+
+  const hasSegments = !!payload && Array.isArray(payload.segments);
+  const hasViewPrefs = !!payload && payload.viewPrefs && typeof payload.viewPrefs === "object";
+  const hasSpeakerNameMap = !!payload && payload.speakerNameMap && typeof payload.speakerNameMap === "object";
+
+  // Accept either segments edits or view preferences or speaker rename map.
+  if (!hasSegments && !hasViewPrefs && !hasSpeakerNameMap) {
+    return NextResponse.json({ error: "segments or viewPrefs or speakerNameMap required" }, { status: 400 });
   }
+
+  const access = await requireMeetingAccess(req, id);
+  if (!access) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
   if (!meeting || !meeting.transcript) return NextResponse.json({ error: "transcript not found" }, { status: 404 });
@@ -21,15 +30,20 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   // Store user edits separately so auto-repair patches never get overwritten.
   // IMPORTANT: do not drop other editedJson fields (e.g. wordPatches) when saving.
   const prev = (meeting.transcript.editedJson || {}) as Record<string, unknown>;
+  const nextEdited: Record<string, unknown> = {
+    ...prev,
+    provider: meeting.transcript.provider,
+    diarized: meeting.transcript.diarized,
+  };
+
+  if (hasSegments) nextEdited.userSegments = payload!.segments as unknown[];
+  if (hasViewPrefs) nextEdited.viewPrefs = payload!.viewPrefs as Record<string, unknown>;
+  if (hasSpeakerNameMap) nextEdited.speakerNameMap = payload!.speakerNameMap as Record<string, unknown>;
+
   await prisma.transcript.update({
     where: { meetingId: meeting.id },
     data: {
-      editedJson: {
-        ...prev,
-        provider: meeting.transcript.provider,
-        diarized: meeting.transcript.diarized,
-        userSegments: payload.segments as unknown[],
-      } as unknown as Prisma.InputJsonValue,
+      editedJson: nextEdited as unknown as Prisma.InputJsonValue,
     },
   });
 

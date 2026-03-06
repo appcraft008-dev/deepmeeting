@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSession } from "next-auth/react";
+import AuthButton from "./AuthButton";
 
 type MeetingRow = { id: string; title: string; status: string; createdAt: string };
 
 export default function Home() {
   // i18n is available globally (EN/中文 toggle). Landing copy is currently EN-first.
   // const { t } = useI18n();
+  const { status: authStatus } = useSession();
+
   const [title, setTitle] = useState("");
   const [attendees, setAttendees] = useState("");
   const [meetingAt, setMeetingAt] = useState("");
@@ -24,6 +29,25 @@ export default function Home() {
   useEffect(() => {
     refresh();
   }, []);
+
+  // After sign-in, claim the guest meetings into the user account (best-effort).
+  useEffect(() => {
+    if (authStatus !== "authenticated") return;
+    const key = "dm_claimed_guest_meetings_v1";
+    if (typeof window !== "undefined" && window.localStorage.getItem(key) === "1") return;
+
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/claim-guest", { method: "POST" });
+        if (res.ok) {
+          if (typeof window !== "undefined") window.localStorage.setItem(key, "1");
+          await refresh();
+        }
+      } catch {
+        // ignore
+      }
+    })();
+  }, [authStatus]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,6 +78,17 @@ export default function Home() {
 
   return (
     <main className="mx-auto max-w-5xl p-6 space-y-16">
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/" className="font-medium">
+          DeepMeeting
+        </Link>
+        <div className="flex items-center gap-3">
+          {process.env.NODE_ENV !== "production" ? (
+            <div className="hidden md:block text-[11px] text-neutral-500">Dev: user isolation enabled</div>
+          ) : null}
+          <AuthButton />
+        </div>
+      </div>
       {/* Hero */}
       <section className="grid gap-10 md:grid-cols-2 md:items-center">
         <div className="space-y-4">
@@ -161,11 +196,10 @@ export default function Home() {
             >
               <option value="en">English (default)</option>
               <option value="auto">Original language (auto-detect)</option>
-              <option value="es">Spanish</option>
-              <option value="zh">Chinese</option>
             </select>
             <div className="text-xs text-neutral-500">
-              Choose the language you want the transcript in. Non-English audio may be translated when English is selected.
+              English will translate non-English audio to English. Auto keeps the original language.
+              (Tip: choose Auto if you want Spanish/Chinese/etc to stay as-is.)
             </div>
           </label>
 
@@ -246,7 +280,13 @@ export default function Home() {
           {[
             {
               q: "Which languages are supported?",
-              a: "Transcription and minutes are generated in the original language (auto-detected).",
+              a:
+                "All languages are supported for transcription. Choose Auto to keep the original language. Choose English to translate non-English audio into English.",
+            },
+            {
+              q: "Why did my Spanish audio become English?",
+              a:
+                "If you selected English as the transcription language, the system translates non-English speech into English (by design). Select Auto to keep Spanish/Chinese/etc as-is.",
             },
             { q: "Can I edit speakers and keep exports consistent?", a: "Yes. Exports are generated from the same composed view you see in the UI." },
             { q: "How long do downloads stay available?", a: "7 days after payment." },

@@ -25,8 +25,22 @@ model Meeting {
 
   // Transcription output language preference.
   // - "auto": keep original language (auto-detect)
-  // - "en"/"es"/"zh"...: output in that language (may involve translation)
+  // - "en": translate non-English audio into English
   asrOutputLang String @default("en")
+
+  // Guest identity (for preview quota + dedupe) before auth is implemented.
+  guestId String?
+
+  // Owner (after auth)
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  // Preview anti-abuse + TTL
+  previewUsedAt    DateTime?
+  previewExpiresAt DateTime?
+
+  // Best-effort dedupe of identical uploads (sha256 of audio bytes)
+  audioHash String?
 
   status   String   @default("UPLOADED")
   error    String?
@@ -87,6 +101,7 @@ model RepairTask {
 
   @@index([meetingId, status, priority])
 }
+
 model RepairPatch {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -107,4 +122,53 @@ model RepairPatch {
 
   @@index([meetingId])
   @@index([meetingId, fromSec, toSec])
+}
+
+// Auth.js (NextAuth) models
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+
+  accounts Account[]
+  sessions Session[]
+  meetings Meeting[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
 }

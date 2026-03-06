@@ -44,6 +44,11 @@ export default function MeetingPage() {
   const [now, setNow] = useState(() => Date.now());
   const [actionMsg, setActionMsg] = useState<string>("");
 
+  const [quality, setQuality] = useState<
+    { largestGapSec: number; segGaps: number; noWords: number; segGapThresholdSec: number } | null
+  >(null);
+  const [repairing, setRepairing] = useState(false);
+
   async function load() {
     if (!id) return;
     const url = paidFlag ? `/api/meetings/${id}?paid=1` : `/api/meetings/${id}`;
@@ -51,6 +56,18 @@ export default function MeetingPage() {
     const data = (await res.json().catch(() => ({}))) as ApiMeetingResponse;
     if (!res.ok) throw new Error(data.error || `load failed: ${res.status}`);
     setMeeting(data.meeting || null);
+
+    // Quality scan (Transcript health) is best-effort.
+    try {
+      if (data.meeting?.transcript) {
+        const q = await fetch(`/api/meetings/${id}/quality`, { cache: "no-store" }).then((r) => r.json());
+        if (q && typeof q === "object" && typeof q.largestGapSec === "number") setQuality(q);
+      } else {
+        setQuality(null);
+      }
+    } catch {
+      // ignore
+    }
   }
 
   async function retry() {
@@ -59,8 +76,32 @@ export default function MeetingPage() {
     await load();
   }
 
+  async function runRepairRecommended() {
+    if (!id) return;
+    setRepairing(true);
+    try {
+      const res = await fetch(`/api/meetings/${id}/repair/recommend`, { method: "POST" });
+      const data = await res.json().catch(() => ({} as unknown));
+      if (!res.ok) throw new Error((data as { error?: string }).error || "repair request failed");
+      setActionMsg("Repair tasks enqueued. Worker will process them in the background.");
+      // Re-fetch soon.
+      setTimeout(() => load().catch(() => {}), 1200);
+      setTimeout(() => load().catch(() => {}), 3500);
+    } finally {
+      setRepairing(false);
+    }
+  }
+
   async function pay() {
     if (!id) return;
+    if (meeting?.status === "PREVIEW_EXPIRED") {
+      setActionMsg("Preview expired. Please upload again to restart.");
+      return;
+    }
+    if (meeting?.status === "PREVIEW_LIMIT") {
+      setActionMsg("Daily preview limit reached (3/day). Please come back tomorrow.");
+      return;
+    }
 
     // Open synchronously to avoid popup blockers.
     // We open our own /checkout/start endpoint which redirects to Stripe server-side.
@@ -117,6 +158,29 @@ export default function MeetingPage() {
 
       <section className="space-y-2">
         <h1 className="text-2xl font-semibold">{meeting.title}</h1>
+
+        {/* Transcript health */}
+        {quality ? (
+          <div className="rounded border border-neutral-200 dark:border-neutral-800 p-3 text-sm space-y-2">
+            <div className="font-medium">Transcript health</div>
+            <div className="text-neutral-600">
+              Largest gap ≥ {quality.segGapThresholdSec}s: <b>{quality.largestGapSec.toFixed(1)}s</b> · SEG_GAP: {quality.segGaps} · NO_WORDS: {quality.noWords}
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={runRepairRecommended}
+                disabled={repairing}
+                className="rounded border px-3 py-2 text-sm disabled:opacity-40"
+              >
+                {repairing ? "Enqueuing…" : "Run repair (recommended)"}
+              </button>
+              <button type="button" onClick={load} className="rounded border px-3 py-2 text-sm">
+                {t("common.refresh")}
+              </button>
+            </div>
+          </div>
+        ) : null}
         {actionMsg ? (
           <div className="rounded border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-2 text-sm text-amber-800 dark:text-amber-200">
             {actionMsg}
@@ -190,6 +254,11 @@ export default function MeetingPage() {
         <div className="text-sm">Location: {meeting.location || "(blank)"}</div>
         <div className="text-sm">Attendees: {meeting.attendees}</div>
         <div className="text-sm">Audio: {meeting.audioFilename}</div>
+        {meeting.status === "PREVIEW_EXPIRED" || meeting.status === "PREVIEW_LIMIT" ? (
+          <div className="text-xs text-neutral-600">
+            Audio has been deleted (preview expired/limited) to save storage. Please upload again to restart.
+          </div>
+        ) : null}
       </section>
 
       {/* Audio is rendered inside TranscriptEditor as a sticky control panel for easier correction. */}
@@ -233,10 +302,16 @@ export default function MeetingPage() {
 
             {meeting.payStatus !== "PAID" ? (
               <div className="rounded border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
-                <div>Preview is ready. Pay to transcribe the remaining audio and unlock downloads.</div>
-                <button onClick={pay} className="rounded bg-black text-white px-3 py-2 text-sm">
-                  {t("meeting.pay")}
-                </button>
+                {meeting.status === "PREVIEW_EXPIRED" ? (
+                  <div className="w-full">Preview expired. Please upload again to restart.</div>
+                ) : (
+                  <>
+                    <div>Preview is ready. Pay to transcribe the remaining audio and unlock downloads.</div>
+                    <button onClick={pay} className="rounded bg-black text-white px-3 py-2 text-sm">
+                      {t("meeting.pay")}
+                    </button>
+                  </>
+                )}
               </div>
             ) : null}
 
@@ -323,9 +398,15 @@ export default function MeetingPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button onClick={pay} disabled={paying} className="rounded bg-black text-white px-3 py-2 disabled:opacity-40">
-              {paying ? t("meeting.paying") : t("meeting.pay")}
-            </button>
+            {meeting.status === "PREVIEW_EXPIRED" ? (
+              <div className="text-sm text-neutral-600">Preview expired. Please upload again.</div>
+            ) : meeting.status === "PREVIEW_LIMIT" ? (
+              <div className="text-sm text-neutral-600">Daily preview limit reached (3/day). Please come back tomorrow.</div>
+            ) : (
+              <button onClick={pay} disabled={paying} className="rounded bg-black text-white px-3 py-2 disabled:opacity-40">
+                {paying ? t("meeting.paying") : t("meeting.pay")}
+              </button>
+            )}
             <button onClick={load} className="rounded border px-3 py-2 text-sm">{t("common.refresh")}</button>
             {shouldPoll ? <span className="text-xs text-neutral-500">{t("meeting.autoRefreshing")}</span> : null}
           </div>
