@@ -25,6 +25,7 @@
     "nodemailer": "^7.0.13",
     "pdf-lib": "^1.17.1",
     "pdfkit": "^0.17.2",
+    "preact": "10.11.3",
     "puppeteer-core": "^24.37.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
