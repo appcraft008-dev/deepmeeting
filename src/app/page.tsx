@@ -79,9 +79,22 @@ export default function Home() {
   return (
     <main className="mx-auto max-w-5xl p-6 space-y-16">
       <div className="flex items-center justify-between gap-3">
-        <Link href="/" className="font-medium">
-          DeepMeeting
-        </Link>
+        <div className="flex items-center gap-6">
+          <Link href="/" className="font-medium">
+            DeepMeeting
+          </Link>
+          <nav className="hidden md:flex items-center gap-4 text-sm text-neutral-600">
+            <a href="#product" className="hover:text-neutral-900 dark:hover:text-neutral-100">
+              Product
+            </a>
+            <a href="#pricing" className="hover:text-neutral-900 dark:hover:text-neutral-100">
+              Pricing
+            </a>
+            <a href="#faq" className="hover:text-neutral-900 dark:hover:text-neutral-100">
+              FAQ
+            </a>
+          </nav>
+        </div>
         <div className="flex items-center gap-3">
           {process.env.NODE_ENV !== "production" ? (
             <div className="hidden md:block text-[11px] text-neutral-500">Dev: user isolation enabled</div>
@@ -90,7 +103,7 @@ export default function Home() {
         </div>
       </div>
       {/* Hero */}
-      <section className="grid gap-10 md:grid-cols-2 md:items-center">
+      <section id="product" className="grid gap-10 md:grid-cols-2 md:items-center">
         <div className="space-y-4">
           <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 dark:border-neutral-800 px-3 py-1 text-xs text-neutral-600">
             Word-level playback · Speaker labels · DOCX exports
