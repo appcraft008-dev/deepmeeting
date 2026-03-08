@@ -154,6 +154,24 @@ jobs:
               const merge = await trySquashMerge(pr.number);
               if (merge.ok) {
                 core.info(`Merged PR #${pr.number} into main`);
+
+                // IMPORTANT: squash-merging staging->main makes branches diverge.
+                // To keep future comparisons clean (and avoid repeated promotions),
+                // force-update staging to point at the new main SHA.
+                const mainBranch = await github.rest.repos.getBranch({ owner, repo, branch: "main" });
+                const mainSha = mainBranch?.data?.commit?.sha;
+                if (typeof mainSha === "string" && mainSha.length > 0) {
+                  await github.rest.git.updateRef({
+                    owner,
+                    repo,
+                    ref: "heads/staging",
+                    sha: mainSha,
+                    force: true,
+                  });
+                  core.info(`Updated staging ref to main SHA ${mainSha}`);
+                } else {
+                  core.warning("Could not determine main SHA to sync staging");
+                }
               } else {
                 core.warning(`Could not auto-merge PR #${pr.number}. Leaving PR open.`);
                 await comment(
