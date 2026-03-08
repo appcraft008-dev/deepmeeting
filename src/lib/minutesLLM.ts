@@ -1,0 +1,208 @@
+import { openaiChatComplete } from "@/lib/openai";
+import { sha256Hex } from "@/lib/hash";
+import type { TranscriptSeg } from "@/lib/minutesGenerate";
+import {
+  buildSentenceRefs,
+  formatSampleForClassification,
+  type MinutesDetailLevel,
+  type MinutesJson,
+  type MinutesMode,
+} from "@/lib/minutesModes";
+
+function pickModel() {
+  return process.env.MINUTES_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini";
+}
+
+export function computeMinutesSourceHash(segs: TranscriptSeg[]) {
+  // Hash only the essential properties that affect minutes meaning.
+  const payload = segs.map((s) => ({
+    a: Number(s.startSec).toFixed(2),
+    b: Number(s.endSec).toFixed(2),
+    sp: (s.nameEdited || s.speakerEdited || s.speakerRaw || "").trim(),
+    t: String(s.text || "").trim(),
+  }));
+  return sha256Hex(JSON.stringify(payload));
+}
+
+export async function detectMinutesModeLLM(segs: TranscriptSeg[]): Promise<{ mode: MinutesMode; confidence: number; reason: string }> {
+  const refs = buildSentenceRefs(segs, { maxSentences: 120 });
+  const sample = formatSampleForClassification(refs, 5000);
+
+  const system =
+    "You are a classifier. Decide the most appropriate scenario for generating minutes from a transcript.";
+
+  const user = `
+Classify the transcript into ONE of the following modes:
+- meeting: decisions + action items
+- keynote: single-speaker talk/lecture/presentation
+- interview: interviewer asks questions, interviewee answers
+- panel: multiple speakers with contrasting viewpoints (roundtable)
+
+Return ONLY valid JSON with keys: mode, confidence, reason.
+- mode must be one of: meeting|keynote|interview|panel
+- confidence must be 0..1
+- reason: one short sentence
+
+TRANSCRIPT SAMPLE:
+${sample}
+`;
+
+  const txt = await openaiChatComplete({
+    model: pickModel(),
+    temperature: 0.0,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  });
+
+  const jsonText = txt.trim().replace(/^```json\s*/i, "").replace(/```\s*$/i, "");
+  const obj = JSON.parse(jsonText) as { mode?: string; confidence?: number; reason?: string };
+  const mode = (obj.mode || "meeting") as MinutesMode;
+  const confidence = typeof obj.confidence === "number" ? Math.max(0, Math.min(1, obj.confidence)) : 0.6;
+  const reason = String(obj.reason || "").slice(0, 200);
+
+  const allowed: MinutesMode[] = ["meeting", "keynote", "interview", "panel"];
+  return { mode: allowed.includes(mode) ? mode : "meeting", confidence, reason };
+}
+
+function sectionTitles(mode: MinutesMode) {
+  if (mode === "keynote") {
+    return [
+      { key: "takeaways", title: "Key takeaways" },
+      { key: "outline", title: "Outline" },
+      { key: "quotes", title: "Memorable quotes" },
+      { key: "qa", title: "Q&A" },
+    ];
+  }
+  if (mode === "interview") {
+    return [
+      { key: "profile", title: "Profile" },
+      { key: "qa", title: "Q&A highlights" },
+      { key: "signals", title: "Signals" },
+      { key: "followups", title: "Follow-ups" },
+    ];
+  }
+  if (mode === "panel") {
+    return [
+      { key: "themes", title: "Themes" },
+      { key: "positions", title: "Positions by speaker" },
+      { key: "disagreements", title: "Disagreements / consensus" },
+      { key: "qa", title: "Audience Q&A" },
+    ];
+  }
+  return [
+    { key: "summary", title: "Summary" },
+    { key: "decisions", title: "Decisions" },
+    { key: "actions", title: "Action items" },
+    { key: "questions", title: "Open questions / risks" },
+  ];
+}
+
+export async function generateMinutesJsonLLM(args: {
+  title: string;
+  meetingAtIso: string;
+  attendees: string;
+  location?: string | null;
+  segments: TranscriptSeg[];
+  mode: MinutesMode;
+  detailLevel: MinutesDetailLevel;
+}): Promise<{ minutesJson: MinutesJson; minutesText: string }> {
+  const refs = buildSentenceRefs(args.segments, { maxSentences: args.detailLevel === "short" ? 320 : 420 });
+
+  const sections = sectionTitles(args.mode);
+
+  // Provide sentences with keys for sentence-level refs.
+  const maxChars = args.detailLevel === "short" ? 12000 : 18000;
+  const lines: string[] = [];
+  for (const r of refs) {
+    lines.push(`${r.key} | [${r.startSec.toFixed(1)}-${r.endSec.toFixed(1)}] ${r.speaker}: ${r.text}`);
+    if (lines.join("\n").length > maxChars) break;
+  }
+
+  const system =
+    "You write accurate minutes from transcripts. You MUST cite evidence using sentence keys provided.";
+
+  const user = `
+Generate minutes in ENGLISH.
+
+MODE: ${args.mode}
+DETAIL: ${args.detailLevel}
+
+RULES:
+- Output ONLY valid JSON.
+- Use this JSON schema:
+{
+  "version": 1,
+  "mode": "meeting|keynote|interview|panel",
+  "detailLevel": "short|detailed",
+  "sections": [
+    {
+      "key": "...",
+      "title": "...",
+      "items": [
+        {
+          "id": "...",
+          "text": "...",
+          "refs": [
+            { "fromSec": 0, "toSec": 0, "sentenceKeys": ["..."] }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+- Every item MUST include refs with 1-3 sentenceKeys.
+- fromSec/toSec must match the cited sentences time ranges.
+- Keep it concise when detailLevel=short.
+- Do NOT invent facts.
+
+MEETING META:
+- Title: ${args.title}
+- Time: ${args.meetingAtIso}
+- Location: ${args.location || "(unspecified)"}
+- Attendees: ${args.attendees}
+
+SECTIONS TO PRODUCE (in order):
+${sections.map((s) => `- ${s.key}: ${s.title}`).join("\n")}
+
+TRANSCRIPT SENTENCES (keyed):
+${lines.join("\n")}
+`;
+
+  const txt = await openaiChatComplete({
+    model: pickModel(),
+    temperature: 0.1,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  });
+
+  const jsonText = txt.trim().replace(/^```json\s*/i, "").replace(/```\s*$/i, "");
+  const minutesJson = JSON.parse(jsonText) as MinutesJson;
+
+  // Normalize sections: enforce titles.
+  minutesJson.version = 1;
+  minutesJson.mode = args.mode;
+  minutesJson.detailLevel = args.detailLevel;
+  minutesJson.sections = sections.map((s) => {
+    const found = minutesJson.sections?.find((x) => x.key === s.key) || { key: s.key, title: s.title, items: [] };
+    return { key: s.key, title: s.title, items: Array.isArray(found.items) ? found.items : [] };
+  });
+
+  // Render to text for export.
+  const parts: string[] = [];
+  for (const sec of minutesJson.sections) {
+    parts.push(`${sec.title}`);
+    for (const item of sec.items) {
+      const t = String((item as unknown as { text?: unknown }).text || "").trim();
+      if (!t) continue;
+      parts.push(`- ${t}`);
+    }
+    parts.push("");
+  }
+
+  return { minutesJson, minutesText: parts.join("\n").trim() + "\n" };
+}

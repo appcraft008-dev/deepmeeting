@@ -76,8 +76,25 @@ model Minutes {
   meetingId String   @unique
   meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
 
+  // Legacy / display
   outputLang  String // default = audio language; can be changed
   minutesText String
+
+  // Structured minutes (with refs). Used for rendering + future diff.
+  minutesJson Json?
+
+  // Scenario
+  mode        String? // meeting | keynote | interview | panel
+  detailLevel String? // short | detailed
+
+  // Auto detection
+  detectedMode       String?
+  detectedConfidence Float?
+  detectedReason     String?
+
+  // Consistency
+  sourceHash String?
+
   followUps   Json?
 }
 
