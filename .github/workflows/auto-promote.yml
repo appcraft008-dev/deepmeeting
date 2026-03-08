@@ -121,7 +121,7 @@ jobs:
                 headBranch,
                 'staging',
                 `auto: promote ${headBranch} -> staging`,
-                `Automated promotion after CI success for branch \\`${headBranch}\\` (run: ${run.html_url}).\n\nMerge method: squash.`,
+                `Automated promotion after CI success for branch '${headBranch}' (run: ${run.html_url}).\n\nMerge method: squash.`, 
               );
 
               const merge = await trySquashMerge(pr.number);
@@ -148,7 +148,7 @@ jobs:
                 'staging',
                 'main',
                 'auto: promote staging -> main',
-                `Automated promotion after staging CD success (run: ${run.html_url}).\n\nMerge method: squash.`,
+                `Automated promotion after staging CD success (run: ${run.html_url}).\n\nMerge method: squash.`, 
               );
 
               const merge = await trySquashMerge(pr.number);
