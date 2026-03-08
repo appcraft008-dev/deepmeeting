@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import TranscriptEditor from "./TranscriptEditor";
 import { useI18n } from "@/lib/i18n";
+import { buildSentenceRefs, type MinutesJson, type MinutesMode, type MinutesDetailLevel } from "@/lib/minutesModes";
 
 type Meeting = {
   id: string;
@@ -22,7 +23,16 @@ type Meeting = {
   attendees: string;
   audioFilename: string;
   transcript?: { editedJson?: unknown; rawJson?: unknown } | null;
-  minutes?: { minutesText?: string } | null;
+  minutes?: {
+    minutesText?: string;
+    minutesJson?: unknown;
+    mode?: string | null;
+    detailLevel?: string | null;
+    detectedMode?: string | null;
+    detectedConfidence?: number | null;
+    detectedReason?: string | null;
+    sourceHash?: string | null;
+  } | null;
   error?: string | null;
   queueAheadPaid?: number;
   queueConcurrency?: number;
@@ -49,6 +59,11 @@ export default function MeetingPage() {
   >(null);
   const [repairing, setRepairing] = useState(false);
 
+  const [minutesMode, setMinutesMode] = useState<MinutesMode>("meeting");
+  const [minutesDetail, setMinutesDetail] = useState<MinutesDetailLevel>("short");
+  const [minutesBusy, setMinutesBusy] = useState(false);
+  const [openRefKey, setOpenRefKey] = useState<string | null>(null);
+
   async function load() {
     if (!id) return;
     const url = paidFlag ? `/api/meetings/${id}?paid=1` : `/api/meetings/${id}`;
@@ -56,6 +71,18 @@ export default function MeetingPage() {
     const data = (await res.json().catch(() => ({}))) as ApiMeetingResponse;
     if (!res.ok) throw new Error(data.error || `load failed: ${res.status}`);
     setMeeting(data.meeting || null);
+
+    // Initialize minutes controls from stored minutes (if any).
+    try {
+      const mm = (data.meeting as unknown as { minutes?: unknown })?.minutes as
+        | { mode?: unknown; detectedMode?: unknown; detailLevel?: unknown }
+        | undefined;
+      if (mm?.mode) setMinutesMode(String(mm.mode) as MinutesMode);
+      else if (mm?.detectedMode) setMinutesMode(String(mm.detectedMode) as MinutesMode);
+      if (mm?.detailLevel) setMinutesDetail(String(mm.detailLevel) as MinutesDetailLevel);
+    } catch {
+      // ignore
+    }
 
     // Quality scan (Transcript health) is best-effort.
     try {
@@ -263,7 +290,17 @@ export default function MeetingPage() {
 
       {/* Audio is rendered inside TranscriptEditor as a sticky control panel for easier correction. */}
 
-      {meeting.payStatus === "PAID" || meeting.status === "PREVIEW_DONE" ? (
+      {meeting.status === "PREVIEW_EXPIRED" || meeting.status === "PREVIEW_LIMIT" ? (
+        <section className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-2">
+          <div className="font-medium">Transcript</div>
+          <div className="text-sm text-neutral-600">
+            This preview is no longer available. Please upload again to restart.
+          </div>
+          <Link className="inline-flex rounded bg-black text-white px-3 py-2 text-sm" href="/#upload">
+            Upload again
+          </Link>
+        </section>
+      ) : meeting.payStatus === "PAID" || meeting.status === "PREVIEW_DONE" ? (
         <>
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-3">
@@ -326,9 +363,12 @@ export default function MeetingPage() {
           </section>
 
           {meeting.payStatus === "PAID" ? (
-            <section className="space-y-2">
+            <section className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="font-medium">Downloads</h2>
+                <div className="space-y-1">
+                  <h2 className="font-medium">Downloads</h2>
+                  <div className="text-xs text-neutral-500">Exports reflect the latest saved transcript/minutes edits.</div>
+                </div>
                 <div className="flex items-center gap-3">
                   {meeting.expiresAt ? (
                     <span className="text-xs text-neutral-600">
@@ -354,9 +394,169 @@ export default function MeetingPage() {
                   </div>
                 </div>
               </div>
-              <pre className="rounded border border-neutral-200 dark:border-neutral-800 p-3 text-xs overflow-auto bg-neutral-50 dark:bg-neutral-900 whitespace-pre-wrap">{(
-                meeting as unknown as { minutes?: { minutesText?: string } }
-              ).minutes?.minutesText ?? "(not ready)"}</pre>
+
+              {/* Minutes controls */}
+              <div className="rounded border border-neutral-200 dark:border-neutral-800 p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-3 justify-between">
+                  <div className="text-sm">
+                    Minutes mode: <b>{minutesMode}</b>
+                    {meeting.minutes?.detectedMode ? (
+                      <span className="ml-2 text-xs text-neutral-500">
+                        (detected: {meeting.minutes.detectedMode}
+                        {typeof meeting.minutes.detectedConfidence === "number" ? ` ${meeting.minutes.detectedConfidence.toFixed(2)}` : ""})
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      className="rounded border px-2 py-1 text-sm"
+                      value={minutesMode}
+                      onChange={(e) => setMinutesMode(e.target.value as MinutesMode)}
+                    >
+                      <option value="meeting">meeting</option>
+                      <option value="keynote">keynote</option>
+                      <option value="interview">interview</option>
+                      <option value="panel">panel</option>
+                    </select>
+
+                    <select
+                      className="rounded border px-2 py-1 text-sm"
+                      value={minutesDetail}
+                      onChange={(e) => setMinutesDetail(e.target.value as MinutesDetailLevel)}
+                    >
+                      <option value="short">short</option>
+                      <option value="detailed">detailed</option>
+                    </select>
+
+                    <button
+                      className="rounded border px-3 py-1.5 text-sm disabled:opacity-40"
+                      disabled={minutesBusy}
+                      type="button"
+                      onClick={async () => {
+                        if (!id) return;
+                        const existing = meeting.minutes?.minutesText || "";
+                        if (existing && !confirm("This will overwrite your current minutes text. Continue?")) return;
+                        setMinutesBusy(true);
+                        try {
+                          const res = await fetch(`/api/meetings/${id}/minutes/regenerate`, {
+                            method: "POST",
+                            headers: { "content-type": "application/json" },
+                            body: JSON.stringify({ mode: minutesMode, detailLevel: minutesDetail }),
+                          });
+                          const data = (await res.json().catch(() => ({} as unknown))) as { error?: string };
+                          if (!res.ok) throw new Error(data.error || "regenerate failed");
+                          await load();
+                        } catch (e: unknown) {
+                          const msg = e instanceof Error ? e.message : String(e);
+                          setActionMsg(`Minutes regenerate failed: ${msg}`);
+                        } finally {
+                          setMinutesBusy(false);
+                        }
+                      }}
+                    >
+                      {minutesBusy ? "Regenerating…" : "Regenerate minutes"}
+                    </button>
+                  </div>
+                </div>
+
+                {meeting.transcript?.editedJson && meeting.minutes?.sourceHash ? (
+                  <div className="text-xs text-neutral-500">
+                    {(() => {
+                      const composedHash = (
+                        (meeting.transcript?.editedJson as unknown as { meta?: unknown } | undefined)?.meta as
+                          | { composedHash?: unknown }
+                          | undefined
+                      )?.composedHash;
+                      const composed = typeof composedHash === "string" ? composedHash : undefined;
+                      if (!composed) return null;
+                      if (composed !== meeting.minutes?.sourceHash) {
+                        return <span className="text-amber-700">Out of date: transcript changed. Regenerate minutes.</span>;
+                      }
+                      return <span>Up to date.</span>;
+                    })()}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Render minutesJson with refs */}
+              {(() => {
+                const mj = meeting.minutes?.minutesJson as MinutesJson | undefined;
+                const has = mj && Array.isArray(mj.sections);
+                if (!has) {
+                  return (
+                    <pre className="rounded border border-neutral-200 dark:border-neutral-800 p-3 text-xs overflow-auto bg-neutral-50 dark:bg-neutral-900 whitespace-pre-wrap">
+                      {meeting.minutes?.minutesText || "(not ready)"}
+                    </pre>
+                  );
+                }
+
+                const segs = (
+                  (meeting.transcript?.editedJson as unknown as { segments?: unknown } | undefined)?.segments ||
+                  []
+                ) as unknown[];
+                const sentenceMap = new Map<string, { text: string; startSec: number; endSec: number; speaker: string }>();
+                try {
+                  const refs = buildSentenceRefs(segs as unknown as Parameters<typeof buildSentenceRefs>[0], { maxSentences: 800 });
+                  for (const r of refs) sentenceMap.set(r.key, { text: r.text, startSec: r.startSec, endSec: r.endSec, speaker: r.speaker });
+                } catch {
+                  // ignore
+                }
+
+                const fmt = (sec: number) => {
+                  const s = Math.max(0, Math.floor(sec));
+                  const m = Math.floor(s / 60);
+                  const ss = String(s % 60).padStart(2, "0");
+                  return `${m}:${ss}`;
+                };
+
+                return (
+                  <div className="space-y-3">
+                    {mj.sections.map((sec) => (
+                      <div key={sec.key} className="rounded border border-neutral-200 dark:border-neutral-800 p-3">
+                        <div className="font-medium mb-2">{sec.title}</div>
+                        <div className="space-y-2">
+                          {(sec.items || []).map((it) => {
+                            const rid = `${sec.key}:${it.id}`;
+                            const refs = (it.refs || []).slice(0, 3);
+                            const time = refs.length ? `${fmt(refs[0].fromSec)}–${fmt(refs[0].toSec)}` : "";
+                            return (
+                              <div key={rid} className="text-sm">
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex-1">• {it.text}</div>
+                                  {time ? (
+                                    <button
+                                      type="button"
+                                      className="text-xs rounded border px-2 py-1 text-neutral-600"
+                                      onClick={() => setOpenRefKey((k) => (k === rid ? null : rid))}
+                                    >
+                                      ⏱ {time}
+                                    </button>
+                                  ) : null}
+                                </div>
+
+                                {openRefKey === rid && refs.length ? (
+                                  <div className="mt-2 rounded bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-2 text-xs space-y-1">
+                                    {refs.flatMap((r) => r.sentenceKeys || []).slice(0, 5).map((k) => {
+                                      const q = sentenceMap.get(k);
+                                      if (!q) return null;
+                                      return (
+                                        <div key={k}>
+                                          <span className="text-neutral-500">[{fmt(q.startSec)}–{fmt(q.endSec)}] {q.speaker}: </span>
+                                          {q.text}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </section>
           ) : null}
         </>

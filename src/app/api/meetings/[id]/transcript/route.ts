@@ -30,8 +30,13 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   // Store user edits separately so auto-repair patches never get overwritten.
   // IMPORTANT: do not drop other editedJson fields (e.g. wordPatches) when saving.
   const prev = (meeting.transcript.editedJson || {}) as Record<string, unknown>;
+  const prevMeta = (prev.meta && typeof prev.meta === "object" ? (prev.meta as Record<string, unknown>) : {}) as Record<string, unknown>;
   const nextEdited: Record<string, unknown> = {
     ...prev,
+    meta: {
+      ...prevMeta,
+      lastSavedAt: new Date().toISOString(),
+    },
     provider: meeting.transcript.provider,
     diarized: meeting.transcript.diarized,
   };

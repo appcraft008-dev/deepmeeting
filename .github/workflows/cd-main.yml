@@ -83,11 +83,46 @@ jobs:
           tar xzf "$REMOTE_TGZ" -C "$TMP_DIR"
           rm -f "$REMOTE_TGZ"
 
+          # Safety guard: ensure we never lose persisted data/ DB during deploy.
+          DB_PATH="$DEPLOY_DIR/data/production.db"
+          PRE_DB_BYTES=""
+          if [ -d "$DEPLOY_DIR/data" ]; then
+            if [ -f "$DB_PATH" ]; then
+              PRE_DB_BYTES=$(stat -c%s "$DB_PATH" 2>/dev/null || wc -c < "$DB_PATH" | tr -d ' ')
+              echo "Found existing DB: $DB_PATH (${PRE_DB_BYTES} bytes)"
+            else
+              echo "WARNING: $DEPLOY_DIR/data exists but $DB_PATH not found" >&2
+            fi
+          fi
+
           # Sync code into deploy dir but preserve local secrets/data
           rsync -a --delete \
             --exclude ".env" \
             --exclude "data" \
             "$TMP_DIR"/ "$DEPLOY_DIR"/
+
+          # Post-sync: verify data/ and DB still present (if it existed before)
+          if [ -n "${PRE_DB_BYTES}" ]; then
+            if [ ! -f "$DB_PATH" ]; then
+              echo "ERROR: DB disappeared after deploy sync: $DB_PATH" >&2
+              exit 3
+            fi
+            POST_DB_BYTES=$(stat -c%s "$DB_PATH" 2>/dev/null || wc -c < "$DB_PATH" | tr -d ' ')
+            if [ "$POST_DB_BYTES" -lt "$PRE_DB_BYTES" ]; then
+              echo "ERROR: DB size decreased after deploy sync: was ${PRE_DB_BYTES}, now ${POST_DB_BYTES}" >&2
+              exit 3
+            fi
+          fi
+
+          # Create a timestamped DB backup (keep last 10)
+          if [ -f "$DB_PATH" ]; then
+            TS=$(date -u +%Y%m%d-%H%M%S)
+            BAK="$DB_PATH.bak-$TS"
+            cp -p "$DB_PATH" "$BAK"
+            echo "DB backup created: $BAK"
+            # Keep only the most recent 10 backups
+            ls -1t "$DB_PATH".bak-* 2>/dev/null | tail -n +11 | xargs -r rm -f
+          fi
 
           cd "$DEPLOY_DIR"
           if [ ! -f .env ]; then

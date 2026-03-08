@@ -85,12 +85,20 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     try {
       const { composeTranscriptView } = await import("@/lib/composeTranscriptView");
       const view = await composeTranscriptView(meeting.id);
+      // Provide a sourceHash for minutes/out-of-date checks.
+      const { computeMinutesSourceHash } = await import("@/lib/minutesLLM");
+      const composedHash = computeMinutesSourceHash(view.segments as unknown as Array<{ startSec: number; endSec: number; speakerRaw: string; speakerEdited?: string; nameEdited?: string; text: string }>);
+
       transcriptView = {
         ...transcriptView,
         editedJson: {
           ...(transcriptView.editedJson as unknown as Record<string, unknown>),
           segments: view.segments,
           wordPatches: view.wordPatches,
+          meta: {
+            ...(((transcriptView.editedJson as unknown as Record<string, unknown>)?.meta as Record<string, unknown> | undefined) || {}),
+            composedHash,
+          },
         },
       };
     } catch {

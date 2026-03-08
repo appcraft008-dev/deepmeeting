@@ -64,8 +64,31 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
   const listRef = useRef<HTMLDivElement | null>(null);
   const lastAutoScrollIdxRef = useRef<number | null>(null);
 
+  const editedMeta = ((meeting.transcript?.editedJson as Record<string, unknown> | undefined) || {}).meta as
+    | Record<string, unknown>
+    | undefined;
+  const initialLastSavedAt = typeof editedMeta?.lastSavedAt === "string" ? editedMeta.lastSavedAt : "";
+
   const [segments, setSegments] = useState<Seg[]>(initial);
+  const lastSavedHashRef = useRef<string>(JSON.stringify(initial));
+  const [dirty, setDirty] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string>(initialLastSavedAt);
   const [selected, setSelected] = useState<Record<number, boolean>>({});
+
+  useEffect(() => {
+    const h = JSON.stringify(segments);
+    setDirty(h !== lastSavedHashRef.current);
+  }, [segments]);
+
+  useEffect(() => {
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
   const [undoStack, setUndoStack] = useState<Seg[][]>([]);
   const [redoStack, setRedoStack] = useState<Seg[][]>([]);
   const [status, setStatus] = useState<string>("");
@@ -370,6 +393,10 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "save failed");
       }
+      lastSavedHashRef.current = JSON.stringify(segments);
+      setDirty(false);
+      const nowIso = new Date().toISOString();
+      setLastSavedAt(nowIso);
       setStatus("Saved");
       setTimeout(() => setStatus(""), 1500);
     } finally {
@@ -945,8 +972,11 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
             </div>
           ) : null}
           {/* 1) Edit */}
-          <div className="flex items-center gap-1 rounded border p-1">
+          <div className="flex items-center gap-2 rounded border p-1">
             <span className="px-1 text-xs text-neutral-500">{t("te.edit")}</span>
+            <span className={`px-1 text-xs ${dirty ? "text-amber-700" : "text-neutral-500"}`}>
+              {dirty ? "Unsaved changes" : lastSavedAt ? `Saved: ${new Date(lastSavedAt).toLocaleString()}` : ""}
+            </span>
             <button
               className="rounded border px-2 py-1 text-sm disabled:opacity-40"
               disabled={undoStack.length === 0}
