@@ -1,0 +1,167 @@
+name: Auto promote (feat -> staging -> main)
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - CD (staging)
+    types:
+      - completed
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-promote-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promote via GitHub API
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            if (!run) {
+              core.info('No workflow_run payload; exiting');
+              return;
+            }
+
+            // Only act on successful runs.
+            if (run.conclusion !== 'success') {
+              core.info(`Run conclusion is ${run.conclusion}; skipping`);
+              return;
+            }
+
+            // Guard rails
+            if (context.payload.repository?.fork) {
+              core.info('Repo is a fork; skipping');
+              return;
+            }
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            async function findExistingPR(head, base) {
+              // head must be formatted as "owner:branch" for this endpoint
+              const headWithOwner = `${owner}:${head}`;
+              const { data } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                head: headWithOwner,
+                base,
+                per_page: 100,
+              });
+              return (data || [])[0] || null;
+            }
+
+            async function createPR(head, base, title, body) {
+              try {
+                const { data } = await github.rest.pulls.create({
+                  owner,
+                  repo,
+                  head,
+                  base,
+                  title,
+                  body,
+                });
+                return data;
+              } catch (e) {
+                core.warning(`Failed creating PR ${head} -> ${base}: ${e?.message || e}`);
+                throw e;
+              }
+            }
+
+            async function ensurePR(head, base, title, body) {
+              const existing = await findExistingPR(head, base);
+              if (existing) return existing;
+              return await createPR(head, base, title, body);
+            }
+
+            async function comment(prNumber, message) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: prNumber, body: message });
+            }
+
+            async function trySquashMerge(prNumber) {
+              try {
+                const { data } = await github.rest.pulls.merge({
+                  owner,
+                  repo,
+                  pull_number: prNumber,
+                  merge_method: 'squash',
+                });
+                return { ok: true, data };
+              } catch (e) {
+                return { ok: false, error: e };
+              }
+            }
+
+            const workflowName = run.name;
+            const headBranch = run.head_branch;
+            const eventName = run.event;
+
+            core.info(`Auto-promote triggered by workflow=${workflowName} head=${headBranch} event=${eventName}`);
+
+            // Case 1: CI success on feat/* push => PR+merge to staging
+            if (workflowName === 'CI') {
+              if (eventName !== 'push') {
+                core.info('CI run not triggered by push; skipping');
+                return;
+              }
+              if (!headBranch || !headBranch.startsWith('feat/')) {
+                core.info('CI head branch is not feat/*; skipping');
+                return;
+              }
+
+              const pr = await ensurePR(
+                headBranch,
+                'staging',
+                `auto: promote ${headBranch} -> staging`,
+                `Automated promotion after CI success for branch \\`${headBranch}\\` (run: ${run.html_url}).\n\nMerge method: squash.`,
+              );
+
+              const merge = await trySquashMerge(pr.number);
+              if (merge.ok) {
+                core.info(`Merged PR #${pr.number} into staging`);
+              } else {
+                core.warning(`Could not auto-merge PR #${pr.number}. Leaving PR open.`);
+                await comment(
+                  pr.number,
+                  `⚠️ Auto-merge failed. Please resolve manually.\n\nReason: ${merge.error?.message || merge.error}`,
+                );
+              }
+              return;
+            }
+
+            // Case 2: Staging CD success => PR+merge to main
+            if (workflowName === 'CD (staging)') {
+              if (headBranch !== 'staging') {
+                core.info('CD(staging) head branch is not staging; skipping');
+                return;
+              }
+
+              const pr = await ensurePR(
+                'staging',
+                'main',
+                'auto: promote staging -> main',
+                `Automated promotion after staging CD success (run: ${run.html_url}).\n\nMerge method: squash.`,
+              );
+
+              const merge = await trySquashMerge(pr.number);
+              if (merge.ok) {
+                core.info(`Merged PR #${pr.number} into main`);
+              } else {
+                core.warning(`Could not auto-merge PR #${pr.number}. Leaving PR open.`);
+                await comment(
+                  pr.number,
+                  `⚠️ Auto-merge failed. Please resolve manually.\n\nReason: ${merge.error?.message || merge.error}`,
+                );
+              }
+              return;
+            }
+
+            core.info('No matching workflow case; exiting');
