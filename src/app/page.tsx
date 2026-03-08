@@ -36,37 +36,68 @@ function Card({ className, ...props }: CardProps) {
   );
 }
 
-type ButtonAs = "a" | "button";
-
-type ButtonProps<TAs extends ButtonAs> = {
-  as?: TAs;
+type ButtonPrimaryProps = ({ as?: "a"; className?: string } & React.ComponentPropsWithoutRef<"a">) | ({
+  as: "button";
   className?: string;
-} & (TAs extends "button"
-  ? React.ComponentPropsWithoutRef<"button">
-  : React.ComponentPropsWithoutRef<"a">);
+} & React.ComponentPropsWithoutRef<"button">);
 
-function ButtonPrimary<TAs extends ButtonAs = "a">({ as, className, ...props }: ButtonProps<TAs>) {
-  const Comp = (as === "button" ? "button" : "a") as ButtonAs;
+function ButtonPrimary(props: ButtonPrimaryProps) {
+  if (props.as === "button") {
+    const { className, as, ...rest } = props;
+    void as;
+    return (
+      <button
+        className={cx(
+          "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40",
+          className,
+        )}
+        {...rest}
+      />
+    );
+  }
+
+  const { className, as, ...rest } = props;
+  void as;
   return (
-    <Comp
+    <a
       className={cx(
         "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40",
         className,
       )}
-      {...(props as never)}
+      {...rest}
     />
   );
 }
 
-function ButtonSecondary<TAs extends ButtonAs = "a">({ as, className, ...props }: ButtonProps<TAs>) {
-  const Comp = (as === "button" ? "button" : "a") as ButtonAs;
+type ButtonSecondaryProps = ({ as?: "a"; className?: string } & React.ComponentPropsWithoutRef<"a">) | ({
+  as: "button";
+  className?: string;
+} & React.ComponentPropsWithoutRef<"button">);
+
+function ButtonSecondary(props: ButtonSecondaryProps) {
+  if (props.as === "button") {
+    const { className, as, ...rest } = props;
+    void as;
+    return (
+      <button
+        className={cx(
+          "inline-flex items-center justify-center rounded border border-neutral-200 dark:border-neutral-800 px-4 py-2 text-sm",
+          className,
+        )}
+        {...rest}
+      />
+    );
+  }
+
+  const { className, as, ...rest } = props;
+  void as;
   return (
-    <Comp
+    <a
       className={cx(
         "inline-flex items-center justify-center rounded border border-neutral-200 dark:border-neutral-800 px-4 py-2 text-sm",
         className,
       )}
-      {...(props as never)}
+      {...rest}
     />
   );
 }
