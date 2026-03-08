@@ -4,8 +4,9 @@ on:
   pull_request:
   push:
     branches:
-      - feature
-      - 'feature/**'
+      - 'feat/**'
+      - staging
+      - main
 
 jobs:
   ci:
