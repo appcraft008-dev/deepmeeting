@@ -214,7 +214,17 @@ export default function Home() {
           <Link href="/" className="font-medium">
             DeepMeeting
           </Link>
+
           <div className="flex items-center gap-3">
+            <nav className="hidden md:flex items-center gap-4 text-sm text-neutral-600">
+              <a href="#pricing" className="hover:text-neutral-900 dark:hover:text-neutral-100">
+                Pricing
+              </a>
+              <a href="#faq" className="hover:text-neutral-900 dark:hover:text-neutral-100">
+                FAQ
+              </a>
+            </nav>
+
             {process.env.NODE_ENV !== "production" ? (
               <div className="hidden md:block text-[11px] text-neutral-500">Dev</div>
             ) : null}
@@ -231,7 +241,7 @@ export default function Home() {
               </div>
 
               <h1 className="text-4xl md:text-5xl font-semibold tracking-tight">
-                Minutes in seconds. Evidence in one click.
+                Turn meeting audio into cited minutes.
               </h1>
 
               <p className="text-sm md:text-base text-neutral-600 max-w-prose">
@@ -247,7 +257,7 @@ export default function Home() {
 
               <div className="flex flex-wrap gap-3">
                 <ButtonPrimary href="#upload">Upload audio</ButtonPrimary>
-                <ButtonSecondary href="#pricing">€3.99 pricing</ButtonSecondary>
+                <ButtonSecondary href="#example">See example</ButtonSecondary>
               </div>
 
               <div className="text-xs text-neutral-500">
@@ -309,6 +319,86 @@ export default function Home() {
               </div>
             </Card>
           </div>
+        </Section>
+
+        {/* Proof strip */}
+        <Section className="py-0">
+          <div className="grid gap-3 md:grid-cols-3">
+            {[{ t: "Preview first", d: "See the first 5 minutes before you pay." }, { t: "Pay once", d: "€3.99 per meeting. Unlock full transcript + minutes." }, { t: "Export to Word", d: "Download Transcript.docx + Minutes.docx." }].map((x) => (
+              <Card key={x.t} className="p-5 shadow-none">
+                <div className="text-sm font-medium">{x.t}</div>
+                <div className="mt-2 text-sm text-neutral-600">{x.d}</div>
+              </Card>
+            ))}
+          </div>
+        </Section>
+
+        {/* Example */}
+        <Section id="example" className="space-y-4">
+          <h2 className="text-2xl font-semibold">Example output</h2>
+          <p className="text-sm text-neutral-600 max-w-prose">
+            Minutes bullets can include time + sentence references so you can always trace claims back to the transcript.
+          </p>
+
+          <Card className="p-6 shadow-none">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-medium">Minutes</div>
+                <div className="mt-1 text-xs text-neutral-500">Action items • Decisions • Risks</div>
+              </div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 dark:border-neutral-800 px-3 py-1 text-xs text-neutral-600">
+                Preview
+              </div>
+            </div>
+
+            <div className="mt-5 grid gap-4 md:grid-cols-2">
+              <div className="space-y-3">
+                <div className="text-xs text-neutral-500">Action items</div>
+                {[
+                  { t: "Send revised proposal", r: "12:10–13:05" },
+                  { t: "Confirm Friday deadline", r: "13:05–13:40" },
+                  { t: "Assign owners", r: "13:40–14:10" },
+                ].map((x) => (
+                  <div
+                    key={x.t}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white/70 dark:bg-neutral-950/30 px-4 py-3"
+                  >
+                    <div className="text-sm">• {x.t}</div>
+                    <div className="text-[11px] rounded border border-neutral-200 dark:border-neutral-800 px-2 py-0.5 text-neutral-600">
+                      ⏱ {x.r}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-3">
+                <div className="text-xs text-neutral-500">Citation (expanded)</div>
+                <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-4">
+                  <div className="text-xs text-neutral-700 dark:text-neutral-300 space-y-1">
+                    <div>
+                      <span className="text-neutral-500">[12:10–12:18] Alex:</span> we should ship by Friday.
+                    </div>
+                    <div>
+                      <span className="text-neutral-500">[12:18–12:24] Sam:</span> I’ll own the final checklist.
+                    </div>
+                    <div>
+                      <span className="text-neutral-500">[12:24–12:31] Alex:</span> export the minutes to Word for review.
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-xs text-neutral-500">Transcript snippet</div>
+                <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/70 dark:bg-neutral-950/30 p-4 text-xs text-neutral-700 dark:text-neutral-300">
+                  <div className="mb-2">
+                    <span className="text-neutral-500">Alex</span> — Let’s align on the timeline…
+                  </div>
+                  <div>
+                    <span className="text-neutral-500">Sam</span> — I can take the checklist and export…
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
         </Section>
 
         {/* How it works */}
@@ -519,7 +609,7 @@ export default function Home() {
         </Section>
 
         {/* FAQ */}
-        <Section className="space-y-4">
+        <Section id="faq" className="space-y-4">
           <h2 className="text-2xl font-semibold">FAQ</h2>
           <div className="space-y-2">
             {[
@@ -552,27 +642,33 @@ export default function Home() {
           </div>
         </Section>
 
-        {/* Recent meetings */}
-        <Section className="space-y-3">
-          <h2 className="text-2xl font-semibold">Recent meetings</h2>
-          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800">
-            {meetings.length === 0 ? (
-              <div className="p-4 text-sm text-neutral-600">No meetings yet.</div>
-            ) : (
-              meetings.map((m) => (
-                <a key={m.id} href={`/meetings/${m.id}`} className="block p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900">
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <div className="font-medium">{m.title}</div>
-                      <div className="text-xs text-neutral-600">{new Date(m.createdAt).toLocaleString()}</div>
+        {/* Recent meetings (only show after sign-in to keep landing conversion-focused) */}
+        {authStatus === "authenticated" ? (
+          <Section className="space-y-3">
+            <h2 className="text-2xl font-semibold">Recent meetings</h2>
+            <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800">
+              {meetings.length === 0 ? (
+                <div className="p-4 text-sm text-neutral-600">No meetings yet.</div>
+              ) : (
+                meetings.map((m) => (
+                  <a
+                    key={m.id}
+                    href={`/meetings/${m.id}`}
+                    className="block p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                  >
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <div className="font-medium">{m.title}</div>
+                        <div className="text-xs text-neutral-600">{new Date(m.createdAt).toLocaleString()}</div>
+                      </div>
+                      <div className="text-sm text-neutral-700">{m.status}</div>
                     </div>
-                    <div className="text-sm text-neutral-700">{m.status}</div>
-                  </div>
-                </a>
-              ))
-            )}
-          </div>
-        </Section>
+                  </a>
+                ))
+              )}
+            </div>
+          </Section>
+        ) : null}
 
         <footer className="pt-4 pb-10 text-xs text-neutral-500">
           © {new Date().getFullYear()} DeepMeeting
