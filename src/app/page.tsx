@@ -241,18 +241,17 @@ export default function Home() {
               </div>
 
               <h1 className="text-4xl md:text-5xl font-semibold tracking-tight">
-                Turn meeting audio into cited minutes.
+                Cited meeting minutes from audio.
               </h1>
 
               <p className="text-sm md:text-base text-neutral-600 max-w-prose">
-                Turn meeting audio into an editable transcript and cited meeting minutes. Preview the first 5 minutes,
-                then unlock the full meeting with one payment.
+                Editable transcript + minutes with clickable citations. Preview 5 minutes, then unlock with one payment.
               </p>
 
               <ul className="text-sm text-neutral-700 dark:text-neutral-300 space-y-1">
-                <li>• Editable transcript (speaker + word level)</li>
-                <li>• Minutes with clickable evidence (time + sentence refs)</li>
-                <li>• Export to Word (Transcript + Minutes)</li>
+                <li>• Preview first (5 min)</li>
+                <li>• Unlock full meeting (€3.99)</li>
+                <li>• Export Transcript + Minutes (Word)</li>
               </ul>
 
               <div className="flex flex-wrap gap-3">
@@ -336,9 +335,7 @@ export default function Home() {
         {/* Example */}
         <Section id="example" className="space-y-4">
           <h2 className="text-2xl font-semibold">Example output</h2>
-          <p className="text-sm text-neutral-600 max-w-prose">
-            Minutes bullets can include time + sentence references so you can always trace claims back to the transcript.
-          </p>
+          <p className="text-sm text-neutral-600 max-w-prose">Minutes with citations you can trace in seconds.</p>
 
           <Card className="p-6 shadow-none">
             <div className="flex items-center justify-between gap-3">
@@ -500,6 +497,7 @@ export default function Home() {
               <div className="text-sm text-neutral-500">Per meeting</div>
               <div className="mt-1 text-5xl font-semibold tracking-tight">€3.99</div>
               <div className="mt-2 text-sm text-neutral-600">Pay once to unlock the full meeting.</div>
+              <div className="mt-1 text-xs text-neutral-500">You only pay after preview.</div>
               <ul className="mt-4 text-sm text-neutral-700 dark:text-neutral-300 list-disc pl-5 space-y-1">
                 <li>Transcript</li>
                 <li>Minutes</li>
@@ -538,6 +536,8 @@ export default function Home() {
             <div className="space-y-1">
               <h2 className="text-xl font-semibold">Upload audio</h2>
               <div className="text-sm text-neutral-600">Start with a preview. Unlock when you’re ready.</div>
+              <div className="text-xs text-neutral-500">Tip: clearer audio improves results.</div>
+              <div className="text-xs text-neutral-500">Preview is generated first; full processing continues after unlock.</div>
             </div>
 
             <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
@@ -614,24 +614,36 @@ export default function Home() {
           <div className="space-y-2">
             {[
               {
-                q: "What’s included in the free preview?",
-                a: "You can preview the first 5 minutes of transcript before paying.",
+                q: "Do I have to pay before seeing results?",
+                a: "No. You preview the first 5 minutes first.",
               },
               {
-                q: "Can I edit the transcript and keep exports consistent?",
-                a: "Yes. Exports are generated from the same composed view you see in the UI.",
+                q: "What’s included in the preview?",
+                a: "A transcript preview of the first 5 minutes.",
+              },
+              {
+                q: "What file types are supported?",
+                a: "mp3, m4a, wav.",
+              },
+              {
+                q: "How long does it take?",
+                a: "Depends on meeting length. Preview comes first.",
               },
               {
                 q: "Which languages are supported?",
-                a: "Use Auto to keep the original language. Use English to translate non-English speech into English.",
+                a: "Auto keeps the original language. English translates into English.",
+              },
+              {
+                q: "Can I edit and keep exports consistent?",
+                a: "Yes. Exports match what you see.",
               },
               {
                 q: "How long is my audio stored?",
-                a: "Audio playback is available for 7 days after payment. Transcript/Minutes exports stay available.",
+                a: "Audio playback: 7 days after payment. Exports stay available.",
               },
               {
                 q: "Do you offer refunds?",
-                a: "If something goes wrong (e.g. corrupted audio or failed processing), contact support and we’ll help.",
+                a: "If something breaks, contact support.",
               },
             ].map((x) => (
               <details key={x.q} className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5">
