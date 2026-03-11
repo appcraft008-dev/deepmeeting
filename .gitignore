@@ -57,3 +57,6 @@ API_KEY.bak
 
 # scratch
 5s
+
+# git worktrees
+/.worktrees
