@@ -29,7 +29,7 @@ function Card({ className, ...props }: CardProps) {
   return (
     <div
       className={cx(
-        "rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-sm",
+        "rounded-2xl border border-neutral-200 shadow-sm dark:border-white/10 dark:bg-[#101B2F]",
         className,
       )}
       {...props}
@@ -49,7 +49,7 @@ function ButtonPrimary(props: ButtonPrimaryProps) {
     return (
       <button
         className={cx(
-          "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40",
+          "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40 dark:bg-[#4F8CFF]",
           className,
         )}
         {...rest}
@@ -62,7 +62,7 @@ function ButtonPrimary(props: ButtonPrimaryProps) {
   return (
     <a
       className={cx(
-        "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40",
+        "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40 dark:bg-[#4F8CFF]",
         className,
       )}
       {...rest}
@@ -82,7 +82,7 @@ function ButtonSecondary(props: ButtonSecondaryProps) {
     return (
       <button
         className={cx(
-          "inline-flex items-center justify-center rounded border border-neutral-200 dark:border-neutral-800 px-4 py-2 text-sm",
+          "inline-flex items-center justify-center rounded border border-neutral-200 px-4 py-2 text-sm dark:border-white/10 dark:text-[#EAF0FF]",
           className,
         )}
         {...rest}
@@ -95,7 +95,7 @@ function ButtonSecondary(props: ButtonSecondaryProps) {
   return (
     <a
       className={cx(
-        "inline-flex items-center justify-center rounded border border-neutral-200 dark:border-neutral-800 px-4 py-2 text-sm",
+        "inline-flex items-center justify-center rounded border border-neutral-200 px-4 py-2 text-sm dark:border-white/10 dark:text-[#EAF0FF]",
         className,
       )}
       {...rest}
@@ -138,6 +138,17 @@ function IconDoc({ className }: IconProps) {
       <path d="M14 2v6h6" />
       <path d="M8 13h8" />
       <path d="M8 17h8" />
+    </svg>
+  );
+}
+
+function LogoDMWave() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden focusable={false}>
+      <rect x="4" y="10" width="3" height="10" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
+      <rect x="9" y="6" width="3" height="14" rx="1.2" className="fill-current text-neutral-400 dark:text-[#4F8CFF]" />
+      <rect x="14" y="8" width="3" height="12" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
+      <rect x="19" y="11" width="3" height="9" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
     </svg>
   );
 }
@@ -211,16 +222,17 @@ export default function Home() {
   }, [title, attendees, meetingAt, file, busy]);
 
   return (
-    <main className="py-8">
+    <main className="py-8 bg-white text-neutral-900 dark:bg-[#0B1220] dark:text-[#EAF0FF]">
       <Container className="space-y-16">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-3">
-          <Link href="/" className="font-medium">
-            DeepMeeting
+          <Link href="/" className="inline-flex items-center gap-2 font-medium">
+            <LogoDMWave />
+            <span>DeepMeeting</span>
           </Link>
 
           <div className="flex items-center gap-3">
-            <nav className="hidden md:flex items-center gap-4 text-sm text-neutral-600">
+            <nav className="hidden md:flex items-center gap-4 text-sm text-neutral-600 dark:text-[#A8B3CF]">
               <a href="#pricing" className="hover:text-neutral-900 dark:hover:text-neutral-100">
                 Pricing
               </a>
@@ -240,7 +252,7 @@ export default function Home() {
         <Section className="py-0">
           <div className="grid gap-10 md:grid-cols-2 md:items-center">
             <div className="space-y-5">
-              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 dark:border-neutral-800 px-3 py-1 text-xs text-neutral-600">
+              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-3 py-1 text-xs text-neutral-600 dark:border-white/10 dark:text-[#A8B3CF]">
                 Preview 5 min · Pay once to unlock · Word export
               </div>
 
@@ -248,7 +260,7 @@ export default function Home() {
                 Turn meeting audio into cited minutes.
               </h1>
 
-              <p className="text-sm md:text-base text-neutral-600 max-w-prose">
+              <p className="text-sm md:text-base text-neutral-600 dark:text-[#A8B3CF] max-w-prose">
                 Turn meeting audio into an editable transcript and cited meeting minutes. Preview the first 5 minutes,
                 then unlock the full meeting with one payment.
               </p>
