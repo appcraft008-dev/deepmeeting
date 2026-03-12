@@ -153,6 +153,62 @@ function LogoDMWave() {
   );
 }
 
+function BgGlow({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cx("pointer-events-none absolute inset-0 overflow-hidden", className)}>
+      {/* Blue glow */}
+      <div className="absolute -top-24 -left-28 h-[520px] w-[520px] rounded-full bg-[#2F6BFF]/20 blur-3xl dark:bg-[#2F6BFF]/25" />
+      {/* Soft wash */}
+      <div className="absolute inset-0 bg-gradient-to-b from-[#2F6BFF]/[0.06] via-transparent to-transparent dark:from-[#2F6BFF]/[0.10]" />
+    </div>
+  );
+}
+
+function BgGrid({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cx("pointer-events-none absolute inset-0 overflow-hidden", className)}>
+      <div
+        className={cx(
+          "absolute inset-0 opacity-[0.35] dark:opacity-[0.55]",
+          "[background-size:24px_24px]",
+          "[background-image:linear-gradient(to_right,rgba(0,0,0,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(0,0,0,0.06)_1px,transparent_1px)]",
+          "dark:[background-image:linear-gradient(to_right,rgba(255,255,255,0.08)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.08)_1px,transparent_1px)]",
+        )}
+      />
+      {/* vignette */}
+      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-white/60 dark:to-[#0B1220]/60" />
+    </div>
+  );
+}
+
+function BgWave({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 1200 320"
+      className={cx("pointer-events-none absolute inset-0 h-full w-full", className)}
+      preserveAspectRatio="none"
+    >
+      <path
+        d="M0,160 C120,120 240,200 360,160 C480,120 600,200 720,160 C840,120 960,200 1080,160 C1140,140 1200,150 1200,150 L1200,320 L0,320 Z"
+        fill="rgba(47,107,255,0.10)"
+      />
+      <path
+        d="M0,190 C150,230 260,120 400,170 C520,210 640,120 780,170 C920,220 1040,130 1200,180"
+        fill="none"
+        stroke="rgba(47,107,255,0.18)"
+        strokeWidth="2"
+      />
+      <path
+        d="M0,210 C150,250 280,150 420,200 C560,250 680,150 820,210 C960,265 1080,170 1200,215"
+        fill="none"
+        stroke="rgba(47,107,255,0.12)"
+        strokeWidth="2"
+      />
+    </svg>
+  );
+}
+
 export default function Home() {
   const { status: authStatus } = useSession();
 
@@ -250,11 +306,14 @@ export default function Home() {
 
         {/* Hero */}
         <Section className="py-0">
-          <div className="grid gap-10 md:grid-cols-2 md:items-center">
-            <div className="space-y-5">
-              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-3 py-1 text-xs text-neutral-600 dark:border-white/10 dark:text-[#A8B3CF]">
-                Preview 5 min · Pay once to unlock · Word export
-              </div>
+          <div className="relative">
+            <BgGlow />
+            <BgWave className="opacity-80 dark:opacity-90" />
+            <div className="relative z-10 grid gap-10 md:grid-cols-2 md:items-center">
+              <div className="space-y-5">
+                <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-3 py-1 text-xs text-neutral-600 dark:border-white/10 dark:text-[#A8B3CF]">
+                  Preview 5 min · Pay once to unlock · Word export
+                </div>
 
               <h1 className="text-4xl md:text-5xl font-semibold tracking-tight">
                 Turn meeting audio into cited minutes.
@@ -333,7 +392,8 @@ export default function Home() {
                   </div>
                 </div>
               </div>
-            </Card>
+              </Card>
+            </div>
           </div>
         </Section>
 
@@ -350,9 +410,11 @@ export default function Home() {
         </Section>
 
         {/* Example */}
-        <Section id="example" className="space-y-4">
-          <h2 className="text-2xl font-semibold">Example output</h2>
-          <p className="text-sm text-neutral-600 max-w-prose dark:text-[#A8B3CF]">
+        <Section id="example" className="space-y-4 relative">
+          <BgGrid />
+          <div className="relative z-10 space-y-4">
+            <h2 className="text-2xl font-semibold">Example output</h2>
+            <p className="text-sm text-neutral-600 max-w-prose dark:text-[#A8B3CF]">
             Minutes bullets can include time + sentence references so you can always trace claims back to the transcript.
           </p>
 
@@ -415,6 +477,7 @@ export default function Home() {
               </div>
             </div>
           </Card>
+          </div>
         </Section>
 
         {/* How it works */}
@@ -509,8 +572,10 @@ export default function Home() {
         </Section>
 
         {/* Pricing */}
-        <Section id="pricing" className="space-y-4">
-          <h2 className="text-2xl font-semibold">Pricing</h2>
+        <Section id="pricing" className="space-y-4 relative">
+          <BgGlow className="[mask-image:radial-gradient(50%_55%_at_75%_20%,black,transparent)]" />
+          <div className="relative z-10 space-y-4">
+            <h2 className="text-2xl font-semibold">Pricing</h2>
           <div className="grid gap-3 md:grid-cols-3">
             <Card className="md:col-span-1 p-6 shadow-none">
               <div className="text-sm text-neutral-500">Per meeting</div>
@@ -545,6 +610,7 @@ export default function Home() {
                 </div>
               </div>
             </Card>
+          </div>
           </div>
         </Section>
 
