@@ -48,7 +48,7 @@ function ButtonPrimary(props: ButtonPrimaryProps) {
     return (
       <button
         className={cx(
-          "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40 dark:bg-[#2F6BFF] dark:hover:bg-[#275EE6] dark:active:bg-[#1F52D6]",
+          "inline-flex items-center justify-center rounded bg-[#2F6BFF] text-white px-4 py-2 text-sm disabled:opacity-40 hover:bg-[#275EE6] active:bg-[#1F52D6] dark:bg-[#2F6BFF] dark:hover:bg-[#275EE6] dark:active:bg-[#1F52D6]",
           className,
         )}
         {...rest}
@@ -61,7 +61,7 @@ function ButtonPrimary(props: ButtonPrimaryProps) {
   return (
     <a
       className={cx(
-        "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40 dark:bg-[#2F6BFF] dark:hover:bg-[#275EE6] dark:active:bg-[#1F52D6]",
+        "inline-flex items-center justify-center rounded bg-[#2F6BFF] text-white px-4 py-2 text-sm disabled:opacity-40 hover:bg-[#275EE6] active:bg-[#1F52D6] dark:bg-[#2F6BFF] dark:hover:bg-[#275EE6] dark:active:bg-[#1F52D6]",
         className,
       )}
       {...rest}
