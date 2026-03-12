@@ -141,6 +141,17 @@ function IconDoc({ className }: IconProps) {
   );
 }
 
+function LogoDMWave() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden focusable={false}>
+      <rect x="4" y="10" width="3" height="10" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
+      <rect x="9" y="6" width="3" height="14" rx="1.2" className="fill-current text-neutral-400 dark:text-[#4F8CFF]" />
+      <rect x="14" y="8" width="3" height="12" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
+      <rect x="19" y="11" width="3" height="9" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
+    </svg>
+  );
+}
+
 export default function Home() {
   const { status: authStatus } = useSession();
 
@@ -211,8 +222,9 @@ export default function Home() {
       <Container className="space-y-16">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-3">
-          <Link href="/" className="font-medium">
-            DeepMeeting
+          <Link href="/" className="inline-flex items-center gap-2 font-medium">
+            <LogoDMWave />
+            <span>DeepMeeting</span>
           </Link>
 
           <div className="flex items-center gap-3">
