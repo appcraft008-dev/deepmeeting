@@ -151,10 +151,13 @@ export async function GET(req: NextRequest) {
     const guestId = req.cookies.get("dm_guest")?.value;
     const userId = (session?.user as unknown as { id?: string } | undefined)?.id;
 
+    const includeArchived = req.nextUrl.searchParams.get("includeArchived") === "1";
+
     // User isolation:
     // - If signed in: show only their meetings.
     // - If not signed in: show only guest meetings (if cookie exists).
-    const where = userId ? { userId } : guestId ? { guestId, userId: null } : { id: "__none__" };
+    const whereBase = userId ? { userId } : guestId ? { guestId, userId: null } : { id: "__none__" };
+    const where = includeArchived ? whereBase : { ...whereBase, archivedAt: null };
 
     const meetings = await prisma.meeting.findMany({
       where,
@@ -165,6 +168,7 @@ export async function GET(req: NextRequest) {
         title: true,
         status: true,
         createdAt: true,
+        archivedAt: true,
       },
     });
 
