@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import AuthButton from "./AuthButton";
 
-type MeetingRow = { id: string; title: string; status: string; createdAt: string };
+type MeetingRow = { id: string; title: string; status: string; createdAt: string; archivedAt?: string | null };
 
 type IconProps = { className?: string };
 
@@ -152,15 +152,40 @@ export default function Home() {
   const [meetings, setMeetings] = useState<MeetingRow[]>([]);
   const [busy, setBusy] = useState(false);
 
-  async function refresh() {
-    const res = await fetch("/api/meetings", { cache: "no-store" });
-    const data = (await res.json().catch(() => ({}))) as { meetings?: MeetingRow[] };
-    setMeetings(data.meetings || []);
+  const [showHidden, setShowHidden] = useState(false);
+
+  const refresh = useCallback(
+    async (nextShowHidden = showHidden) => {
+      const qs = nextShowHidden ? "?includeArchived=1" : "";
+      const res = await fetch(`/api/meetings${qs}`, { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as { meetings?: MeetingRow[] };
+      setMeetings(data.meetings || []);
+    },
+    [showHidden],
+  );
+
+  async function hideMeeting(id: string) {
+    if (!confirm("Hide this meeting? You can restore it later.")) return;
+    const res = await fetch(`/api/meetings/${id}/archive`, { method: "POST" });
+    if (!res.ok) {
+      alert("Failed to hide meeting");
+      return;
+    }
+    await refresh(showHidden);
+  }
+
+  async function restoreMeeting(id: string) {
+    const res = await fetch(`/api/meetings/${id}/restore`, { method: "POST" });
+    if (!res.ok) {
+      alert("Failed to restore meeting");
+      return;
+    }
+    await refresh(showHidden);
   }
 
   useEffect(() => {
     refresh();
-  }, []);
+  }, [refresh]);
 
   // After sign-in, claim the guest meetings into the user account (best-effort).
   useEffect(() => {
@@ -179,7 +204,7 @@ export default function Home() {
         // ignore
       }
     })();
-  }, [authStatus]);
+  }, [authStatus, refresh]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -645,26 +670,68 @@ export default function Home() {
         {/* Recent meetings (only show after sign-in to keep landing conversion-focused) */}
         {authStatus === "authenticated" ? (
           <Section className="space-y-3">
-            <h2 className="text-2xl font-semibold">Recent meetings</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-2xl font-semibold">Recent meetings</h2>
+              <label className="inline-flex items-center gap-2 text-sm text-neutral-600 select-none">
+                <input
+                  type="checkbox"
+                  className="accent-black"
+                  checked={showHidden}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setShowHidden(next);
+                    void refresh(next);
+                  }}
+                />
+                Show hidden
+              </label>
+            </div>
+
             <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800">
               {meetings.length === 0 ? (
                 <div className="p-4 text-sm text-neutral-600">No meetings yet.</div>
               ) : (
-                meetings.map((m) => (
-                  <a
-                    key={m.id}
-                    href={`/meetings/${m.id}`}
-                    className="block p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900"
-                  >
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <div className="font-medium">{m.title}</div>
-                        <div className="text-xs text-neutral-600">{new Date(m.createdAt).toLocaleString()}</div>
+                meetings.map((m) => {
+                  const isHidden = !!m.archivedAt;
+                  return (
+                    <div key={m.id} className="flex items-center justify-between gap-4 p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900">
+                      <a href={`/meetings/${m.id}`} className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <div className="font-medium truncate">{m.title}</div>
+                          {isHidden ? (
+                            <span className="text-[11px] rounded-full border border-neutral-200 dark:border-neutral-800 px-2 py-0.5 text-neutral-600">
+                              Hidden
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="mt-0.5 text-xs text-neutral-600">{new Date(m.createdAt).toLocaleString()}</div>
+                      </a>
+
+                      <div className="flex items-center gap-3">
+                        <div className="text-sm text-neutral-700">{m.status}</div>
+                        {isHidden ? (
+                          <button
+                            type="button"
+                            className="text-xs rounded border border-neutral-200 dark:border-neutral-800 px-3 py-1"
+                            onClick={() => void restoreMeeting(m.id)}
+                          >
+                            Restore
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="text-xs rounded border border-neutral-200 dark:border-neutral-800 px-2 py-1"
+                            onClick={() => void hideMeeting(m.id)}
+                            aria-label="Hide meeting"
+                            title="Hide"
+                          >
+                            …
+                          </button>
+                        )}
                       </div>
-                      <div className="text-sm text-neutral-700">{m.status}</div>
                     </div>
-                  </a>
-                ))
+                  );
+                })
               )}
             </div>
           </Section>
