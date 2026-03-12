@@ -1,5 +1,23 @@
 export type Attendee = { display: string; norm: string };
 
+export function attendeesDisplayString(attendees: unknown): string {
+  if (typeof attendees === "string") return attendees;
+  if (Array.isArray(attendees)) {
+    return attendees
+      .map((a) => {
+        if (typeof a === "string") return a;
+        if (a && typeof a === "object" && typeof (a as { display?: unknown }).display === "string") {
+          return String((a as { display: string }).display);
+        }
+        return "";
+      })
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(", ");
+  }
+  return "";
+}
+
 function collapseWhitespace(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }

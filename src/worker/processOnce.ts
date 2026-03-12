@@ -5,6 +5,7 @@ import path from "node:path";
 import type { Prisma } from "../generated/prisma/client";
 import type { DeepgramWord } from "../lib/deepgram";
 import type { RepairReport, WordPatch } from "../lib/transcriptRepair";
+import { attendeesDisplayString } from "../lib/attendees";
 
 const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
@@ -447,7 +448,7 @@ export async function processOnce() {
         const { minutesText } = await generateMinutes({
           title: next.title,
           meetingAtIso: next.meetingAt.toISOString(),
-          attendees: next.attendees,
+          attendees: attendeesDisplayString(next.attendees),
           location: next.location,
           segments: mergedSegs as unknown as Parameters<typeof generateMinutes>[0]["segments"],
           outputLang: detectedLang,
@@ -956,7 +957,7 @@ export async function processOnce() {
       const { minutesText } = await generateMinutes({
         title: next.title,
         meetingAtIso: next.meetingAt.toISOString(),
-        attendees: next.attendees,
+        attendees: attendeesDisplayString(next.attendees),
         location: next.location,
         segments: Array.isArray(segs) ? (segs as unknown as Parameters<typeof generateMinutes>[0]["segments"]) : [],
         outputLang: detectedLang,
