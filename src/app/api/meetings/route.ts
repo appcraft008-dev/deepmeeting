@@ -15,6 +15,7 @@ function getOrCreateGuestId(req: NextRequest) {
 }
 
 import { prisma } from "@/lib/db";
+import { parseAttendees, type Attendee } from "@/lib/attendees";
 
 const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
@@ -29,14 +30,54 @@ export async function POST(req: NextRequest) {
     const form = await req.formData();
 
   const title = String(form.get("title") || "").trim();
-  const attendees = String(form.get("attendees") || "").trim();
+  const attendeesRawInput = String(form.get("attendees") || "").trim();
   const meetingAt = String(form.get("meetingAt") || "").trim();
   const file = form.get("file");
   let asrOutputLang = String(form.get("asrOutputLang") || "en").trim().toLowerCase() || "en";
   if (asrOutputLang !== "en" && asrOutputLang !== "auto") asrOutputLang = "en";
 
   if (!title) return NextResponse.json({ error: "title required" }, { status: 400 });
-  if (!attendees) return NextResponse.json({ error: "attendees required" }, { status: 400 });
+
+  let attendees: Attendee[] = [];
+  const attendeesJson = form.get("attendeesJson");
+  if (typeof attendeesJson === "string" && attendeesJson.trim()) {
+    try {
+      const parsed = JSON.parse(attendeesJson) as unknown;
+      if (Array.isArray(parsed)) {
+        // Accept either Attendee[] or string[]
+        attendees = parsed
+          .map((v) => {
+            if (typeof v === "string") {
+              const t = v.trim();
+              if (!t) return null;
+              const [first] = parseAttendees(t);
+              return first || null;
+            }
+            if (
+              v &&
+              typeof v === "object" &&
+              typeof (v as { display?: unknown }).display === "string" &&
+              typeof (v as { norm?: unknown }).norm === "string"
+            ) {
+              const display = String((v as { display: string }).display).trim();
+              const norm = String((v as { norm: string }).norm).trim();
+              if (!display || !norm) return null;
+              return { display, norm };
+            }
+            return null;
+          })
+          .filter(Boolean) as Attendee[];
+      }
+    } catch {
+      // ignore, fallback to raw parsing
+    }
+  }
+
+  if (attendees.length === 0) {
+    attendees = parseAttendees(attendeesRawInput);
+  }
+
+  if (attendees.length === 0) return NextResponse.json({ error: "attendees required" }, { status: 400 });
   if (!meetingAt) return NextResponse.json({ error: "meetingAt required" }, { status: 400 });
   if (!file || !(file instanceof File)) return NextResponse.json({ error: "file required" }, { status: 400 });
 
@@ -81,6 +122,7 @@ export async function POST(req: NextRequest) {
     data: {
       title,
       attendees,
+      attendeesRaw: attendeesRawInput,
       meetingAt: new Date(meetingAt),
       audioObjectKey: objectKey,
       audioFilename: file.name,
@@ -109,10 +151,13 @@ export async function GET(req: NextRequest) {
     const guestId = req.cookies.get("dm_guest")?.value;
     const userId = (session?.user as unknown as { id?: string } | undefined)?.id;
 
+    const includeArchived = req.nextUrl.searchParams.get("includeArchived") === "1";
+
     // User isolation:
     // - If signed in: show only their meetings.
     // - If not signed in: show only guest meetings (if cookie exists).
-    const where = userId ? { userId } : guestId ? { guestId, userId: null } : { id: "__none__" };
+    const whereBase = userId ? { userId } : guestId ? { guestId, userId: null } : { id: "__none__" };
+    const where = includeArchived ? whereBase : { ...whereBase, archivedAt: null };
 
     const meetings = await prisma.meeting.findMany({
       where,
@@ -123,6 +168,7 @@ export async function GET(req: NextRequest) {
         title: true,
         status: true,
         createdAt: true,
+        archivedAt: true,
       },
     });
 

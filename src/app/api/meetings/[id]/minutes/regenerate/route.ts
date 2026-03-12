@@ -9,6 +9,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { TranscriptSeg } from "@/lib/minutesGenerate";
 import { composeTranscriptView } from "@/lib/composeTranscriptView";
 import { detectMinutesModeLLM, generateMinutesJsonLLM, computeMinutesSourceHash } from "@/lib/minutesLLM";
+import { attendeesDisplayString } from "@/lib/attendees";
 import type { MinutesDetailLevel, MinutesMode } from "@/lib/minutesModes";
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const { minutesJson, minutesText } = await generateMinutesJsonLLM({
     title: meeting.title,
     meetingAtIso: meeting.meetingAt.toISOString(),
-    attendees: meeting.attendees,
+    attendees: attendeesDisplayString(meeting.attendees),
     location: meeting.location,
     segments: segs,
     mode,

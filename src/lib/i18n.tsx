@@ -19,7 +19,7 @@ const dict: Dict = {
   "home.newMeeting": { en: "New meeting", zh: "新会议" },
   "home.title": { en: "Title", zh: "标题" },
   "home.meetingTime": { en: "Meeting time (manual)", zh: "会议时间（手动）" },
-  "home.attendees": { en: "Attendees (comma-separated)", zh: "参会人（逗号分隔）" },
+  "home.attendees": { en: "Attendees (commas / Chinese punctuation / new lines)", zh: "参会人（支持逗号/中文标点/换行分隔）" },
   "home.audioFile": { en: "Audio file", zh: "音频文件" },
   "home.upload": { en: "Upload", zh: "上传" },
   "home.uploading": { en: "Uploading…", zh: "上传中…" },

@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import { normalizeDeepgram } from "@/lib/transcriptNormalize";
+import { attendeesDisplayString } from "@/lib/attendees";
 import type { DeepgramResult } from "@/lib/deepgram";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   // not a true LLM summary yet, but at least provides a readable minutes-style record.
   const transcriptText = buildTranscriptText(normalized.segments);
 
-  const minutesText = `MEETING META\nTime: ${meeting.meetingAt.toISOString()}\nLocation: ${meeting.location || "(unspecified)"}\nAttendees: ${meeting.attendees}\n\nMINUTES (basic)\n(Note: AI minutes may not be enabled for this path.)\n\n${transcriptText || "(no transcript)"}\n`;
+  const minutesText = `MEETING META\nTime: ${meeting.meetingAt.toISOString()}\nLocation: ${meeting.location || "(unspecified)"}\nAttendees: ${attendeesDisplayString(meeting.attendees)}\n\nMINUTES (basic)\n(Note: AI minutes may not be enabled for this path.)\n\n${transcriptText || "(no transcript)"}\n`;
 
   await prisma.minutes.upsert({
     where: { meetingId: id },

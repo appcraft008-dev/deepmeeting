@@ -11,14 +11,16 @@ datasource db {
 }
 
 model Meeting {
-  id        String   @id @default(cuid())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  archivedAt DateTime?
 
   title     String
   meetingAt DateTime // manual input
   location  String?  // blank, manual fill later
-  attendees String   // comma-separated for MVP
+  attendees Json
+  attendeesRaw String?
 
   audioObjectKey String
   audioFilename  String
