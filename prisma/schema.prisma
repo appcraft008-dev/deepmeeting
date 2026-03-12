@@ -11,9 +11,10 @@ datasource db {
 }
 
 model Meeting {
-  id        String   @id @default(cuid())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  archivedAt DateTime?
 
   title     String
   meetingAt DateTime // manual input
