@@ -28,7 +28,7 @@ function Card({ className, ...props }: CardProps) {
   return (
     <div
       className={cx(
-        "rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-sm",
+        "rounded-2xl border border-neutral-200 shadow-sm dark:border-white/10 dark:bg-[#101B2F]",
         className,
       )}
       {...props}
@@ -48,7 +48,7 @@ function ButtonPrimary(props: ButtonPrimaryProps) {
     return (
       <button
         className={cx(
-          "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40",
+          "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40 dark:bg-[#4F8CFF]",
           className,
         )}
         {...rest}
@@ -61,7 +61,7 @@ function ButtonPrimary(props: ButtonPrimaryProps) {
   return (
     <a
       className={cx(
-        "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40",
+        "inline-flex items-center justify-center rounded bg-black text-white px-4 py-2 text-sm disabled:opacity-40 dark:bg-[#4F8CFF]",
         className,
       )}
       {...rest}
@@ -81,7 +81,7 @@ function ButtonSecondary(props: ButtonSecondaryProps) {
     return (
       <button
         className={cx(
-          "inline-flex items-center justify-center rounded border border-neutral-200 dark:border-neutral-800 px-4 py-2 text-sm",
+          "inline-flex items-center justify-center rounded border border-neutral-200 px-4 py-2 text-sm dark:border-white/10 dark:text-[#EAF0FF]",
           className,
         )}
         {...rest}
@@ -94,7 +94,7 @@ function ButtonSecondary(props: ButtonSecondaryProps) {
   return (
     <a
       className={cx(
-        "inline-flex items-center justify-center rounded border border-neutral-200 dark:border-neutral-800 px-4 py-2 text-sm",
+        "inline-flex items-center justify-center rounded border border-neutral-200 px-4 py-2 text-sm dark:border-white/10 dark:text-[#EAF0FF]",
         className,
       )}
       {...rest}
@@ -137,6 +137,17 @@ function IconDoc({ className }: IconProps) {
       <path d="M14 2v6h6" />
       <path d="M8 13h8" />
       <path d="M8 17h8" />
+    </svg>
+  );
+}
+
+function LogoDMWave() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden focusable={false}>
+      <rect x="4" y="10" width="3" height="10" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
+      <rect x="9" y="6" width="3" height="14" rx="1.2" className="fill-current text-neutral-400 dark:text-[#4F8CFF]" />
+      <rect x="14" y="8" width="3" height="12" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
+      <rect x="19" y="11" width="3" height="9" rx="1.2" className="fill-current text-neutral-400 dark:text-neutral-500" />
     </svg>
   );
 }
@@ -207,16 +218,17 @@ export default function Home() {
   }, [title, attendees, meetingAt, file, busy]);
 
   return (
-    <main className="py-8">
+    <main className="py-8 bg-white text-neutral-900 dark:bg-[#0B1220] dark:text-[#EAF0FF]">
       <Container className="space-y-16">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-3">
-          <Link href="/" className="font-medium">
-            DeepMeeting
+          <Link href="/" className="inline-flex items-center gap-2 font-medium">
+            <LogoDMWave />
+            <span>DeepMeeting</span>
           </Link>
 
           <div className="flex items-center gap-3">
-            <nav className="hidden md:flex items-center gap-4 text-sm text-neutral-600">
+            <nav className="hidden md:flex items-center gap-4 text-sm text-neutral-600 dark:text-[#A8B3CF]">
               <a href="#pricing" className="hover:text-neutral-900 dark:hover:text-neutral-100">
                 Pricing
               </a>
@@ -236,7 +248,7 @@ export default function Home() {
         <Section className="py-0">
           <div className="grid gap-10 md:grid-cols-2 md:items-center">
             <div className="space-y-5">
-              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 dark:border-neutral-800 px-3 py-1 text-xs text-neutral-600">
+              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-3 py-1 text-xs text-neutral-600 dark:border-white/10 dark:text-[#A8B3CF]">
                 Preview 5 min · Pay once to unlock · Word export
               </div>
 
@@ -244,7 +256,7 @@ export default function Home() {
                 Turn meeting audio into cited minutes.
               </h1>
 
-              <p className="text-sm md:text-base text-neutral-600 max-w-prose">
+              <p className="text-sm md:text-base text-neutral-600 dark:text-[#A8B3CF] max-w-prose">
                 Turn meeting audio into an editable transcript and cited meeting minutes. Preview the first 5 minutes,
                 then unlock the full meeting with one payment.
               </p>
@@ -266,9 +278,9 @@ export default function Home() {
             </div>
 
             {/* Placeholder visual (styled like a real UI) */}
-            <Card className="bg-neutral-50 dark:bg-neutral-900 p-5 shadow-none">
-              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white/80 dark:bg-neutral-950/40 overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200 dark:border-neutral-800">
+            <Card className="bg-neutral-50 dark:bg-[#101B2F] p-5 shadow-none">
+              <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-white/80 dark:bg-neutral-950/40 overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200 dark:border-white/10">
                   <div className="text-sm font-medium">Meeting minutes</div>
                   <div className="text-xs text-neutral-500">Preview</div>
                 </div>
@@ -279,12 +291,12 @@ export default function Home() {
                     {["Send revised proposal", "Confirm Friday deadline", "Assign owners"].map((t, i) => (
                       <div
                         key={i}
-                        className="flex items-start justify-between gap-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white/70 dark:bg-neutral-950/30 px-3 py-2"
+                        className="flex items-start justify-between gap-3 rounded-lg border border-neutral-200 dark:border-white/10 bg-white/70 dark:bg-neutral-950/30 px-3 py-2"
                       >
                         <div className="text-sm">• {t}</div>
                         <button
                           type="button"
-                          className="text-[11px] rounded border border-neutral-200 dark:border-neutral-800 px-2 py-0.5 text-neutral-600"
+                          className="text-[11px] rounded border border-neutral-200 dark:border-white/10 px-2 py-0.5 text-neutral-600 dark:text-[#A8B3CF]"
                         >
                           ⏱ 12:10–13:05
                         </button>
@@ -292,7 +304,7 @@ export default function Home() {
                     ))}
                   </div>
 
-                  <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-3">
+                  <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-[#101B2F] p-3">
                     <div className="text-xs text-neutral-500">Citation (expanded)</div>
                     <div className="mt-2 text-xs text-neutral-700 dark:text-neutral-300 space-y-1">
                       <div>
@@ -306,7 +318,7 @@ export default function Home() {
 
                   <div className="space-y-2">
                     <div className="text-xs text-neutral-500">Transcript</div>
-                    <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white/70 dark:bg-neutral-950/30 p-3 text-xs text-neutral-700 dark:text-neutral-300">
+                    <div className="rounded-lg border border-neutral-200 dark:border-white/10 bg-white/70 dark:bg-neutral-950/30 p-3 text-xs text-neutral-700 dark:text-neutral-300">
                       <div className="mb-2">
                         <span className="text-neutral-500">Alex</span> — Let’s align on the timeline…
                       </div>
@@ -327,7 +339,7 @@ export default function Home() {
             {[{ t: "Preview first", d: "See the first 5 minutes before you pay." }, { t: "Pay once", d: "€3.99 per meeting. Unlock full transcript + minutes." }, { t: "Export to Word", d: "Download Transcript.docx + Minutes.docx." }].map((x) => (
               <Card key={x.t} className="p-5 shadow-none">
                 <div className="text-sm font-medium">{x.t}</div>
-                <div className="mt-2 text-sm text-neutral-600">{x.d}</div>
+                <div className="mt-2 text-sm text-neutral-600 dark:text-[#A8B3CF]">{x.d}</div>
               </Card>
             ))}
           </div>
@@ -336,7 +348,7 @@ export default function Home() {
         {/* Example */}
         <Section id="example" className="space-y-4">
           <h2 className="text-2xl font-semibold">Example output</h2>
-          <p className="text-sm text-neutral-600 max-w-prose">
+          <p className="text-sm text-neutral-600 max-w-prose dark:text-[#A8B3CF]">
             Minutes bullets can include time + sentence references so you can always trace claims back to the transcript.
           </p>
 
@@ -346,7 +358,7 @@ export default function Home() {
                 <div className="text-sm font-medium">Minutes</div>
                 <div className="mt-1 text-xs text-neutral-500">Action items • Decisions • Risks</div>
               </div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 dark:border-neutral-800 px-3 py-1 text-xs text-neutral-600">
+              <div className="inline-flex items-center gap-2 rounded-full border border-neutral-200 dark:border-white/10 px-3 py-1 text-xs text-neutral-600 dark:text-[#A8B3CF]">
                 Preview
               </div>
             </div>
@@ -361,10 +373,10 @@ export default function Home() {
                 ].map((x) => (
                   <div
                     key={x.t}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white/70 dark:bg-neutral-950/30 px-4 py-3"
+                    className="flex items-start justify-between gap-3 rounded-xl border border-neutral-200 dark:border-white/10 bg-white/70 dark:bg-neutral-950/30 px-4 py-3"
                   >
                     <div className="text-sm">• {x.t}</div>
-                    <div className="text-[11px] rounded border border-neutral-200 dark:border-neutral-800 px-2 py-0.5 text-neutral-600">
+                    <div className="text-[11px] rounded border border-neutral-200 dark:border-white/10 px-2 py-0.5 text-neutral-600 dark:text-[#A8B3CF]">
                       ⏱ {x.r}
                     </div>
                   </div>
@@ -373,7 +385,7 @@ export default function Home() {
 
               <div className="space-y-3">
                 <div className="text-xs text-neutral-500">Citation (expanded)</div>
-                <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-4">
+                <div className="rounded-2xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-[#101B2F] p-4">
                   <div className="text-xs text-neutral-700 dark:text-neutral-300 space-y-1">
                     <div>
                       <span className="text-neutral-500">[12:10–12:18] Alex:</span> we should ship by Friday.
@@ -388,7 +400,7 @@ export default function Home() {
                 </div>
 
                 <div className="text-xs text-neutral-500">Transcript snippet</div>
-                <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/70 dark:bg-neutral-950/30 p-4 text-xs text-neutral-700 dark:text-neutral-300">
+                <div className="rounded-2xl border border-neutral-200 dark:border-white/10 bg-white/70 dark:bg-neutral-950/30 p-4 text-xs text-neutral-700 dark:text-neutral-300">
                   <div className="mb-2">
                     <span className="text-neutral-500">Alex</span> — Let’s align on the timeline…
                   </div>
@@ -416,7 +428,7 @@ export default function Home() {
                   <x.Icon className="h-4 w-4 text-neutral-500" />
                 </div>
                 <div className="mt-2 font-medium">{x.t}</div>
-                <div className="mt-2 text-sm text-neutral-600">{x.d}</div>
+                <div className="mt-2 text-sm text-neutral-600 dark:text-[#A8B3CF]">{x.d}</div>
               </Card>
             ))}
           </div>
@@ -486,7 +498,7 @@ export default function Home() {
                   <div className="font-medium">{x.t}</div>
                   <x.Icon className="h-4 w-4 text-neutral-500 mt-0.5" />
                 </div>
-                <div className="mt-2 text-sm text-neutral-600">{x.d}</div>
+                <div className="mt-2 text-sm text-neutral-600 dark:text-[#A8B3CF]">{x.d}</div>
               </Card>
             ))}
           </div>
@@ -499,7 +511,7 @@ export default function Home() {
             <Card className="md:col-span-1 p-6 shadow-none">
               <div className="text-sm text-neutral-500">Per meeting</div>
               <div className="mt-1 text-5xl font-semibold tracking-tight">€3.99</div>
-              <div className="mt-2 text-sm text-neutral-600">Pay once to unlock the full meeting.</div>
+              <div className="mt-2 text-sm text-neutral-600 dark:text-[#A8B3CF]">Pay once to unlock the full meeting.</div>
               <ul className="mt-4 text-sm text-neutral-700 dark:text-neutral-300 list-disc pl-5 space-y-1">
                 <li>Transcript</li>
                 <li>Minutes</li>
@@ -510,20 +522,20 @@ export default function Home() {
               </ButtonPrimary>
               <div className="mt-3 text-xs text-neutral-500">Audio access: 7 days after payment.</div>
             </Card>
-            <Card className="md:col-span-2 p-6 bg-neutral-50 dark:bg-neutral-900 shadow-none">
+            <Card className="md:col-span-2 p-6 bg-neutral-50 dark:bg-[#101B2F] shadow-none">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="text-sm font-medium">Free preview</div>
-                  <div className="mt-2 text-sm text-neutral-600">Preview the first 5 minutes of transcript before you pay.</div>
+                  <div className="mt-2 text-sm text-neutral-600 dark:text-[#A8B3CF]">Preview the first 5 minutes of transcript before you pay.</div>
                 </div>
                 <IconEye className="h-4 w-4 text-neutral-500 mt-1" />
               </div>
               <div className="mt-4 grid gap-3 md:grid-cols-2">
-                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/80 dark:bg-neutral-950/40">
+                <div className="rounded-xl border border-neutral-200 dark:border-white/10 p-4 bg-white/80 dark:bg-neutral-950/40">
                   <div className="text-xs text-neutral-500">Preview includes</div>
                   <div className="mt-2 text-sm">First 5 minutes transcript</div>
                 </div>
-                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/80 dark:bg-neutral-950/40">
+                <div className="rounded-xl border border-neutral-200 dark:border-white/10 p-4 bg-white/80 dark:bg-neutral-950/40">
                   <div className="text-xs text-neutral-500">Unlock includes</div>
                   <div className="mt-2 text-sm">Full transcript + minutes + Word export</div>
                 </div>
@@ -537,14 +549,14 @@ export default function Home() {
           <Card className="p-6 space-y-4 shadow-none">
             <div className="space-y-1">
               <h2 className="text-xl font-semibold">Upload audio</h2>
-              <div className="text-sm text-neutral-600">Start with a preview. Unlock when you’re ready.</div>
+              <div className="text-sm text-neutral-600 dark:text-[#A8B3CF]">Start with a preview. Unlock when you’re ready.</div>
             </div>
 
             <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
               <label className="space-y-1 block">
                 <div className="text-sm">Title</div>
                 <input
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
+                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
@@ -554,7 +566,7 @@ export default function Home() {
               <label className="space-y-1 block">
                 <div className="text-sm">Meeting time</div>
                 <input
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
+                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
                   value={meetingAt}
                   onChange={(e) => setMeetingAt(e.target.value)}
                   onInput={(e) => setMeetingAt((e.target as HTMLInputElement).value)}
@@ -565,7 +577,7 @@ export default function Home() {
               <label className="space-y-1 block md:col-span-2">
                 <div className="text-sm">Attendees (comma-separated)</div>
                 <input
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
+                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
                   value={attendees}
                   onChange={(e) => setAttendees(e.target.value)}
                   onInput={(e) => setAttendees((e.target as HTMLInputElement).value)}
@@ -576,7 +588,7 @@ export default function Home() {
               <label className="space-y-1 block md:col-span-2">
                 <div className="text-sm">Transcription language</div>
                 <select
-                  className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
+                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
                   value={asrOutputLang}
                   onChange={(e) => setAsrOutputLang(e.target.value)}
                 >
@@ -634,9 +646,9 @@ export default function Home() {
                 a: "If something goes wrong (e.g. corrupted audio or failed processing), contact support and we’ll help.",
               },
             ].map((x) => (
-              <details key={x.q} className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5">
+              <details key={x.q} className="rounded-2xl border border-neutral-200 dark:border-white/10 p-5">
                 <summary className="cursor-pointer font-medium">{x.q}</summary>
-                <div className="mt-2 text-sm text-neutral-600">{x.a}</div>
+                <div className="mt-2 text-sm text-neutral-600 dark:text-[#A8B3CF]">{x.a}</div>
               </details>
             ))}
           </div>
@@ -646,20 +658,20 @@ export default function Home() {
         {authStatus === "authenticated" ? (
           <Section className="space-y-3">
             <h2 className="text-2xl font-semibold">Recent meetings</h2>
-            <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800">
+            <div className="rounded-2xl border border-neutral-200 dark:border-white/10 divide-y divide-neutral-200 dark:divide-white/10">
               {meetings.length === 0 ? (
-                <div className="p-4 text-sm text-neutral-600">No meetings yet.</div>
+                <div className="p-4 text-sm text-neutral-600 dark:text-[#A8B3CF]">No meetings yet.</div>
               ) : (
                 meetings.map((m) => (
                   <a
                     key={m.id}
                     href={`/meetings/${m.id}`}
-                    className="block p-4 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                    className="block p-4 hover:bg-neutral-50 dark:hover:bg-[#101B2F]"
                   >
                     <div className="flex items-center justify-between gap-4">
                       <div>
                         <div className="font-medium">{m.title}</div>
-                        <div className="text-xs text-neutral-600">{new Date(m.createdAt).toLocaleString()}</div>
+                        <div className="text-xs text-neutral-600 dark:text-[#A8B3CF]">{new Date(m.createdAt).toLocaleString()}</div>
                       </div>
                       <div className="text-sm text-neutral-700">{m.status}</div>
                     </div>
