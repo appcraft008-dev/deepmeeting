@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import AuthButton from "./AuthButton";
+import { parseAttendees } from "@/lib/attendees";
 
 type MeetingRow = { id: string; title: string; status: string; createdAt: string };
 
@@ -188,6 +189,9 @@ export default function Home() {
     try {
       const fd = new FormData();
       fd.append("title", title);
+      // Structured attendees to avoid separator issues (Chinese punctuation, new lines, etc.)
+      fd.append("attendeesJson", JSON.stringify(parseAttendees(attendees)));
+      // Backward-compatible (server also falls back to parsing this)
       fd.append("attendees", attendees);
       fd.append("meetingAt", meetingAt);
       fd.append("file", file);
@@ -563,7 +567,7 @@ export default function Home() {
               </label>
 
               <label className="space-y-1 block md:col-span-2">
-                <div className="text-sm">Attendees (comma-separated)</div>
+                <div className="text-sm">Attendees (commas / Chinese punctuation / new lines)</div>
                 <input
                   className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2"
                   value={attendees}
