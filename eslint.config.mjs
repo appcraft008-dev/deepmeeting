@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+
+    // Local dev worktrees contain their own build artifacts; ignore them for repo lint.
+    ".worktrees/**",
   ]),
 ]);
 
