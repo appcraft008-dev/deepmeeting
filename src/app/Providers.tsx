@@ -1,12 +1,18 @@
 "use client";
 
 import { SessionProvider } from "next-auth/react";
-import { I18nProvider } from "@/lib/i18n";
+import { I18nProvider, type UILang } from "@/lib/i18n";
 
-export default function Providers({ children }: { children: React.ReactNode }) {
+export default function Providers({
+  children,
+  initialLang,
+}: {
+  children: React.ReactNode;
+  initialLang: UILang;
+}) {
   return (
     <SessionProvider>
-      <I18nProvider>{children}</I18nProvider>
+      <I18nProvider initialLang={initialLang}>{children}</I18nProvider>
     </SessionProvider>
   );
 }

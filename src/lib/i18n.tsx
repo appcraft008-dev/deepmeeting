@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 export type UILang = "en" | "zh";
 
@@ -19,7 +19,7 @@ const dict: Dict = {
   "home.newMeeting": { en: "New meeting", zh: "新会议" },
   "home.title": { en: "Title", zh: "标题" },
   "home.meetingTime": { en: "Meeting time (manual)", zh: "会议时间（手动）" },
-  "home.attendees": { en: "Attendees (comma-separated)", zh: "参会人（逗号分隔）" },
+  "home.attendees": { en: "Attendees (commas / Chinese punctuation / new lines)", zh: "参会人（支持逗号/中文标点/换行分隔）" },
   "home.audioFile": { en: "Audio file", zh: "音频文件" },
   "home.upload": { en: "Upload", zh: "上传" },
   "home.uploading": { en: "Uploading…", zh: "上传中…" },
@@ -72,19 +72,46 @@ type I18nCtx = {
 
 const Ctx = createContext<I18nCtx | null>(null);
 
-export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<UILang>(() => {
-    if (typeof window === "undefined") return "en";
+export function I18nProvider({
+  children,
+  initialLang = "en",
+}: {
+  children: React.ReactNode;
+  initialLang?: UILang;
+}) {
+  // IMPORTANT: keep initial render deterministic across SSR/CSR to avoid hydration mismatch.
+  // We rely on server-provided cookie value (via RootLayout) to seed initialLang.
+  const [lang, setLangState] = useState<UILang>(initialLang);
+
+  // One-time migration: if user had only localStorage before we moved to cookie,
+  // copy it to cookie after mount (so next SSR picks it up).
+  useEffect(() => {
     try {
+      const hasCookie = typeof document !== "undefined" && /(?:^|;\s*)ui\.lang=/.test(document.cookie);
+      if (hasCookie) return;
+
       const saved = window.localStorage.getItem("ui.lang");
-      return saved === "en" || saved === "zh" ? saved : "en";
+      if (saved !== "en" && saved !== "zh") return;
+
+      document.cookie = `ui.lang=${saved}; Path=/; Max-Age=31536000; SameSite=Lax`;
+
+      // Avoid setState directly in effect body to satisfy react-hooks/set-state-in-effect.
+      setTimeout(() => setLangState(saved), 0);
     } catch {
-      return "en";
+      // ignore
     }
-  });
+  }, []);
 
   const setLang = (l: UILang) => {
     setLangState(l);
+
+    // Persist in both cookie (SSR-readable) + localStorage (client convenience).
+    try {
+      document.cookie = `ui.lang=${l}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    } catch {
+      // ignore
+    }
+
     try {
       window.localStorage.setItem("ui.lang", l);
     } catch {

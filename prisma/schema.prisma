@@ -19,7 +19,8 @@ model Meeting {
   title     String
   meetingAt DateTime // manual input
   location  String?  // blank, manual fill later
-  attendees String   // comma-separated for MVP
+  attendees Json
+  attendeesRaw String?
 
   audioObjectKey String
   audioFilename  String
