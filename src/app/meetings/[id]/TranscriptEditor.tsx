@@ -994,12 +994,18 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
               Redo
             </button>
             <button
-              className="rounded border px-2 py-1 text-sm disabled:opacity-40"
-              disabled={saving}
+              className={
+                "rounded px-2 py-1 text-sm border transition " +
+                (dirty && !saving
+                  ? "bg-black text-white border-black hover:bg-neutral-900 active:bg-black"
+                  : "bg-neutral-100 text-neutral-500 border-neutral-200 cursor-not-allowed")
+              }
+              disabled={!dirty || saving}
               onClick={() => {
                 save().catch((e) => setStatus(String((e as Error)?.message || e)));
               }}
               type="button"
+              title={!dirty ? "No changes to save" : saving ? "Saving…" : "Save edits"}
             >
               {saving ? t("te.saving") : t("te.save")}
             </button>
