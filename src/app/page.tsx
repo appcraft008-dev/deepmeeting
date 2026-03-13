@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import AuthButton from "./AuthButton";
@@ -162,6 +162,7 @@ export default function Home() {
   const [meetingTime, setMeetingTime] = useState("");
   const [durationHours, setDurationHours] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [asrOutputLang, setAsrOutputLang] = useState<string>("en");
   const [meetings, setMeetings] = useState<MeetingRow[]>([]);
   const [busy, setBusy] = useState(false);
@@ -572,106 +573,124 @@ export default function Home() {
               <div className="text-sm text-neutral-600 dark:text-[#A8B3CF]">Start with a preview. Unlock when you’re ready.</div>
             </div>
 
-            <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
-              <label className="space-y-1 block">
-                <div className="text-sm">Title</div>
-                <input
-                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
-                />
-              </label>
-
-              <label className="space-y-1 block">
-                <div className="text-sm">Meeting date</div>
-                <input
-                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
-                  type="date"
-                  value={meetingDate}
-                  onChange={(e) => setMeetingDate(e.target.value)}
-                />
-              </label>
-
-              <label className="space-y-1 block">
-                <div className="text-sm">Meeting time</div>
-                <input
-                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
-                  type="time"
-                  step={60}
-                  value={meetingTime}
-                  onChange={(e) => setMeetingTime(e.target.value)}
-                />
-              </label>
-
-              <label className="space-y-1 block md:col-span-2">
-                <div className="text-sm">Duration (optional)</div>
-                <select
-                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
-                  value={durationHours}
-                  onChange={(e) => setDurationHours(e.target.value)}
+            <form className="grid gap-4 md:grid-cols-12" onSubmit={onSubmit}>
+              {/* File first (big + clear) */}
+              <div className="md:col-span-5 space-y-2">
+                <div className="text-sm font-medium">Audio file</div>
+                <button
+                  type="button"
+                  className={cx(
+                    "w-full rounded-2xl border border-dashed p-5 text-left transition",
+                    "border-neutral-300 bg-neutral-50 hover:bg-neutral-100",
+                    "dark:border-white/15 dark:bg-neutral-950/30 dark:hover:bg-neutral-950/40",
+                  )}
+                  onClick={() => fileInputRef.current?.click()}
                 >
-                  <option value="">—</option>
-                  {[
-                    "0.5",
-                    "1",
-                    "1.5",
-                    "2",
-                    "2.5",
-                    "3",
-                    "3.5",
-                    "4",
-                    "4.5",
-                    "5",
-                  ].map((h) => (
-                    <option key={h} value={h}>
-                      {h}h
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1 block md:col-span-2">
-                <div className="text-sm">Attendees (commas / Chinese punctuation / new lines)</div>
+                  <div className="text-sm">{file ? "Selected file" : "Select an audio file"}</div>
+                  <div className="mt-1 text-xs text-neutral-500">
+                    {file ? `${file.name} • ${Math.round(file.size / 1024 / 1024)} MB` : "Supported: common audio formats. We’ll start with a free 5-minute preview."}
+                  </div>
+                  <div className="mt-4">
+                    <span className="inline-flex items-center rounded bg-[#2F6BFF] px-3 py-1.5 text-xs font-medium text-white">
+                      {file ? "Change file" : "Choose file"}
+                    </span>
+                  </div>
+                </button>
                 <input
-                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
-                  value={attendees}
-                  onChange={(e) => setAttendees(e.target.value)}
-                  onInput={(e) => setAttendees((e.target as HTMLInputElement).value)}
-                  placeholder="Alice, Bob"
-                />
-              </label>
-
-              <label className="space-y-1 block md:col-span-2">
-                <div className="text-sm">Transcription language</div>
-                <select
-                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
-                  value={asrOutputLang}
-                  onChange={(e) => setAsrOutputLang(e.target.value)}
-                >
-                  <option value="en">English (translate to English)</option>
-                  <option value="auto">Original language (auto-detect)</option>
-                </select>
-                <div className="text-xs text-neutral-500">
-                  Choose English to translate non-English speech into English. Choose Auto to keep the original language.
-                </div>
-              </label>
-
-              <label className="space-y-1 block md:col-span-2">
-                <div className="text-sm">Audio file</div>
-                <input
-                  className="w-full"
+                  ref={fileInputRef}
+                  className="hidden"
                   type="file"
                   accept="audio/*"
                   onChange={(e) => setFile(e.target.files?.[0] || null)}
                 />
-              </label>
+                <div className="text-xs text-neutral-500">Tip: if your system UI shows Chinese for file selection, this custom button keeps the page copy in English.</div>
+              </div>
 
-              <div className="md:col-span-2 flex flex-wrap items-center gap-3">
-                <ButtonPrimary as="button" type="submit" disabled={!canSubmit}>
-                  {busy ? "Uploading…" : "Upload"}
-                </ButtonPrimary>
-                <div className="text-xs text-neutral-500">{!canSubmit ? "Need: title + attendees + meeting time + file" : ""}</div>
+              {/* Details */}
+              <div className="md:col-span-7 grid gap-4 md:grid-cols-2">
+                <label className="space-y-1 block md:col-span-2">
+                  <div className="text-sm">Title</div>
+                  <input
+                    className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
+                    placeholder="e.g. Weekly sync"
+                  />
+                </label>
+
+                <label className="space-y-1 block">
+                  <div className="text-sm">Meeting date</div>
+                  <input
+                    className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
+                    type="date"
+                    lang="en"
+                    value={meetingDate}
+                    onChange={(e) => setMeetingDate(e.target.value)}
+                  />
+                </label>
+
+                <label className="space-y-1 block">
+                  <div className="text-sm">Meeting time</div>
+                  <input
+                    className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
+                    type="time"
+                    lang="en"
+                    step={60}
+                    value={meetingTime}
+                    onChange={(e) => setMeetingTime(e.target.value)}
+                  />
+                </label>
+
+                <label className="space-y-1 block md:col-span-2">
+                  <div className="text-sm">Duration (optional)</div>
+                  <select
+                    className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
+                    value={durationHours}
+                    onChange={(e) => setDurationHours(e.target.value)}
+                  >
+                    <option value="">—</option>
+                    {["0.5", "1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5"].map((h) => (
+                      <option key={h} value={h}>
+                        {h}h
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1 block md:col-span-2">
+                  <div className="text-sm">Attendees</div>
+                  <input
+                    className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
+                    value={attendees}
+                    onChange={(e) => setAttendees(e.target.value)}
+                    onInput={(e) => setAttendees((e.target as HTMLInputElement).value)}
+                    placeholder="Alice, Bob"
+                  />
+                  <div className="text-xs text-neutral-500">Commas / Chinese punctuation / new lines are all supported.</div>
+                </label>
+
+                <label className="space-y-1 block md:col-span-2">
+                  <div className="text-sm">Transcription language</div>
+                  <select
+                    className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
+                    value={asrOutputLang}
+                    onChange={(e) => setAsrOutputLang(e.target.value)}
+                  >
+                    <option value="en">English (translate to English)</option>
+                    <option value="auto">Original language (auto-detect)</option>
+                  </select>
+                  <div className="text-xs text-neutral-500">
+                    Choose English to translate non-English speech into English. Choose Auto to keep the original language.
+                  </div>
+                </label>
+
+                <div className="md:col-span-2 flex flex-wrap items-center gap-3 pt-1">
+                  <ButtonPrimary as="button" type="submit" disabled={!canSubmit}>
+                    {busy ? "Uploading…" : "Upload"}
+                  </ButtonPrimary>
+                  <div className="text-xs text-neutral-500">{!canSubmit ? "Need: title + attendees + meeting date/time + file" : ""}</div>
+                </div>
               </div>
             </form>
           </Card>
