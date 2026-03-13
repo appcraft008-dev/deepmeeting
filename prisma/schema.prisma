@@ -18,6 +18,7 @@ model Meeting {
 
   title     String
   meetingAt DateTime // manual input
+  durationMinutes Int?
   location  String?  // blank, manual fill later
   attendees Json
   attendeesRaw String?

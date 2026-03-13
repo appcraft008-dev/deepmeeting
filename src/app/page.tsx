@@ -158,7 +158,9 @@ export default function Home() {
 
   const [title, setTitle] = useState("");
   const [attendees, setAttendees] = useState("");
-  const [meetingAt, setMeetingAt] = useState("");
+  const [meetingDate, setMeetingDate] = useState("");
+  const [meetingTime, setMeetingTime] = useState("");
+  const [durationHours, setDurationHours] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [asrOutputLang, setAsrOutputLang] = useState<string>("en");
   const [meetings, setMeetings] = useState<MeetingRow[]>([]);
@@ -204,7 +206,14 @@ export default function Home() {
       fd.append("attendeesJson", JSON.stringify(parseAttendees(attendees)));
       // Backward-compatible (server also falls back to parsing this)
       fd.append("attendees", attendees);
+      const meetingAt = meetingDate && meetingTime ? `${meetingDate} ${meetingTime}` : "";
       fd.append("meetingAt", meetingAt);
+
+      if (durationHours) {
+        const hours = Number.parseFloat(durationHours);
+        const minutes = Number.isFinite(hours) ? Math.round(hours * 60) : NaN;
+        if (Number.isFinite(minutes)) fd.append("durationMinutes", String(minutes));
+      }
       fd.append("file", file);
       fd.append("asrOutputLang", asrOutputLang);
 
@@ -218,8 +227,15 @@ export default function Home() {
   }
 
   const canSubmit = useMemo(() => {
-    return title.trim().length > 0 && attendees.trim().length > 0 && meetingAt.trim().length > 0 && !!file && !busy;
-  }, [title, attendees, meetingAt, file, busy]);
+    return (
+      title.trim().length > 0 &&
+      attendees.trim().length > 0 &&
+      meetingDate.trim().length > 0 &&
+      meetingTime.trim().length > 0 &&
+      !!file &&
+      !busy
+    );
+  }, [title, attendees, meetingDate, meetingTime, file, busy]);
 
   return (
     <main className="py-8 bg-white text-neutral-900 dark:bg-[#0B1220] dark:text-[#EAF0FF]">
@@ -568,14 +584,51 @@ export default function Home() {
               </label>
 
               <label className="space-y-1 block">
+                <div className="text-sm">Meeting date</div>
+                <input
+                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
+                  type="date"
+                  value={meetingDate}
+                  onChange={(e) => setMeetingDate(e.target.value)}
+                />
+              </label>
+
+              <label className="space-y-1 block">
                 <div className="text-sm">Meeting time</div>
                 <input
                   className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
-                  value={meetingAt}
-                  onChange={(e) => setMeetingAt(e.target.value)}
-                  onInput={(e) => setMeetingAt((e.target as HTMLInputElement).value)}
-                  placeholder="2026-03-08 10:00"
+                  type="time"
+                  step={60}
+                  value={meetingTime}
+                  onChange={(e) => setMeetingTime(e.target.value)}
                 />
+              </label>
+
+              <label className="space-y-1 block md:col-span-2">
+                <div className="text-sm">Duration (optional)</div>
+                <select
+                  className="w-full rounded border border-neutral-200 dark:border-white/10 bg-transparent p-2"
+                  value={durationHours}
+                  onChange={(e) => setDurationHours(e.target.value)}
+                >
+                  <option value="">—</option>
+                  {[
+                    "0.5",
+                    "1",
+                    "1.5",
+                    "2",
+                    "2.5",
+                    "3",
+                    "3.5",
+                    "4",
+                    "4.5",
+                    "5",
+                  ].map((h) => (
+                    <option key={h} value={h}>
+                      {h}h
+                    </option>
+                  ))}
+                </select>
               </label>
 
               <label className="space-y-1 block md:col-span-2">

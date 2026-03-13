@@ -32,6 +32,10 @@ export async function POST(req: NextRequest) {
   const title = String(form.get("title") || "").trim();
   const attendeesRawInput = String(form.get("attendees") || "").trim();
   const meetingAt = String(form.get("meetingAt") || "").trim();
+
+  const durationMinutesRaw = String(form.get("durationMinutes") || "").trim();
+  const durationMinutes = durationMinutesRaw ? Number.parseInt(durationMinutesRaw, 10) : null;
+
   const file = form.get("file");
   let asrOutputLang = String(form.get("asrOutputLang") || "en").trim().toLowerCase() || "en";
   if (asrOutputLang !== "en" && asrOutputLang !== "auto") asrOutputLang = "en";
@@ -79,6 +83,15 @@ export async function POST(req: NextRequest) {
 
   if (attendees.length === 0) return NextResponse.json({ error: "attendees required" }, { status: 400 });
   if (!meetingAt) return NextResponse.json({ error: "meetingAt required" }, { status: 400 });
+
+  if (durationMinutes !== null) {
+    if (!Number.isFinite(durationMinutes) || !Number.isInteger(durationMinutes)) {
+      return NextResponse.json({ error: "durationMinutes invalid" }, { status: 400 });
+    }
+    if (durationMinutes % 30 !== 0) return NextResponse.json({ error: "durationMinutes invalid" }, { status: 400 });
+    if (durationMinutes < 30 || durationMinutes > 300) return NextResponse.json({ error: "durationMinutes invalid" }, { status: 400 });
+  }
+
   if (!file || !(file instanceof File)) return NextResponse.json({ error: "file required" }, { status: 400 });
 
   await ensureDirs();
@@ -124,6 +137,7 @@ export async function POST(req: NextRequest) {
       attendees,
       attendeesRaw: attendeesRawInput,
       meetingAt: new Date(meetingAt),
+      durationMinutes,
       audioObjectKey: objectKey,
       audioFilename: file.name,
       audioHash,
