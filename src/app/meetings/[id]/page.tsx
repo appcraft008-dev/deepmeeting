@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import TranscriptEditor from "./TranscriptEditor";
 import { useI18n } from "@/lib/i18n";
 import { buildSentenceRefs, type MinutesJson, type MinutesMode, type MinutesDetailLevel } from "@/lib/minutesModes";
+import { attendeesDisplayString } from "@/lib/attendees";
 
 type Meeting = {
   id: string;
@@ -20,7 +21,7 @@ type Meeting = {
   updatedAt?: string;
   meetingAt: string;
   location?: string | null;
-  attendees: string;
+  attendees: unknown;
   audioFilename: string;
   transcript?: { editedJson?: unknown; rawJson?: unknown } | null;
   minutes?: {
@@ -279,7 +280,7 @@ export default function MeetingPage() {
       <section className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-2">
         <div className="text-sm">Meeting time: {meeting.meetingAt}</div>
         <div className="text-sm">Location: {meeting.location || "(blank)"}</div>
-        <div className="text-sm">Attendees: {meeting.attendees}</div>
+        <div className="text-sm">Attendees: {attendeesDisplayString(meeting.attendees) || "(blank)"}</div>
         <div className="text-sm">Audio: {meeting.audioFilename}</div>
         {meeting.status === "PREVIEW_EXPIRED" || meeting.status === "PREVIEW_LIMIT" ? (
           <div className="text-xs text-neutral-600">
@@ -357,7 +358,11 @@ export default function MeetingPage() {
                 const t = meeting.transcript as unknown as { id?: string } | undefined;
                 return t?.id || meeting.id;
               })()}
-              meeting={{ ...meeting, transcript: meeting.transcript ?? undefined }}
+              meeting={{
+                id: meeting.id,
+                attendees: attendeesDisplayString(meeting.attendees),
+                transcript: meeting.transcript ?? undefined,
+              }}
               audioSrc={`/api/meetings/${meeting.id}/audio`}
             />
           </section>
