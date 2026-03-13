@@ -4,8 +4,37 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db";
+import { attendeesDisplayString } from "@/lib/attendees";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
+
+function parseMinutesToBlocks(txt: string): Array<{ kind: "h2" | "bullet" | "p"; text: string }> {
+  const out: Array<{ kind: "h2" | "bullet" | "p"; text: string }> = [];
+  const lines = String(txt || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((l) => l.trim());
+
+  for (const line of lines) {
+    if (!line) continue;
+    if (/^#+\s+/.test(line)) {
+      out.push({ kind: "h2", text: line.replace(/^#+\s+/, "").trim() });
+      continue;
+    }
+    if (line.startsWith("- ") || line.startsWith("• ") || line.startsWith("· ")) {
+      out.push({ kind: "bullet", text: line.replace(/^[-•·]\s+/, "").trim() });
+      continue;
+    }
+    // Heading heuristic: a short line ending with ':' or '：'
+    if ((/[:：]$/.test(line) && line.length <= 40) || /^(会议主要议题和内容|会议结论|遗留问题和下一步计划)$/.test(line)) {
+      out.push({ kind: "h2", text: line.replace(/[:：]$/, "").trim() });
+      continue;
+    }
+    out.push({ kind: "p", text: line });
+  }
+
+  return out;
+}
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -24,11 +53,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // NOTE: Paid users can download minutes DOCX indefinitely.
 
   const minutesText = meeting.minutes?.minutesText || "";
+  const exportedAt = new Date();
 
-  const paras = String(minutesText)
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const blocks = parseMinutesToBlocks(minutesText);
 
   const children: Paragraph[] = [];
 
@@ -40,26 +67,60 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     }),
   );
 
+  // Header block (document meta)
   children.push(
     new Paragraph({
-      children: [
-        new TextRun({ text: `Generated: ${new Date().toISOString()}`, color: "666666", size: 18 }),
-        new TextRun({ text: `   MeetingId: ${meeting.id}`, color: "666666", size: 18 }),
-      ],
-      alignment: AlignmentType.CENTER,
+      spacing: { after: 120 },
+      children: [new TextRun({ text: "Meeting info", bold: true })],
     }),
   );
 
+  const headerLines: Array<[string, string]> = [
+    ["Meeting ID", meeting.id],
+    ["Meeting time", meeting.meetingAt.toISOString()],
+    ["Duration", meeting.durationMinutes ? `${meeting.durationMinutes} min` : ""],
+    ["Location", meeting.location || "(unspecified)"],
+    ["Attendees", attendeesDisplayString(meeting.attendees)],
+    ["Exported at", exportedAt.toISOString()],
+    ["Minutes language", meeting.minutes?.outputLang ? String(meeting.minutes.outputLang) : ""],
+  ].filter(([, v]) => String(v || "").trim().length > 0) as Array<[string, string]>;
+
+  for (const [k, v] of headerLines) {
+    children.push(
+      new Paragraph({
+        spacing: { after: 60 },
+        children: [
+          new TextRun({ text: `${k}: `, bold: true }),
+          new TextRun({ text: v, color: "444444" }),
+        ],
+      }),
+    );
+  }
+
   children.push(new Paragraph({ text: "" }));
 
-  for (const p of paras) {
-    // Simple heuristic: treat lines ending with ":" or starting with "#" as headings.
-    const isHeading = /^#+\s+/.test(p) || /：$/.test(p) || /:$/.test(p);
-    if (isHeading) {
-      children.push(new Paragraph({ text: p.replace(/^#+\s+/, ""), heading: HeadingLevel.HEADING_2, spacing: { after: 120 } }));
-    } else {
-      children.push(new Paragraph({ text: p, spacing: { after: 220 } }));
+  for (const b of blocks) {
+    if (b.kind === "h2") {
+      children.push(
+        new Paragraph({
+          text: b.text,
+          heading: HeadingLevel.HEADING_2,
+          spacing: { before: 120, after: 120 },
+        }),
+      );
+      continue;
     }
+    if (b.kind === "bullet") {
+      children.push(
+        new Paragraph({
+          text: b.text,
+          bullet: { level: 0 },
+          spacing: { after: 60 },
+        }),
+      );
+      continue;
+    }
+    children.push(new Paragraph({ text: b.text, spacing: { after: 120 } }));
   }
 
   const doc = new Document({
@@ -67,11 +128,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       default: {
         document: {
           run: {
-            font: "Calibri",
-            size: 22,
+            font: "Arial",
+            size: 22, // 11pt
           },
           paragraph: {
-            spacing: { line: 276 },
+            spacing: { line: 276 }, // ~1.15
           },
         },
       },

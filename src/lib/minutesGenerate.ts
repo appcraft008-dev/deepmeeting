@@ -38,6 +38,11 @@ export async function generateMinutes(args: {
   const system =
     "You are a professional meeting minutes assistant. Produce clear, structured minutes that can be sent to attendees.";
 
+  const isZh = lang.startsWith("zh");
+  const sec1 = isZh ? "会议主要议题和内容" : "Main topics & discussion";
+  const sec2 = isZh ? "会议结论" : "Conclusions";
+  const sec3 = isZh ? "遗留问题和下一步计划" : "Open issues & next steps";
+
   const user = `
 Generate high-quality meeting minutes from the transcript.
 
@@ -45,14 +50,18 @@ LANGUAGE REQUIREMENT:
 - Write the minutes in ${lang === "auto" ? "the same language as the transcript" : `the language code: ${lang}`}.
 - Do NOT translate names.
 
-STRUCTURE:
-- 3-6 bullet points for Decisions (or Key Agreements if no decisions).
-- Key Summary grouped by topics.
-- Action Items as bullet list with: Owner / Task / Due date (or TBD).
-- Risks & Open Questions.
-- If uncertain, mark as (TBD) and do not fabricate.
+OUTPUT FORMAT (STRICT):
+- Use exactly these 3 sections, in this order.
+- Each section should have 3-8 bullet points.
+- Bullets must start with "- ".
+- Do NOT fabricate; if unknown, write "(TBD)".
 
-MEETING META:
+SECTIONS:
+1) ${sec1}
+2) ${sec2}
+3) ${sec3}
+
+MEETING META (do not repeat as a section):
 - Title: ${args.title}
 - Time: ${args.meetingAtIso}
 - Location: ${args.location || "(unspecified)"}
