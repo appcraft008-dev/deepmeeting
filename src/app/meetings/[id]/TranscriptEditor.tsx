@@ -1258,8 +1258,26 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                           return ws.map((w, wi) => {
                             const token = String((w.punctuated_word || w.word || "").trim());
                             const splitTime = w.end;
-                            const activeWord =
-                              audioTime !== null && audioTime >= w.start && audioTime < w.end;
+                            const activeWord = audioTime !== null && audioTime >= w.start && audioTime < w.end;
+
+                            // Default behavior (auto highlight while playing) should NOT split on click.
+                            // Only enable click-to-split when user explicitly turns on Word split.
+                            if (wordModeIdx !== i) {
+                              return (
+                                <span
+                                  key={wi}
+                                  data-word-index={wi}
+                                  data-word-start={w.start}
+                                  data-word-end={w.end}
+                                  data-active-word={activeWord ? "1" : "0"}
+                                  className={`inline-block rounded px-1 ${activeWord ? "bg-amber-200 dark:bg-amber-900/60" : ""}`}
+                                  title={activeWord ? "Playing" : ""}
+                                >
+                                  {token}{" "}
+                                </span>
+                              );
+                            }
+
                             return (
                               <button
                                 key={wi}
