@@ -62,6 +62,7 @@ export default function MeetingPage() {
 
   const [minutesMode, setMinutesMode] = useState<MinutesMode>("meeting");
   const [minutesDetail, setMinutesDetail] = useState<MinutesDetailLevel>("short");
+  const [minutesFocus, setMinutesFocus] = useState<string>("");
   const [minutesBusy, setMinutesBusy] = useState(false);
   const [openRefKey, setOpenRefKey] = useState<string | null>(null);
 
@@ -76,11 +77,16 @@ export default function MeetingPage() {
     // Initialize minutes controls from stored minutes (if any).
     try {
       const mm = (data.meeting as unknown as { minutes?: unknown })?.minutes as
-        | { mode?: unknown; detectedMode?: unknown; detailLevel?: unknown }
+        | { mode?: unknown; detectedMode?: unknown; detailLevel?: unknown; minutesJson?: unknown }
         | undefined;
       if (mm?.mode) setMinutesMode(String(mm.mode) as MinutesMode);
       else if (mm?.detectedMode) setMinutesMode(String(mm.detectedMode) as MinutesMode);
       if (mm?.detailLevel) setMinutesDetail(String(mm.detailLevel) as MinutesDetailLevel);
+
+      const mj = (mm?.minutesJson || null) as unknown as { meta?: unknown } | null;
+      const meta = (mj && typeof mj === "object" ? (mj.meta as unknown) : null) as { focus?: unknown } | null;
+      const focus = typeof meta?.focus === "string" ? meta.focus : "";
+      if (focus) setMinutesFocus(focus);
     } catch {
       // ignore
     }
@@ -446,7 +452,7 @@ export default function MeetingPage() {
                           const res = await fetch(`/api/meetings/${id}/minutes/regenerate`, {
                             method: "POST",
                             headers: { "content-type": "application/json" },
-                            body: JSON.stringify({ mode: minutesMode, detailLevel: minutesDetail }),
+                            body: JSON.stringify({ mode: minutesMode, detailLevel: minutesDetail, focus: minutesFocus || undefined }),
                           });
                           const data = (await res.json().catch(() => ({} as unknown))) as { error?: string };
                           if (!res.ok) throw new Error(data.error || "regenerate failed");
@@ -462,6 +468,17 @@ export default function MeetingPage() {
                       {minutesBusy ? "Regenerating…" : "Regenerate minutes"}
                     </button>
                   </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs text-neutral-500">Focus (optional)</label>
+                  <input
+                    className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1.5 text-sm"
+                    value={minutesFocus}
+                    onChange={(e) => setMinutesFocus(e.target.value)}
+                    placeholder="Pricing + funnel + objections"
+                  />
+                  <div className="text-[11px] text-neutral-500">Helps extract business-relevant points (PM / Sales / CS).</div>
                 </div>
 
                 {meeting.transcript?.editedJson && meeting.minutes?.sourceHash ? (
@@ -529,13 +546,29 @@ export default function MeetingPage() {
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="flex-1">• {it.text}</div>
                                   {time ? (
-                                    <button
-                                      type="button"
-                                      className="text-xs rounded border px-2 py-1 text-neutral-600"
-                                      onClick={() => setOpenRefKey((k) => (k === rid ? null : rid))}
-                                    >
-                                      ⏱ {time}
-                                    </button>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        className="text-xs rounded border px-2 py-1 text-neutral-600"
+                                        onClick={() => {
+                                          const fromSec = refs[0]?.fromSec;
+                                          if (typeof fromSec === "number") {
+                                            window.dispatchEvent(new CustomEvent("dm:jumpTo", { detail: { startSec: fromSec } }));
+                                          }
+                                        }}
+                                        title="Jump to evidence"
+                                      >
+                                        Evidence: ⏱ {time}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="text-xs underline text-neutral-500"
+                                        onClick={() => setOpenRefKey((k) => (k === rid ? null : rid))}
+                                        title="Show quoted sentences"
+                                      >
+                                        Quotes
+                                      </button>
+                                    </div>
                                   ) : null}
                                 </div>
 

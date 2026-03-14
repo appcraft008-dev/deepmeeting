@@ -759,6 +759,30 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
     await el.play().catch(() => {});
   }
 
+  function scrollToTime(startSec: number) {
+    const i = segments.findIndex((s) => startSec >= s.startSec && startSec < s.endSec);
+    if (i < 0) return;
+    const container = listRef.current;
+    if (!container) return;
+    const el = container.querySelector(`[data-seg-index="${i}"]`) as HTMLElement | null;
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  // Allow other UI (Minutes evidence links) to jump to transcript/audio.
+  useEffect(() => {
+    function onJump(e: Event) {
+      const ce = e as CustomEvent<{ startSec?: number }>;
+      const t = Number(ce?.detail?.startSec);
+      if (!Number.isFinite(t)) return;
+      scrollToTime(t);
+      jumpTo(t).catch(() => {});
+    }
+    window.addEventListener("dm:jumpTo", onJump as EventListener);
+    return () => window.removeEventListener("dm:jumpTo", onJump as EventListener);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [segments]);
+
   // (removed from UI) kept for potential future use
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   function splitAtCurrentTime() {

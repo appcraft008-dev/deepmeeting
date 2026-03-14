@@ -24,8 +24,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!meeting.transcript) return NextResponse.json({ error: "no transcript" }, { status: 409 });
 
   // Request may include overrides.
-  const body = (await req.json().catch(() => null)) as null | { mode?: string; detailLevel?: string };
+  const body = (await req.json().catch(() => null)) as null | { mode?: string; detailLevel?: string; focus?: string };
   const detailLevel = (String(body?.detailLevel || "short").toLowerCase() as MinutesDetailLevel) || "short";
+  const focus = typeof body?.focus === "string" ? body.focus.trim().slice(0, 200) : "";
 
   // Always use composed view for strong consistency.
   const view = await composeTranscriptView(id);
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     segments: segs,
     mode,
     detailLevel,
+    focus: focus || undefined,
   });
 
   // Backup previous minutesText before overwrite.
@@ -64,6 +66,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     ...(minutesJson as unknown as Record<string, unknown>),
     meta: {
       ...prevMeta,
+      focus: focus || undefined,
+      generatedAt: new Date().toISOString(),
+      sourceHash,
       previousText: prevText || undefined,
       previousSavedAt: prevText ? new Date().toISOString() : undefined,
       previousMode: meeting.minutes?.mode || undefined,
