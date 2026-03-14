@@ -13,6 +13,42 @@ function pickModel() {
   return process.env.MINUTES_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini";
 }
 
+export function sanitizeJsonFromLLM(txt: string) {
+  return String(txt || "")
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+}
+
+type EvidenceRef = { fromSec: number; toSec: number; sentenceKeys: string[] };
+
+type EvidenceItemBase = {
+  id: string;
+  startSec: number;
+  endSec: number;
+  speaker?: string;
+  quote: string;
+  whyImportant: string;
+  refs: EvidenceRef[];
+};
+
+type BusinessEvidence = {
+  context: { summary: string };
+  decisions: Array<EvidenceItemBase & { decision: string; rationale?: string }>;
+  customerSignals: Array<
+    EvidenceItemBase & {
+      signalType: "pain" | "objection" | "commitment" | "next_step";
+      note: string;
+    }
+  >;
+  metrics: Array<EvidenceItemBase & { metric: string; value?: string; impact?: string }>;
+  risks: Array<EvidenceItemBase & { risk: string; mitigation?: string }>;
+  actions: Array<EvidenceItemBase & { action: string; owner?: string; due?: string }>;
+  openQuestions: Array<{ question: string }>;
+};
+
 export function computeMinutesSourceHash(segs: TranscriptSeg[]) {
   // Hash only the essential properties that affect minutes meaning.
   const payload = segs.map((s) => ({
@@ -22,6 +58,68 @@ export function computeMinutesSourceHash(segs: TranscriptSeg[]) {
     t: String(s.text || "").trim(),
   }));
   return sha256Hex(JSON.stringify(payload));
+}
+
+async function extractBusinessEvidenceLLM(args: {
+  segments: TranscriptSeg[];
+  detailLevel: MinutesDetailLevel;
+  focus?: string;
+}): Promise<BusinessEvidence> {
+  const refs = buildSentenceRefs(args.segments, { maxSentences: args.detailLevel === "short" ? 360 : 460 });
+
+  const maxChars = args.detailLevel === "short" ? 14000 : 20000;
+  const lines: string[] = [];
+  for (const r of refs) {
+    lines.push(`${r.key} | [${r.startSec.toFixed(1)}-${r.endSec.toFixed(1)}] ${r.speaker}: ${r.text}`);
+    if (lines.join("\n").length > maxChars) break;
+  }
+
+  const system =
+    "You extract business-critical evidence from transcripts for PM/Sales minutes. You MUST cite evidence using the provided sentence keys.";
+
+  const user = `
+Extract business-relevant evidence items from the transcript.
+
+FOCUS (optional): ${args.focus ? JSON.stringify(args.focus) : "(none)"}
+
+OUTPUT: Return ONLY valid JSON matching this TypeScript shape:
+{
+  "context": { "summary": string },
+  "decisions": [ { "id": string, "decision": string, "rationale"?: string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "customerSignals": [ { "id": string, "signalType": "pain"|"objection"|"commitment"|"next_step", "note": string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "metrics": [ { "id": string, "metric": string, "value"?: string, "impact"?: string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "risks": [ { "id": string, "risk": string, "mitigation"?: string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "actions": [ { "id": string, "action": string, "owner"?: string, "due"?: string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "openQuestions": [ { "question": string } ]
+}
+
+RULES:
+- Prioritize business signals: pricing/payment, funnel/conversion, objections/commitments, deadlines/timelines, budget/cost, competitors/positioning.
+- Every item must include refs with 1-3 sentenceKeys.
+- fromSec/toSec must match the cited sentences.
+- Do NOT invent facts, numbers, or dates. If missing, use "TBD" / "Unassigned" and add an openQuestion.
+- Keep quotes short (<= 160 chars).
+
+TRANSCRIPT SENTENCES (keyed):
+${lines.join("\n")}
+`;
+
+  const txt = await openaiChatComplete({
+    model: pickModel(),
+    temperature: 0.0,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  });
+
+  const jsonText = sanitizeJsonFromLLM(txt);
+  return JSON.parse(jsonText) as BusinessEvidence;
 }
 
 export async function detectMinutesModeLLM(segs: TranscriptSeg[]): Promise<{ mode: MinutesMode; confidence: number; reason: string }> {
