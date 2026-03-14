@@ -92,11 +92,19 @@ function sectionTitles(mode: MinutesMode) {
     ];
   }
   return [
-    { key: "summary", title: "Summary" },
-    { key: "decisions", title: "Decisions" },
-    { key: "actions", title: "Action items" },
-    { key: "questions", title: "Open questions / risks" },
+    { key: "context", title: "Context" },
+    { key: "decisions", title: "Key decisions (with rationale)" },
+    { key: "customer_signals", title: "Customer & sales signals" },
+    { key: "metrics_impact", title: "Metrics & business impact" },
+    { key: "risks_blockers", title: "Risks / blockers" },
+    { key: "action_items", title: "Action items (owner + due)" },
+    { key: "open_questions", title: "Open questions" },
   ];
+}
+
+// Test-only helper to validate section ordering.
+export function _test_sectionTitles(mode: MinutesMode) {
+  return sectionTitles(mode);
 }
 
 export async function generateMinutesJsonLLM(args: {
