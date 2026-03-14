@@ -282,10 +282,13 @@ export function normalizeMinutesJsonForMode(
     detailLevel: opts.detailLevel,
     sections: sections.map((s) => {
       const found = inputSections.find((x) => x && x.key === s.key) || { key: s.key, title: s.title, items: [] };
+      const itemsUnknown = (found as unknown as { items?: unknown }).items;
       return {
         key: s.key,
         title: s.title,
-        items: Array.isArray((found as any).items) ? (found as any).items : [],
+        items: Array.isArray(itemsUnknown)
+          ? (itemsUnknown as MinutesJson["sections"][number]["items"])
+          : ([] as MinutesJson["sections"][number]["items"]),
       };
     }),
   };

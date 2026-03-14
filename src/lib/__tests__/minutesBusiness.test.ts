@@ -28,7 +28,7 @@ test("normalizeMinutesJsonForMode fills missing meeting sections", () => {
     mode: "meeting",
     detailLevel: "short",
     sections: [{ key: "decisions", title: "Decisions", items: [{ id: "1", text: "Pick pricing", refs: [] }] }],
-  } as any;
+  } as unknown as import("@/lib/minutesModes").MinutesJson;
 
   const normalized = normalizeMinutesJsonForMode(partial, { mode: "meeting", detailLevel: "short" });
   const keys = normalized.sections.map((s) => s.key);
