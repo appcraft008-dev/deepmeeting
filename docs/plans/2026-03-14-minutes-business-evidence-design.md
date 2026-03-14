@@ -33,13 +33,12 @@ As a user, after uploading a meeting audio and getting a transcript, I want Minu
 - Body: business minutes sections (see template below)
 
 ### Evidence links
-- Rendered under each item as small muted text, e.g.
+- Rendered under each item as small muted text/button, e.g.
   - `Evidence: [12:40–13:05] (Hong)`
-- Click behavior:
-  1) Switch to **Transcript** tab
-  2) Scroll to the nearest segment covering `startSec`
-  3) Seek audio to `startSec` (best-effort)
-  4) Highlight the target segment briefly
+- Click behavior (v1):
+  1) Seek audio to `fromSec` (best-effort)
+  2) Scroll to the nearest transcript segment covering `fromSec`
+  3) (Optional) show "Quotes" drawer with cited sentences
 
 ---
 
@@ -118,8 +117,8 @@ Hard constraints:
 
 ## Data model
 ### Storage
-- `Meeting.minutesJson` continues to store the rendered minutes (current system)
-- Add optional `Meeting.minutesFocus` (string) OR store in `Meeting.editedJson.minutesFocus` (v1 can go into editedJson to avoid a migration)
+- `Minutes.minutesJson` continues to store the rendered minutes + refs (current system)
+- v1 stores the optional `focus` into `minutesJson.meta.focus` (no migration)
 
 ### Regeneration
 - Existing endpoint `POST /api/meetings/[id]/minutes/regenerate` updated to run two-stage pipeline and include evidence.

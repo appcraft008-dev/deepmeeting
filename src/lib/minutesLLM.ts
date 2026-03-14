@@ -222,7 +222,7 @@ ${sample}
     ],
   });
 
-  const jsonText = txt.trim().replace(/^```json\s*/i, "").replace(/```\s*$/i, "");
+  const jsonText = sanitizeJsonFromLLM(txt);
   const obj = JSON.parse(jsonText) as { mode?: string; confidence?: number; reason?: string };
   const mode = (obj.mode || "meeting") as MinutesMode;
   const confidence = typeof obj.confidence === "number" ? Math.max(0, Math.min(1, obj.confidence)) : 0.6;
