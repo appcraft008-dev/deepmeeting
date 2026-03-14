@@ -1,0 +1,1521 @@
+{
+  "version": "2.8",
+  "children": [
+    {
+      "type": "frame",
+      "id": "8b2NC",
+      "x": 0,
+      "y": 0,
+      "name": "DeepMeeting UI v1",
+      "width": 1200,
+      "height": 2600,
+      "fill": "#F8FAFC",
+      "layout": "vertical",
+      "gap": 24,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "wlLI6",
+          "fill": "#667085",
+          "content": "Page: / (Public landing)",
+          "fontFamily": "Inter",
+          "fontSize": 14,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "iHCmL",
+          "name": "Landing",
+          "width": "fill_container",
+          "height": 520,
+          "fill": "#FFFFFF",
+          "layout": "vertical",
+          "gap": 18,
+          "padding": 20,
+          "children": [
+            {
+              "type": "frame",
+              "id": "iGbl0",
+              "name": "Header",
+              "width": "fill_container",
+              "height": 56,
+              "fill": "#00000000",
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "cNILC",
+                  "fill": "#0B1220",
+                  "content": "DeepMeeting",
+                  "fontFamily": "Inter",
+                  "fontSize": 18,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "nkUjN",
+                  "fill": "#667085",
+                  "content": "Pricing",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "uc0h7",
+                  "fill": "#667085",
+                  "content": "Sign in",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "XQrTQ",
+              "name": "Hero",
+              "width": "fill_container",
+              "height": 360,
+              "fill": "#00000000",
+              "gap": 20,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Cwgwh",
+                  "name": "Hero Visual",
+                  "width": 520,
+                  "height": "fill_container",
+                  "fill": "#F8FAFC",
+                  "layout": "vertical",
+                  "gap": 10,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "HHph1",
+                      "fill": "#667085",
+                      "content": "[Product UI mock / screenshot]",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "3dhgh",
+                      "name": "Mock",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#FFFFFF",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 12
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "3B2j0",
+                  "name": "Hero Copy",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "fill": "#00000000",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "padding": 8,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Vs1Ky",
+                      "fill": "#667085",
+                      "content": "MEETING TRANSCRIPTION",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Wg3zo",
+                      "fill": "#0B1220",
+                      "content": "Turn meeting audio into a clean transcript — fast.",
+                      "fontFamily": "Inter",
+                      "fontSize": 28,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "TC8gb",
+                      "fill": "#667085",
+                      "content": "Get a free 5‑minute preview. Pay once to unlock the full transcript, minutes, and Word exports.",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "p8rHx",
+                      "name": "CTA",
+                      "width": "fill_container",
+                      "height": 48,
+                      "fill": "#00000000",
+                      "gap": 10,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "k7lIK",
+                          "name": "Primary",
+                          "height": 44,
+                          "fill": "#2F6BFF",
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "ZgYy9",
+                              "fill": "#FFFFFF",
+                              "content": "Start free preview →",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "O7xLP",
+                          "fill": "#667085",
+                          "content": "No subscription. Pay per meeting.",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "6lmzb",
+              "name": "Benefits",
+              "width": "fill_container",
+              "height": 64,
+              "fill": "#00000000",
+              "gap": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "MMKvI",
+                  "name": "Benefit",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "fill": "#FFFFFF",
+                  "layout": "vertical",
+                  "gap": 6,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "MRpWn",
+                      "fill": "#0B1220",
+                      "content": "Accurate transcript with timestamps",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "e0VQS",
+                      "fill": "#667085",
+                      "content": "Fast preview and clean formatting.",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Fl19y",
+                  "name": "Benefit",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "fill": "#FFFFFF",
+                  "layout": "vertical",
+                  "gap": 6,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Vn866",
+                      "fill": "#0B1220",
+                      "content": "Editable transcript — exports match your edits",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Ewva4",
+                      "fill": "#667085",
+                      "content": "What you see is what you download.",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "UPQEd",
+                  "name": "Benefit",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "fill": "#FFFFFF",
+                  "layout": "vertical",
+                  "gap": 6,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "BgCOJ",
+                      "fill": "#0B1220",
+                      "content": "Minutes in the original language (auto)",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "cvvwy",
+                      "fill": "#667085",
+                      "content": "Topics, decisions, next steps.",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "2DYeR",
+          "fill": "#667085",
+          "content": "Page: /home (Signed-in home)",
+          "fontFamily": "Inter",
+          "fontSize": 14,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "M9EDP",
+          "name": "Home",
+          "width": "fill_container",
+          "height": 520,
+          "fill": "#FFFFFF",
+          "layout": "vertical",
+          "gap": 18,
+          "padding": 20,
+          "children": [
+            {
+              "type": "frame",
+              "id": "iqmxM",
+              "name": "Topbar",
+              "width": "fill_container",
+              "height": 56,
+              "fill": "#00000000",
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "j5iDP",
+                  "fill": "#0B1220",
+                  "content": "DeepMeeting",
+                  "fontFamily": "Inter",
+                  "fontSize": 18,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "jhLF7",
+                  "name": "Primary",
+                  "height": 40,
+                  "fill": "#2F6BFF",
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "QJkQ2",
+                      "fill": "#FFFFFF",
+                      "content": "New meeting",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "ivOzV",
+                  "fill": "#667085",
+                  "content": "Account",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "l5RCH",
+              "name": "Body",
+              "width": "fill_container",
+              "height": "fill_container",
+              "fill": "#00000000",
+              "gap": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "YxrhH",
+                  "name": "NewMeeting",
+                  "width": 520,
+                  "height": "fill_container",
+                  "fill": "#F8FAFC",
+                  "layout": "vertical",
+                  "gap": 10,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "0lDdc",
+                      "fill": "#0B1220",
+                      "content": "Start a new meeting",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "N8P4D",
+                      "fill": "#667085",
+                      "content": "Upload audio to generate a free 5‑minute preview.",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JpQ14",
+                      "name": "Primary",
+                      "height": 44,
+                      "fill": "#2F6BFF",
+                      "padding": 14,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "3VIqY",
+                          "fill": "#FFFFFF",
+                          "content": "Upload audio →",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "8NPZH",
+                  "name": "Lists",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "fill": "#00000000",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "0lfEf",
+                      "name": "InProgress",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 12,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "vhmG9",
+                          "fill": "#667085",
+                          "content": "In progress",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "neYHu",
+                          "name": "Row",
+                          "width": "fill_container",
+                          "height": 48,
+                          "fill": "#F8FAFC",
+                          "gap": 10,
+                          "padding": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "odN9O",
+                              "fill": "#0B1220",
+                              "content": "Weekly sync",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "3wQXP",
+                              "fill": "#667085",
+                              "content": "Processing",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "OiH5N",
+                      "name": "RecentMeetings",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 12,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "RXtpv",
+                          "fill": "#667085",
+                          "content": "Recent meetings",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "wnsSg",
+                          "name": "Row",
+                          "width": "fill_container",
+                          "height": 48,
+                          "fill": "#FFFFFF",
+                          "gap": 10,
+                          "padding": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dW4Vr",
+                              "fill": "#0B1220",
+                              "content": "Client call",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "nWj2Y",
+                              "fill": "#667085",
+                              "content": "Paid",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Q5WA1",
+                          "name": "Row",
+                          "width": "fill_container",
+                          "height": 48,
+                          "fill": "#FFFFFF",
+                          "gap": 10,
+                          "padding": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "SyZz9",
+                              "fill": "#0B1220",
+                              "content": "Product review",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "z55zC",
+                              "fill": "#667085",
+                              "content": "Preview",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "2mIUR",
+          "fill": "#667085",
+          "content": "Page: /meetings/[id] (Meeting workspace)",
+          "fontFamily": "Inter",
+          "fontSize": 14,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "PvkxP",
+          "name": "Meeting",
+          "width": "fill_container",
+          "height": 720,
+          "fill": "#FFFFFF",
+          "layout": "vertical",
+          "gap": 14,
+          "children": [
+            {
+              "type": "frame",
+              "id": "DSPWM",
+              "name": "Topbar",
+              "width": "fill_container",
+              "height": 64,
+              "fill": "#FFFFFF",
+              "gap": 12,
+              "padding": 16,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "XtO3R",
+                  "fill": "#0B1220",
+                  "content": "Strategy meeting",
+                  "fontFamily": "Inter",
+                  "fontSize": 16,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "mfS0n",
+                  "fill": "#667085",
+                  "content": "Preview ready",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "YrSwq",
+                  "name": "DownloadLocked",
+                  "height": 40,
+                  "fill": "#F2F4F7",
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "F81On",
+                      "fill": "#98A2B3",
+                      "content": "Download (locked)",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "84yLa",
+              "name": "Body",
+              "width": "fill_container",
+              "height": "fill_container",
+              "fill": "#FFFFFF",
+              "gap": 16,
+              "padding": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Hr3jX",
+                  "name": "Main",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "fill": "#00000000",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "TxrGe",
+                      "name": "Tabs",
+                      "width": "fill_container",
+                      "height": 40,
+                      "fill": "#00000000",
+                      "gap": 10,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "sldtd",
+                          "name": "TabActive",
+                          "height": 32,
+                          "fill": "#EEF4FF",
+                          "padding": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "0HCev",
+                              "fill": "#2F6BFF",
+                              "content": "Transcript",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "RlSAI",
+                          "name": "Tab",
+                          "height": 32,
+                          "fill": "#FFFFFF",
+                          "padding": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "bqKKG",
+                              "fill": "#667085",
+                              "content": "Minutes",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "TKCT3",
+                      "name": "UnlockCard",
+                      "width": "fill_container",
+                      "height": 88,
+                      "fill": "#F8FAFC",
+                      "gap": 12,
+                      "padding": 14,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "UMvbB",
+                          "fill": "#0B1220",
+                          "content": "Unlock full meeting · €3.99 one‑time",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "1uNlz",
+                          "name": "Primary",
+                          "height": 40,
+                          "fill": "#2F6BFF",
+                          "padding": 12,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "LaAa6",
+                              "fill": "#FFFFFF",
+                              "content": "Pay & unlock →",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "yh7dR",
+                      "name": "TranscriptEditor",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#FFFFFF",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 14,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "2LDpp",
+                          "fill": "#667085",
+                          "content": "[Transcript editor]",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "C1Gyg",
+                          "name": "Segment",
+                          "width": "fill_container",
+                          "fill": "#F8FAFC",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 12,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Z8k0b",
+                              "fill": "#2F6BFF",
+                              "content": "Speaker · [00:12–00:25]",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ut5dj",
+                              "fill": "#0B1220",
+                              "content": "Transcript text…",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "NivRt",
+                  "name": "Drawer",
+                  "width": 320,
+                  "height": "fill_container",
+                  "fill": "#FFFFFF",
+                  "layout": "vertical",
+                  "gap": 10,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "GATMz",
+                      "fill": "#0B1220",
+                      "content": "Outline",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "xcTCU",
+                      "name": "OutlineRow",
+                      "width": "fill_container",
+                      "height": 44,
+                      "fill": "#FFFFFF",
+                      "gap": 10,
+                      "padding": 10,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "x0fE0",
+                          "fill": "#667085",
+                          "content": "00:45",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "zIxrI",
+                          "fill": "#0B1220",
+                          "content": "Decision: pricing",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "xxFOu",
+                      "fill": "#0B1220",
+                      "content": "Quality & repair",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "XHDIA",
+                      "name": "QualityCard",
+                      "width": "fill_container",
+                      "fill": "#F8FAFC",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 10,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "2QL6m",
+                          "fill": "#667085",
+                          "content": "Health: Good",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "xVuvg",
+                          "name": "Secondary",
+                          "height": 36,
+                          "fill": "#FFFFFF",
+                          "padding": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qVn81",
+                              "fill": "#0B1220",
+                              "content": "Run repair",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "E3Sfe",
+          "fill": "#667085",
+          "content": "Modals (references)",
+          "fontFamily": "Inter",
+          "fontSize": 14,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "JTjui",
+          "name": "Modals",
+          "width": "fill_container",
+          "height": 380,
+          "fill": "#00000000",
+          "gap": 16,
+          "children": [
+            {
+              "type": "frame",
+              "id": "rHTPH",
+              "name": "Upload modal",
+              "width": 420,
+              "height": "fill_container",
+              "fill": "#FFFFFF",
+              "layout": "vertical",
+              "gap": 12,
+              "padding": 16,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "W5ZRV",
+                  "fill": "#0B1220",
+                  "content": "Upload audio",
+                  "fontFamily": "Inter",
+                  "fontSize": 16,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "E3m6u",
+                  "name": "Dropzone",
+                  "width": "fill_container",
+                  "height": 160,
+                  "fill": "#F8FAFC",
+                  "layout": "vertical",
+                  "gap": 10,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fSbjx",
+                      "fill": "#667085",
+                      "content": "Drag & drop",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "UoA0J",
+                      "fill": "#98A2B3",
+                      "content": "or",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "D7Jwh",
+                      "name": "Primary",
+                      "height": 40,
+                      "fill": "#2F6BFF",
+                      "padding": 12,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pYTHj",
+                          "fill": "#FFFFFF",
+                          "content": "Browse files",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "c6YIc",
+                  "fill": "#667085",
+                  "content": "Advanced options (collapsed)",
+                  "fontFamily": "Inter",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "a7G4y",
+                  "name": "Primary",
+                  "height": 44,
+                  "fill": "#2F6BFF",
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "7pjWK",
+                      "fill": "#FFFFFF",
+                      "content": "Generate free preview",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "JG1F3",
+              "name": "Download modal",
+              "width": 420,
+              "height": "fill_container",
+              "fill": "#FFFFFF",
+              "layout": "vertical",
+              "gap": 12,
+              "padding": 16,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "tOidl",
+                  "fill": "#0B1220",
+                  "content": "Download",
+                  "fontFamily": "Inter",
+                  "fontSize": 16,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "26SgJ",
+                  "name": "Item",
+                  "width": "fill_container",
+                  "height": 52,
+                  "fill": "#FFFFFF",
+                  "gap": 10,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rmQNk",
+                      "fill": "#0B1220",
+                      "content": "Transcript.docx",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "OuJC5",
+                      "fill": "#98A2B3",
+                      "content": "Locked",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "HxA0t",
+                  "name": "Item",
+                  "width": "fill_container",
+                  "height": 52,
+                  "fill": "#FFFFFF",
+                  "gap": 10,
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "O2Z3E",
+                      "fill": "#0B1220",
+                      "content": "Minutes.docx",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Yj9QT",
+                      "fill": "#98A2B3",
+                      "content": "Locked",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "9Tx4S",
+                  "name": "Primary",
+                  "height": 44,
+                  "fill": "#2F6BFF",
+                  "padding": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "btofL",
+                      "fill": "#FFFFFF",
+                      "content": "Download",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Bap4B",
+      "x": 0,
+      "y": 2700,
+      "name": "DeepMeeting UI v1 (polished)",
+      "width": 1200,
+      "height": 1600,
+      "fill": "#FFFFFF",
+      "layout": "vertical",
+      "gap": 22,
+      "padding": 28,
+      "children": [
+        {
+          "type": "text",
+          "id": "o41lH",
+          "fill": "#667085",
+          "content": "Landing (public)",
+          "fontFamily": "Inter",
+          "fontSize": 13,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "yEFOg",
+          "name": "LandingWrap",
+          "width": "fill_container",
+          "height": 560,
+          "fill": "#E4E7EC",
+          "layout": "vertical",
+          "padding": 2,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cEvY6",
+              "name": "Landing",
+              "width": "fill_container",
+              "height": "fill_container",
+              "fill": "#FFFFFF",
+              "layout": "vertical",
+              "gap": 18,
+              "padding": 22,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "NWxl2",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 56,
+                  "fill": "#00000000",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rpDYA",
+                      "fill": "#0B1220",
+                      "content": "DeepMeeting",
+                      "fontFamily": "Inter",
+                      "fontSize": 18,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "y5jxz",
+                      "name": "Spacer",
+                      "width": "fill_container",
+                      "height": 1,
+                      "fill": "#00000000"
+                    },
+                    {
+                      "type": "text",
+                      "id": "7kBKo",
+                      "fill": "#667085",
+                      "content": "Pricing",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "CDmDL",
+                      "fill": "#667085",
+                      "content": "Sign in",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "U9ybG",
+                  "name": "Hero",
+                  "width": "fill_container",
+                  "height": 380,
+                  "fill": "#00000000",
+                  "gap": 18,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "1GETK",
+                      "name": "MockWrap",
+                      "width": 520,
+                      "height": "fill_container",
+                      "fill": "#E4E7EC",
+                      "layout": "vertical",
+                      "padding": 2,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "fofsW",
+                          "name": "Mock",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "fill": "#F8FAFC",
+                          "layout": "vertical",
+                          "gap": 10,
+                          "padding": 16,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "zXoTZ",
+                              "fill": "#667085",
+                              "content": "Product preview",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "hDF0S",
+                              "name": "InnerWrap",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "fill": "#E4E7EC",
+                              "layout": "vertical",
+                              "padding": 2,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "xaVyl",
+                                  "name": "MockInner",
+                                  "width": "fill_container",
+                                  "height": "fill_container",
+                                  "fill": "#FFFFFF",
+                                  "layout": "vertical",
+                                  "gap": 10,
+                                  "padding": 14
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JDQEL",
+                      "name": "Copy",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#00000000",
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "VviZi",
+                          "fill": "#667085",
+                          "content": "MEETING TRANSCRIPTION",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pqZCa",
+                          "fill": "#0B1220",
+                          "content": "Turn meeting audio into a clean transcript — fast.",
+                          "fontFamily": "Inter",
+                          "fontSize": 30,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "KKoVK",
+                          "fill": "#667085",
+                          "content": "Get a free 5‑minute preview. Pay once to unlock the full transcript, minutes, and Word exports.",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "lrEJ0",
+                          "name": "CTA",
+                          "width": "fill_container",
+                          "height": 52,
+                          "fill": "#00000000",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Sb1TF",
+                              "name": "PrimaryBtn",
+                              "height": 48,
+                              "fill": "#2F6BFF",
+                              "padding": 14,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "5UtS7",
+                                  "fill": "#FFFFFF",
+                                  "content": "Start free preview →",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "4CJxT",
+                              "fill": "#667085",
+                              "content": "No subscription · €3.99 per meeting",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Qmk4H",
+                  "name": "Benefits",
+                  "width": "fill_container",
+                  "height": 88,
+                  "fill": "#00000000",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mgBel",
+                      "name": "BenefitWrap",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#E4E7EC",
+                      "layout": "vertical",
+                      "padding": 2,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "vm0sI",
+                          "name": "Benefit",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "fill": "#FFFFFF",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "WTiDo",
+                              "fill": "#0B1220",
+                              "content": "Accurate transcript",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ONcoq",
+                              "fill": "#667085",
+                              "content": "Timestamps + speaker labels.",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "0HuSX",
+                      "name": "BenefitWrap",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#E4E7EC",
+                      "layout": "vertical",
+                      "padding": 2,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "QzWGq",
+                          "name": "Benefit",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "fill": "#FFFFFF",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "4GEB1",
+                              "fill": "#0B1220",
+                              "content": "Edit in place",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "MyQIM",
+                              "fill": "#667085",
+                              "content": "Exports match your edits.",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fAIze",
+                      "name": "BenefitWrap",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#E4E7EC",
+                      "layout": "vertical",
+                      "padding": 2,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "4NwgM",
+                          "name": "Benefit",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "fill": "#FFFFFF",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "cGdNH",
+                              "fill": "#0B1220",
+                              "content": "Minutes",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "XI7GR",
+                              "fill": "#667085",
+                              "content": "Topics, decisions, next steps.",
+                              "fontFamily": "Inter",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

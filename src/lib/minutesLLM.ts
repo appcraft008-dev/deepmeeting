@@ -13,6 +13,42 @@ function pickModel() {
   return process.env.MINUTES_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini";
 }
 
+export function sanitizeJsonFromLLM(txt: string) {
+  return String(txt || "")
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+}
+
+type EvidenceRef = { fromSec: number; toSec: number; sentenceKeys: string[] };
+
+type EvidenceItemBase = {
+  id: string;
+  startSec: number;
+  endSec: number;
+  speaker?: string;
+  quote: string;
+  whyImportant: string;
+  refs: EvidenceRef[];
+};
+
+type BusinessEvidence = {
+  context: { summary: string };
+  decisions: Array<EvidenceItemBase & { decision: string; rationale?: string }>;
+  customerSignals: Array<
+    EvidenceItemBase & {
+      signalType: "pain" | "objection" | "commitment" | "next_step";
+      note: string;
+    }
+  >;
+  metrics: Array<EvidenceItemBase & { metric: string; value?: string; impact?: string }>;
+  risks: Array<EvidenceItemBase & { risk: string; mitigation?: string }>;
+  actions: Array<EvidenceItemBase & { action: string; owner?: string; due?: string }>;
+  openQuestions: Array<{ question: string }>;
+};
+
 export function computeMinutesSourceHash(segs: TranscriptSeg[]) {
   // Hash only the essential properties that affect minutes meaning.
   const payload = segs.map((s) => ({
@@ -22,6 +58,136 @@ export function computeMinutesSourceHash(segs: TranscriptSeg[]) {
     t: String(s.text || "").trim(),
   }));
   return sha256Hex(JSON.stringify(payload));
+}
+
+async function writeBusinessMinutesJsonLLM(args: {
+  title: string;
+  meetingAtIso: string;
+  attendees: string;
+  location?: string | null;
+  evidence: BusinessEvidence;
+  detailLevel: MinutesDetailLevel;
+}): Promise<MinutesJson> {
+  const sections = sectionTitles("meeting");
+
+  const system =
+    "You write business minutes for PM/Sales. You MUST only use the provided evidence. Every item must include refs.";
+
+  const user = `
+Write meeting minutes in ENGLISH using ONLY the evidence JSON below.
+
+HARD RULES:
+- Output ONLY valid JSON.
+- Must match this schema:
+{
+  "version": 1,
+  "mode": "meeting",
+  "detailLevel": "short|detailed",
+  "sections": [
+    {
+      "key": string,
+      "title": string,
+      "items": [
+        {
+          "id": string,
+          "text": string,
+          "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ]
+        }
+      ]
+    }
+  ]
+}
+
+- Every item MUST include refs copied from evidence items.
+- Do NOT invent facts, numbers, or dates.
+- If something is missing, write "(TBD)" and add an item under Open questions.
+
+MEETING META:
+- Title: ${args.title}
+- Time: ${args.meetingAtIso}
+- Location: ${args.location || "(unspecified)"}
+- Attendees: ${args.attendees}
+
+SECTIONS TO PRODUCE (in order):
+${sections.map((s) => `- ${s.key}: ${s.title}`).join("\n")}
+
+EVIDENCE JSON:
+${JSON.stringify(args.evidence)}
+`;
+
+  const txt = await openaiChatComplete({
+    model: pickModel(),
+    temperature: 0.1,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  });
+
+  const jsonText = sanitizeJsonFromLLM(txt);
+  return JSON.parse(jsonText) as MinutesJson;
+}
+
+async function extractBusinessEvidenceLLM(args: {
+  segments: TranscriptSeg[];
+  detailLevel: MinutesDetailLevel;
+  focus?: string;
+}): Promise<BusinessEvidence> {
+  const refs = buildSentenceRefs(args.segments, { maxSentences: args.detailLevel === "short" ? 360 : 460 });
+
+  const maxChars = args.detailLevel === "short" ? 14000 : 20000;
+  const lines: string[] = [];
+  for (const r of refs) {
+    lines.push(`${r.key} | [${r.startSec.toFixed(1)}-${r.endSec.toFixed(1)}] ${r.speaker}: ${r.text}`);
+    if (lines.join("\n").length > maxChars) break;
+  }
+
+  const system =
+    "You extract business-critical evidence from transcripts for PM/Sales minutes. You MUST cite evidence using the provided sentence keys.";
+
+  const user = `
+Extract business-relevant evidence items from the transcript.
+
+FOCUS (optional): ${args.focus ? JSON.stringify(args.focus) : "(none)"}
+
+OUTPUT: Return ONLY valid JSON matching this TypeScript shape:
+{
+  "context": { "summary": string },
+  "decisions": [ { "id": string, "decision": string, "rationale"?: string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "customerSignals": [ { "id": string, "signalType": "pain"|"objection"|"commitment"|"next_step", "note": string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "metrics": [ { "id": string, "metric": string, "value"?: string, "impact"?: string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "risks": [ { "id": string, "risk": string, "mitigation"?: string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "actions": [ { "id": string, "action": string, "owner"?: string, "due"?: string, "quote": string, "whyImportant": string, "startSec": number, "endSec": number, "speaker"?: string,
+    "refs": [ { "fromSec": number, "toSec": number, "sentenceKeys": string[] } ] } ],
+  "openQuestions": [ { "question": string } ]
+}
+
+RULES:
+- Prioritize business signals: pricing/payment, funnel/conversion, objections/commitments, deadlines/timelines, budget/cost, competitors/positioning.
+- Every item must include refs with 1-3 sentenceKeys.
+- fromSec/toSec must match the cited sentences.
+- Do NOT invent facts, numbers, or dates. If missing, use "TBD" / "Unassigned" and add an openQuestion.
+- Keep quotes short (<= 160 chars).
+
+TRANSCRIPT SENTENCES (keyed):
+${lines.join("\n")}
+`;
+
+  const txt = await openaiChatComplete({
+    model: pickModel(),
+    temperature: 0.0,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+  });
+
+  const jsonText = sanitizeJsonFromLLM(txt);
+  return JSON.parse(jsonText) as BusinessEvidence;
 }
 
 export async function detectMinutesModeLLM(segs: TranscriptSeg[]): Promise<{ mode: MinutesMode; confidence: number; reason: string }> {
@@ -56,7 +222,7 @@ ${sample}
     ],
   });
 
-  const jsonText = txt.trim().replace(/^```json\s*/i, "").replace(/```\s*$/i, "");
+  const jsonText = sanitizeJsonFromLLM(txt);
   const obj = JSON.parse(jsonText) as { mode?: string; confidence?: number; reason?: string };
   const mode = (obj.mode || "meeting") as MinutesMode;
   const confidence = typeof obj.confidence === "number" ? Math.max(0, Math.min(1, obj.confidence)) : 0.6;
@@ -92,11 +258,47 @@ function sectionTitles(mode: MinutesMode) {
     ];
   }
   return [
-    { key: "summary", title: "Summary" },
-    { key: "decisions", title: "Decisions" },
-    { key: "actions", title: "Action items" },
-    { key: "questions", title: "Open questions / risks" },
+    { key: "context", title: "Context" },
+    { key: "decisions", title: "Key decisions (with rationale)" },
+    { key: "customer_signals", title: "Customer & sales signals" },
+    { key: "metrics_impact", title: "Metrics & business impact" },
+    { key: "risks_blockers", title: "Risks / blockers" },
+    { key: "action_items", title: "Action items (owner + due)" },
+    { key: "open_questions", title: "Open questions" },
   ];
+}
+
+export function normalizeMinutesJsonForMode(
+  minutesJson: MinutesJson,
+  opts: { mode: MinutesMode; detailLevel: MinutesDetailLevel },
+): MinutesJson {
+  const sections = sectionTitles(opts.mode);
+  const inputSections = Array.isArray(minutesJson.sections) ? minutesJson.sections : [];
+
+  const normalized: MinutesJson = {
+    ...minutesJson,
+    version: 1,
+    mode: opts.mode,
+    detailLevel: opts.detailLevel,
+    sections: sections.map((s) => {
+      const found = inputSections.find((x) => x && x.key === s.key) || { key: s.key, title: s.title, items: [] };
+      const itemsUnknown = (found as unknown as { items?: unknown }).items;
+      return {
+        key: s.key,
+        title: s.title,
+        items: Array.isArray(itemsUnknown)
+          ? (itemsUnknown as MinutesJson["sections"][number]["items"])
+          : ([] as MinutesJson["sections"][number]["items"]),
+      };
+    }),
+  };
+
+  return normalized;
+}
+
+// Test-only helper to validate section ordering.
+export function _test_sectionTitles(mode: MinutesMode) {
+  return sectionTitles(mode);
 }
 
 export async function generateMinutesJsonLLM(args: {
@@ -107,23 +309,41 @@ export async function generateMinutesJsonLLM(args: {
   segments: TranscriptSeg[];
   mode: MinutesMode;
   detailLevel: MinutesDetailLevel;
+  focus?: string;
 }): Promise<{ minutesJson: MinutesJson; minutesText: string }> {
-  const refs = buildSentenceRefs(args.segments, { maxSentences: args.detailLevel === "short" ? 320 : 420 });
+  let minutesJson: MinutesJson;
 
-  const sections = sectionTitles(args.mode);
+  if (args.mode === "meeting") {
+    const evidence = await extractBusinessEvidenceLLM({
+      segments: args.segments,
+      detailLevel: args.detailLevel,
+      focus: args.focus,
+    });
 
-  // Provide sentences with keys for sentence-level refs.
-  const maxChars = args.detailLevel === "short" ? 12000 : 18000;
-  const lines: string[] = [];
-  for (const r of refs) {
-    lines.push(`${r.key} | [${r.startSec.toFixed(1)}-${r.endSec.toFixed(1)}] ${r.speaker}: ${r.text}`);
-    if (lines.join("\n").length > maxChars) break;
-  }
+    minutesJson = await writeBusinessMinutesJsonLLM({
+      title: args.title,
+      meetingAtIso: args.meetingAtIso,
+      attendees: args.attendees,
+      location: args.location,
+      evidence,
+      detailLevel: args.detailLevel,
+    });
+  } else {
+    // Existing single-pass behavior for non-meeting modes.
+    const refs = buildSentenceRefs(args.segments, { maxSentences: args.detailLevel === "short" ? 320 : 420 });
+    const sections = sectionTitles(args.mode);
 
-  const system =
-    "You write accurate minutes from transcripts. You MUST cite evidence using sentence keys provided.";
+    const maxChars = args.detailLevel === "short" ? 12000 : 18000;
+    const lines: string[] = [];
+    for (const r of refs) {
+      lines.push(`${r.key} | [${r.startSec.toFixed(1)}-${r.endSec.toFixed(1)}] ${r.speaker}: ${r.text}`);
+      if (lines.join("\n").length > maxChars) break;
+    }
 
-  const user = `
+    const system =
+      "You write accurate minutes from transcripts. You MUST cite evidence using sentence keys provided.";
+
+    const user = `
 Generate minutes in ENGLISH.
 
 MODE: ${args.mode}
@@ -171,26 +391,20 @@ TRANSCRIPT SENTENCES (keyed):
 ${lines.join("\n")}
 `;
 
-  const txt = await openaiChatComplete({
-    model: pickModel(),
-    temperature: 0.1,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: user },
-    ],
-  });
+    const txt = await openaiChatComplete({
+      model: pickModel(),
+      temperature: 0.1,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    });
 
-  const jsonText = txt.trim().replace(/^```json\s*/i, "").replace(/```\s*$/i, "");
-  const minutesJson = JSON.parse(jsonText) as MinutesJson;
+    const jsonText = sanitizeJsonFromLLM(txt);
+    minutesJson = JSON.parse(jsonText) as MinutesJson;
+  }
 
-  // Normalize sections: enforce titles.
-  minutesJson.version = 1;
-  minutesJson.mode = args.mode;
-  minutesJson.detailLevel = args.detailLevel;
-  minutesJson.sections = sections.map((s) => {
-    const found = minutesJson.sections?.find((x) => x.key === s.key) || { key: s.key, title: s.title, items: [] };
-    return { key: s.key, title: s.title, items: Array.isArray(found.items) ? found.items : [] };
-  });
+  minutesJson = normalizeMinutesJsonForMode(minutesJson, { mode: args.mode, detailLevel: args.detailLevel });
 
   // Render to text for export.
   const parts: string[] = [];

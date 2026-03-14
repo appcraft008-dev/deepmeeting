@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "worker": "tsx src/worker/run.ts",
-    "worker:once": "tsx src/worker/processOnce.ts"
+    "worker:once": "tsx src/worker/processOnce.ts",
+    "test": "node --import tsx --test src/lib/__tests__/**/*.test.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.1",
