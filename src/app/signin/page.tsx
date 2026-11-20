@@ -2,7 +2,8 @@
 
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
-import React, { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { PageFrame, StatusPanel } from "../PageFrame";
 
 function SignInInner() {
   const [email, setEmail] = useState("");
@@ -18,47 +19,51 @@ function SignInInner() {
   }, [error]);
 
   return (
-    <main className="mx-auto max-w-lg p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Sign in</h1>
+    <StatusPanel title="Sign in">
+      <p>Access your meeting recordings, transcripts and minutes.</p>
 
-      {msg ? <div className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">{msg}</div> : null}
-
-      <div className="space-y-3">
+      <div className="mt-6 grid gap-5">
+        {msg ? <div role="alert" className="dm-alert text-sm" data-tone="error">{msg}</div> : null}
         <button
-          className="w-full rounded bg-black text-white px-4 py-2 text-sm"
+          className="dm-button w-full"
           onClick={() => signIn("google", { callbackUrl: "/" })}
           type="button"
         >
           Continue with Google
         </button>
-      </div>
 
-      <div className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-3">
-        <div className="text-sm font-medium">Email magic link</div>
-        <input
-          className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2 text-sm"
-          placeholder="you@example.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <button
-          className="rounded border px-3 py-2 text-sm"
-          onClick={() => signIn("email", { email, callbackUrl: "/" })}
-          type="button"
-          disabled={!email.trim()}
-        >
-          Send magic link
-        </button>
-        <div className="text-xs text-neutral-500">Requires EMAIL_SERVER + EMAIL_FROM configured on the server.</div>
+        <div className="grid gap-3 border-t border-dm-line pt-5">
+          <label className="grid gap-2 text-sm font-medium">
+            Email address
+            <input
+              className="dm-field"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <button
+            className="dm-primary w-full"
+            onClick={() => signIn("email", { email, callbackUrl: "/" })}
+            type="button"
+            disabled={!email.trim()}
+          >
+            Send sign-in link
+          </button>
+        </div>
       </div>
-    </main>
+    </StatusPanel>
   );
 }
 
 export default function SignInPage() {
   return (
-    <Suspense>
-      <SignInInner />
-    </Suspense>
+    <PageFrame>
+      <Suspense fallback={<StatusPanel title="Sign in" />}>
+        <SignInInner />
+      </Suspense>
+    </PageFrame>
   );
 }

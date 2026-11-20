@@ -891,8 +891,8 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
   }, [editingIdx, segments]);
 
   return (
-    <div className="rounded border border-neutral-200 dark:border-neutral-800">
-      <div className="sticky top-0 z-30 bg-white/95 dark:bg-neutral-950/90 backdrop-blur border-b border-neutral-200 dark:border-neutral-800">
+    <div className="dm-editor">
+      <div className="dm-editor-toolbar">
         <div className="p-2">
           {/* For E2E automation/debug: exposes playback time & allows querying active word/segment via data-* attributes */}
           <div id="playback-debug" data-audio-time="" style={{ display: "none" }} />
@@ -907,12 +907,12 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
           />
         </div>
 
-        <div className="p-2 pt-0 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
           {speakerPanel ? (
-            <div className="w-full rounded border border-neutral-200 dark:border-neutral-800 p-2 text-sm space-y-2">
+            <div className="w-full rounded border border-dm-line p-2 text-sm space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-medium">Rename speakers</div>
-                <button type="button" className="rounded border px-2 py-1 text-sm" onClick={() => setSpeakerPanel(false)}>Close</button>
+                <button type="button" className="dm-button dm-compact" onClick={() => setSpeakerPanel(false)}>Close</button>
               </div>
 
               {Array.from(
@@ -921,9 +921,9 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                 ),
               ).map((sp) => (
                 <div key={sp} className="flex items-center gap-2">
-                  <div className="w-40 text-xs text-neutral-600">{sp}</div>
+                  <div className="min-w-0 flex-1 text-xs text-dm-muted wrap-anywhere">{sp}</div>
                   <input
-                    className="flex-1 rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2 text-sm"
+                    className="dm-field flex-2 text-sm"
                     placeholder="Display name"
                     value={speakerNameMap[sp] || ""}
                     onChange={(e) => setSpeakerNameMap((m) => ({ ...m, [sp]: e.target.value }))}
@@ -934,7 +934,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="rounded bg-black text-white px-3 py-2 text-sm"
+                  className="dm-primary"
                   onClick={async () => {
                     setStatus("Saving speaker names...");
                     try {
@@ -968,7 +968,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
 
                 <button
                   type="button"
-                  className="rounded border px-3 py-2 text-sm"
+                  className="dm-button dm-compact"
                   onClick={async () => {
                     setStatus("Clearing speaker names...");
                     try {
@@ -991,18 +991,18 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                   Clear
                 </button>
 
-                <div className="text-xs text-neutral-500">Applies to composed view and exports.</div>
+                <div className="text-xs text-dm-muted">Applies to composed view and exports.</div>
               </div>
             </div>
           ) : null}
           {/* 1) Edit */}
-          <div className="flex items-center gap-2 rounded border p-1">
-            <span className="px-1 text-xs text-neutral-500">{t("te.edit")}</span>
-            <span className={`px-1 text-xs ${dirty ? "text-amber-700" : "text-neutral-500"}`}>
+          <div className="dm-editor-tools">
+            <span className="px-1 text-xs text-dm-muted">{t("te.edit")}</span>
+            <span className={`px-1 text-xs ${dirty ? "text-dm-accent" : "text-dm-muted"}`}>
               {dirty ? "Unsaved changes" : lastSavedAt ? `Saved: ${new Date(lastSavedAt).toLocaleString()}` : ""}
             </span>
             <button
-              className="rounded border px-2 py-1 text-sm disabled:opacity-40"
+              className="dm-button dm-compact"
               disabled={undoStack.length === 0}
               onClick={doUndo}
               type="button"
@@ -1010,7 +1010,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
               Undo
             </button>
             <button
-              className="rounded border px-2 py-1 text-sm disabled:opacity-40"
+              className="dm-button dm-compact"
               disabled={redoStack.length === 0}
               onClick={doRedo}
               type="button"
@@ -1018,12 +1018,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
               Redo
             </button>
             <button
-              className={
-                "rounded px-2 py-1 text-sm border transition " +
-                (dirty && !saving
-                  ? "bg-black text-white border-black hover:bg-neutral-900 active:bg-black"
-                  : "bg-neutral-100 text-neutral-500 border-neutral-200 cursor-not-allowed")
-              }
+              className="dm-primary"
               disabled={!dirty || saving}
               onClick={() => {
                 save().catch((e) => setStatus(String((e as Error)?.message || e)));
@@ -1036,10 +1031,10 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
           </div>
 
           {/* Speakers */}
-          <div className="flex items-center gap-1 rounded border p-1">
-            <span className="px-1 text-xs text-neutral-500">Speakers</span>
+          <div className="dm-editor-tools">
+            <span className="px-1 text-xs text-dm-muted">Speakers</span>
             <button
-              className="rounded border px-2 py-1 text-sm"
+              className="dm-button dm-compact"
               type="button"
               onClick={() => setSpeakerPanel((v) => !v)}
             >
@@ -1048,50 +1043,51 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
           </div>
 
           {/* 2) 微调 */}
-          <div className="flex items-center gap-1 rounded border p-1">
-            <span className="px-1 text-xs text-neutral-500">{t("te.nudge")}</span>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => nudgeTime(-10)} type="button">
+          <div className="dm-editor-tools">
+            <span className="px-1 text-xs text-dm-muted">{t("te.nudge")}</span>
+            <button className="dm-button dm-compact" onClick={() => nudgeTime(-10)} type="button">
               -10s
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => nudgeTime(-5)} type="button">
+            <button className="dm-button dm-compact" onClick={() => nudgeTime(-5)} type="button">
               -5s
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => nudgeTime(-3)} type="button">
+            <button className="dm-button dm-compact" onClick={() => nudgeTime(-3)} type="button">
               -3s
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => nudgeTime(3)} type="button">
+            <button className="dm-button dm-compact" onClick={() => nudgeTime(3)} type="button">
               +3s
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => nudgeTime(5)} type="button">
+            <button className="dm-button dm-compact" onClick={() => nudgeTime(5)} type="button">
               +5s
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => nudgeTime(10)} type="button">
+            <button className="dm-button dm-compact" onClick={() => nudgeTime(10)} type="button">
               +10s
             </button>
           </div>
 
           {/* 3) 播放 */}
-          <div className="flex items-center gap-1 rounded border p-1">
-            <span className="px-1 text-xs text-neutral-500">{t("te.playback")}</span>
-            <span className="px-1 text-xs text-neutral-500">{t("te.rate")} {rate}x</span>
-            <span className="px-1 text-xs text-neutral-500">{t("te.time")} {audioTime === null ? "—" : `${audioTime.toFixed(2)}s`}</span>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => setPlaybackRate(0.25)} type="button">
+          <div className="dm-editor-tools">
+            <span className="px-1 text-xs text-dm-muted">{t("te.playback")}</span>
+            <span className="px-1 text-xs text-dm-muted">{t("te.rate")} {rate}x</span>
+            <span className="px-1 text-xs text-dm-muted">{t("te.time")} {audioTime === null ? "—" : `${audioTime.toFixed(2)}s`}</span>
+            <button className="dm-button dm-compact" onClick={() => setPlaybackRate(0.25)} type="button">
               0.25x
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => setPlaybackRate(0.5)} type="button">
+            <button className="dm-button dm-compact" onClick={() => setPlaybackRate(0.5)} type="button">
               0.5x
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => setPlaybackRate(1)} type="button">
+            <button className="dm-button dm-compact" onClick={() => setPlaybackRate(1)} type="button">
               1x
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => setPlaybackRate(2)} type="button">
+            <button className="dm-button dm-compact" onClick={() => setPlaybackRate(2)} type="button">
               2x
             </button>
-            <button className="rounded border px-2 py-1 text-sm" onClick={() => setPlaybackRate(5)} type="button">
+            <button className="dm-button dm-compact" onClick={() => setPlaybackRate(5)} type="button">
               5x
             </button>
             <button
-              className={`rounded border px-2 py-1 text-sm ${autoScroll ? "bg-amber-50 dark:bg-amber-950/25" : ""}`}
+              className="dm-button dm-compact"
+              aria-pressed={autoScroll}
               onClick={() => setAutoScroll((v) => !v)}
               type="button"
               title="Auto-scroll during playback to keep the active segment near the top third"
@@ -1101,10 +1097,10 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
           </div>
 
           {/* 4) 合并 */}
-          <div className="flex items-center gap-1 rounded border p-1">
-            <span className="px-1 text-xs text-neutral-500">{t("te.merge")}</span>
+          <div className="dm-editor-tools">
+            <span className="px-1 text-xs text-dm-muted">{t("te.merge")}</span>
             <button
-              className="rounded border px-2 py-1 text-sm"
+              className="dm-button dm-compact"
               onClick={() => mergeConsecutiveSameSpeaker()}
               type="button"
               title="Merge consecutive segments with the same speaker"
@@ -1112,7 +1108,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
               Merge same-speaker (global)
             </button>
             <button
-              className="rounded border px-2 py-1 text-sm disabled:opacity-40"
+              className="dm-button dm-compact"
               onClick={() => {
                 const idx = Object.keys(selected)
                   .filter((k) => selected[Number(k)])
@@ -1132,7 +1128,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
             </button>
 
             <select
-              className="rounded border px-2 py-1 text-sm"
+              className="dm-button dm-compact"
               disabled={!anySelected}
               defaultValue=""
               onChange={(e) => {
@@ -1155,7 +1151,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
             </select>
 
             <select
-              className="rounded border px-2 py-1 text-sm"
+              className="dm-button dm-compact"
               disabled={!anySelected}
               defaultValue=""
               onChange={(e) => {
@@ -1174,13 +1170,13 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
             </select>
           </div>
 
-          {status ? <div className="px-2 pb-2 text-sm text-amber-700">{status}</div> : null}
+          {status ? <div className="px-2 pb-2 text-sm text-dm-accent">{status}</div> : null}
         </div>
       </div>
 
-      <div ref={listRef} className="max-h-[70vh] overflow-auto divide-y">
+      <div ref={listRef} className="max-h-[70vh] overflow-auto divide-y divide-dm-line">
         {segments.length === 0 ? (
-          <div className="p-3 text-sm text-neutral-600">(no transcript yet)</div>
+          <div className="p-3 text-sm text-dm-muted">(no transcript yet)</div>
         ) : (
           segments.map((s, i) => {
             const speaker = s.nameEdited || s.speakerEdited || s.speakerRaw;
@@ -1192,13 +1188,13 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                 data-seg-start={s.startSec}
                 data-seg-end={s.endSec}
                 data-active-seg={isActive ? "1" : "0"}
-                className={`p-3 flex gap-3 ${isActive ? "bg-amber-50 dark:bg-amber-950/25" : ""}`}
+                className={`p-3 flex gap-3 ${isActive ? "bg-dm-soft" : ""}`}
               >
-                <input type="checkbox" checked={!!selected[i]} onChange={() => toggle(i)} />
-                <div className="flex-1 space-y-1">
-                  <div className="text-xs text-neutral-600 flex items-center gap-2 flex-wrap">
+                <input type="checkbox" aria-label={`Select transcript segment ${i + 1}`} checked={!!selected[i]} onChange={() => toggle(i)} />
+                <div className="min-w-0 flex-1 space-y-2 wrap-anywhere">
+                  <div className="text-xs text-dm-muted flex items-center gap-2 flex-wrap">
                     <button
-                      className="rounded border px-2 py-1 text-xs"
+                      className="dm-button dm-compact"
                       type="button"
                       onClick={() => playSegment(s.startSec, s.endSec)}
                       title="Play this segment"
@@ -1206,13 +1202,13 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                       ▶
                     </button>
 
-                    <button className="underline" onClick={() => jumpTo(s.startSec)} title="Jump to segment start">
+                    <button className="dm-link font-mono underline" onClick={() => jumpTo(s.startSec)} title="Jump to segment start">
                       {s.startSec.toFixed(1)}s
                     </button>
                     <span>→ {s.endSec.toFixed(1)}s</span>
 
                     <button
-                      className="rounded border px-2 py-1 text-xs"
+                      className="dm-button dm-compact"
                       type="button"
                       disabled={s.speakerRaw === "(silence)"}
                       onClick={() => setWordModeIdx((cur) => (cur === i ? null : i))}
@@ -1222,7 +1218,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                     </button>
 
                     <button
-                      className="rounded border px-2 py-1 text-xs"
+                      className="dm-button dm-compact"
                       type="button"
                       onClick={() => setEditingIdx((cur) => (cur === i ? null : i))}
                       title="Edit this segment (Esc to exit, Cmd/Ctrl+Enter to save)"
@@ -1230,7 +1226,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                       {editingIdx === i ? "Edit: ON" : "Edit"}
                     </button>
 
-                    <span className="text-neutral-500">Speaker:</span>
+                    <span className="text-dm-muted">Speaker:</span>
                     <input
                       className="rounded border px-2 py-1 text-xs bg-transparent"
                       value={speaker}
@@ -1239,7 +1235,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                     />
 
                     <button
-                      className="rounded border px-2 py-1 text-xs"
+                      className="dm-button dm-compact"
                       type="button"
                       onClick={() => {
                         const label = s.speakerEdited || s.speakerRaw;
@@ -1252,11 +1248,11 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                       Apply to same speaker
                     </button>
 
-                    {s.language ? <span className="text-neutral-500">[{s.language}]</span> : null}
+                    {s.language ? <span className="text-dm-muted">[{s.language}]</span> : null}
                   </div>
                   {editingIdx === i ? (
                     <textarea
-                      className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent p-2 text-sm leading-6"
+                      className="dm-field text-sm leading-6"
                       value={s.text}
                       rows={Math.min(12, Math.max(3, Math.ceil(s.text.length / 80)))}
                       onChange={(e) => {
@@ -1270,7 +1266,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                   ) : wordModeIdx === i || (isActive && !textEdited[i]) ? (
                     <div className="text-sm leading-7" title={wordModeIdx === i ? "Word mode" : "Playing: auto word highlight"}>
                       {s.speakerRaw === "(silence)" ? (
-                        <span className="text-xs text-neutral-500 italic">(silence)</span>
+                        <span className="text-xs text-dm-muted italic">(silence)</span>
                       ) : (
                         (() => {
                           const words = pickWordsMerged();
@@ -1283,7 +1279,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                               (w.word || w.punctuated_word),
                           );
                           if (!ws.length) {
-                            return <div className="text-xs text-amber-700">(No word-level data available)</div>;
+                            return <div className="text-xs text-dm-accent">(No word-level data available)</div>;
                           }
                           return ws.map((w, wi) => {
                             const token = String((w.punctuated_word || w.word || "").trim());
@@ -1300,7 +1296,7 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                                   data-word-start={w.start}
                                   data-word-end={w.end}
                                   data-active-word={activeWord ? "1" : "0"}
-                                  className={`inline-block rounded px-1 ${activeWord ? "bg-amber-200 dark:bg-amber-900/60" : ""}`}
+                                  className={`inline-block rounded px-1 ${activeWord ? "bg-dm-soft text-dm-accent" : ""}`}
                                   title={activeWord ? "Playing" : ""}
                                 >
                                   {token}{" "}
@@ -1316,8 +1312,8 @@ export default function TranscriptEditor({ meeting, audioSrc }: { meeting: Meeti
                                 data-word-start={w.start}
                                 data-word-end={w.end}
                                 data-active-word={activeWord ? "1" : "0"}
-                                className={`inline-block rounded px-1 hover:bg-neutral-200 dark:hover:bg-neutral-800 ${
-                                  activeWord ? "bg-amber-200 dark:bg-amber-900/60" : ""
+                                className={`inline-block rounded px-1 hover:bg-dm-soft ${
+                                  activeWord ? "bg-dm-soft text-dm-accent" : ""
                                 }`}
                                 title="Click: split after this word; Shift+click: split before"
                                 onClick={(e) => {
