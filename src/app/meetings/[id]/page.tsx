@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import TranscriptEditor from "./TranscriptEditor";
+import { PageFrame, StatusPanel } from "../../PageFrame";
 import { useI18n } from "@/lib/i18n";
 import { buildSentenceRefs, type MinutesJson, type MinutesMode, type MinutesDetailLevel } from "@/lib/minutesModes";
 import { attendeesDisplayString } from "@/lib/attendees";
@@ -181,140 +182,137 @@ export default function MeetingPage() {
     return () => clearInterval(t);
   }, [meeting]);
 
-  if (!id) return <main className="p-6">{t("common.loading")}</main>;
-  if (!meeting) return <main className="p-6">{t("common.loading")}</main>;
+  if (!meeting) {
+    return <PageFrame><StatusPanel title={t("common.loading")} /></PageFrame>;
+  }
 
   return (
-    <main className="mx-auto max-w-3xl p-6 space-y-6">
-      <Link className="text-sm underline" href="/">
-        {t("common.back")}
-      </Link>
+    <PageFrame wide>
+      <Link className="dm-link text-sm" href="/">{t("common.back")}</Link>
 
-      <section className="space-y-2">
-        <h1 className="text-2xl font-semibold">{meeting.title}</h1>
-
-        {/* Transcript health */}
-        {quality ? (
-          <div className="rounded border border-neutral-200 dark:border-neutral-800 p-3 text-sm space-y-2">
-            <div className="font-medium">Transcript health</div>
-            <div className="text-neutral-600">
-              Largest gap ≥ {quality.segGapThresholdSec}s: <b>{quality.largestGapSec.toFixed(1)}s</b> · SEG_GAP: {quality.segGaps} · NO_WORDS: {quality.noWords}
+      <div className="dm-overview">
+        <section className="dm-meeting-title">
+          <div className="dm-meeting-state">
+            {meeting.status === "PREVIEW_DONE" ? "Preview ready" : meeting.status === "DONE" && meeting.payStatus === "PAID" ? "Unlocked" : meeting.status.replaceAll("_", " ").toLowerCase()}
+          </div>
+          <h1>{meeting.title}</h1>
+          {actionMsg ? (
+            <div className="dm-alert text-sm" role="status">
+              {actionMsg}
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={runRepairRecommended}
-                disabled={repairing}
-                className="rounded border px-3 py-2 text-sm disabled:opacity-40"
-              >
-                {repairing ? "Enqueuing…" : "Run repair (recommended)"}
-              </button>
-              <button type="button" onClick={load} className="rounded border px-3 py-2 text-sm">
-                {t("common.refresh")}
-              </button>
+          ) : null}
+          {typeof meeting.queueAheadPaid === "number" && meeting.status !== "DONE" ? (
+            <div className="text-sm text-dm-muted">
+              {t("meeting.queue")}: {meeting.queueAheadPaid} {t("meeting.queueAhead")}{typeof meeting.queueConcurrency === "number" ? ` · ${t("meeting.concurrency")}: ${meeting.queueConcurrency}` : ""}
             </div>
-          </div>
-        ) : null}
-        {actionMsg ? (
-          <div className="rounded border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-2 text-sm text-amber-800 dark:text-amber-200">
-            {actionMsg}
-          </div>
-        ) : null}
-        <div className="text-sm text-neutral-600">{t("meeting.status")}: {meeting.status}</div>
-        {typeof meeting.queueAheadPaid === "number" && meeting.status !== "DONE" ? (
-          <div className="text-sm text-neutral-600">
-            {t("meeting.queue")}: {meeting.queueAheadPaid} {t("meeting.queueAhead")}{typeof meeting.queueConcurrency === "number" ? ` · ${t("meeting.concurrency")}: ${meeting.queueConcurrency}` : ""}
-          </div>
-        ) : null}
-        {(() => {
-          const status = meeting.status;
-          const steps: Array<{ key: string; label: string; pct: number }> = [
-            { key: "UPLOADED", label: "Uploaded", pct: 5 },
-            { key: "TRANSCRIBING", label: "Transcribing", pct: 25 },
-            { key: "NORMALIZING", label: "Normalizing", pct: 40 },
-            { key: "REPAIRING", label: "Repairing", pct: 55 },
-            { key: "TRANSCRIBED", label: "Transcribed", pct: 75 },
-            { key: "SUMMARIZING", label: "Summarizing", pct: 90 },
-            { key: "DONE", label: "Done", pct: 100 },
-          ];
-          const found = steps.find((s) => s.key === status);
-          const pct = found ? found.pct : status === "ERROR" ? 100 : 10;
-          const label = found ? found.label : status;
-          const fmt = (ms: number) => {
-            const s = Math.max(0, Math.floor(ms / 1000));
-            const h = Math.floor(s / 3600);
-            const m = Math.floor((s % 3600) / 60);
-            const sec = s % 60;
-            if (h > 0) return `${h}h ${m}m ${sec}s`;
-            if (m > 0) return `${m}m ${sec}s`;
-            return `${sec}s`;
-          };
+          ) : null}
+          {(() => {
+            const status = meeting.status;
+            const steps: Array<{ key: string; label: string; pct: number }> = [
+              { key: "UPLOADED", label: "Uploaded", pct: 5 },
+              { key: "TRANSCRIBING", label: "Transcribing", pct: 25 },
+              { key: "NORMALIZING", label: "Normalizing", pct: 40 },
+              { key: "REPAIRING", label: "Repairing", pct: 55 },
+              { key: "TRANSCRIBED", label: "Transcribed", pct: 75 },
+              { key: "SUMMARIZING", label: "Summarizing", pct: 90 },
+              { key: "DONE", label: "Done", pct: 100 },
+            ];
+            const found = steps.find((s) => s.key === status);
+            if (!found || status === "DONE") return null;
+            const { pct, label } = found;
+            const fmt = (ms: number) => {
+              const s = Math.max(0, Math.floor(ms / 1000));
+              const h = Math.floor(s / 3600);
+              const m = Math.floor((s % 3600) / 60);
+              const sec = s % 60;
+              if (h > 0) return `${h}h ${m}m ${sec}s`;
+              if (m > 0) return `${m}m ${sec}s`;
+              return `${sec}s`;
+            };
 
-          const startMs = new Date(meeting.createdAt).getTime();
-          const endIso = meeting.updatedAt || meeting.createdAt;
-          const endMs = meeting.status === "DONE" || meeting.status === "ERROR" ? new Date(endIso).getTime() : now;
-          const elapsedMs = Math.max(0, endMs - startMs);
+            const startMs = new Date(meeting.createdAt).getTime();
+            const endIso = meeting.updatedAt || meeting.createdAt;
+            const endMs = meeting.status === "DONE" || meeting.status === "ERROR" ? new Date(endIso).getTime() : now;
+            const elapsedMs = Math.max(0, endMs - startMs);
 
-          return (
-            <div className="mt-2 space-y-1">
-              <div className="text-xs text-neutral-500">Progress: {label} · {pct}% · Elapsed: {fmt(elapsedMs)}</div>
-              <div className="h-2 w-full rounded bg-neutral-200 dark:bg-neutral-800 overflow-hidden">
-                <div className="h-2 bg-emerald-600" style={{ width: `${pct}%` }} />
+            return (
+              <div className="mt-2 space-y-1">
+                <div className="text-xs text-dm-muted">Progress: {label} · {pct}% · Elapsed: {fmt(elapsedMs)}</div>
+                <div className="h-2 w-full overflow-hidden rounded bg-dm-line">
+                  <div className="h-2 bg-dm-accent" style={{ width: `${pct}%` }} />
+                </div>
               </div>
+            );
+          })()}
+          {paidFlag ? <div className="dm-alert text-sm" role="status">{t("meeting.paymentSucceeded")}</div> : null}
+          {canceledFlag ? <div className="dm-alert text-sm" role="status">{t("meeting.paymentCanceled")}</div> : null}
+          {meeting.error ? (
+            <div className="dm-alert space-y-2 text-sm" data-tone="error" role="alert">
+              <div>Error: {meeting.error}</div>
+              {meeting.status === "ERROR" ? (
+                <button onClick={retry} className="dm-button">
+                  Retry processing
+                </button>
+              ) : null}
             </div>
-          );
-        })()}
-        <div className="text-sm text-neutral-600">
-          Pay: {meeting.payStatus || "UNPAID"}
-          {meeting.paidAt ? ` · PaidAt: ${meeting.paidAt}` : ""}
-          {meeting.expiresAt ? ` · ExpiresAt: ${meeting.expiresAt}` : ""}
-        </div>
-        {paidFlag ? <div className="text-sm text-green-700">{t("meeting.paymentSucceeded")}</div> : null}
-        {canceledFlag ? <div className="text-sm text-amber-700">{t("meeting.paymentCanceled")}</div> : null}
-        {meeting.error ? (
-          <div className="rounded border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30 p-3 text-sm text-red-700 dark:text-red-300 space-y-2">
-            <div>Error: {meeting.error}</div>
-            {meeting.status === "ERROR" ? (
-              <button onClick={retry} className="rounded border px-3 py-2 text-sm">
-                Retry processing
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
+          ) : null}
+        </section>
 
-      <section className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-2">
-        <div className="text-sm">Meeting time: {meeting.meetingAt}</div>
-        <div className="text-sm">Location: {meeting.location || "(blank)"}</div>
-        <div className="text-sm">Attendees: {attendeesDisplayString(meeting.attendees) || "(blank)"}</div>
-        <div className="text-sm">Audio: {meeting.audioFilename}</div>
-        {meeting.status === "PREVIEW_EXPIRED" || meeting.status === "PREVIEW_LIMIT" ? (
-          <div className="text-xs text-neutral-600">
-            Audio has been deleted (preview expired/limited) to save storage. Please upload again to restart.
-          </div>
-        ) : null}
-      </section>
+        <aside className="dm-panel dm-meeting-meta">
+          <h2>Meeting details</h2>
+          <dl>
+            <div><dt>When</dt><dd>{new Date(meeting.meetingAt).toLocaleString()}</dd></div>
+            <div><dt>Attendees</dt><dd>{attendeesDisplayString(meeting.attendees) || "—"}</dd></div>
+            {meeting.location ? <div><dt>Location</dt><dd>{meeting.location}</dd></div> : null}
+            <div><dt>Recording</dt><dd>{meeting.audioFilename}</dd></div>
+          </dl>
+          {/* Transcript health */}
+          {quality ? (
+            <details className="dm-health">
+              <summary>Transcript health</summary>
+              <div className="text-dm-muted">
+                Largest gap ≥ {quality.segGapThresholdSec}s: <b>{quality.largestGapSec.toFixed(1)}s</b> · SEG_GAP: {quality.segGaps} · NO_WORDS: {quality.noWords}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={runRepairRecommended}
+                  disabled={repairing}
+                  className="dm-button"
+                >
+                  {repairing ? "Enqueuing…" : "Run repair (recommended)"}
+                </button>
+                <button type="button" onClick={load} className="dm-button">
+                  {t("common.refresh")}
+                </button>
+              </div>
+            </details>
+          ) : null}
+        </aside>
+      </div>
 
       {/* Audio is rendered inside TranscriptEditor as a sticky control panel for easier correction. */}
 
       {meeting.status === "PREVIEW_EXPIRED" || meeting.status === "PREVIEW_LIMIT" ? (
-        <section className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-2">
-          <div className="font-medium">Transcript</div>
-          <div className="text-sm text-neutral-600">
-            This preview is no longer available. Please upload again to restart.
-          </div>
-          <Link className="inline-flex rounded bg-black text-white px-3 py-2 text-sm" href="/#upload">
+        <section className="dm-panel space-y-3">
+          <h2 className="dm-section-title">Transcript</h2>
+          <p className="text-sm text-dm-muted">
+            {meeting.status === "PREVIEW_LIMIT"
+              ? "You’ve reached the daily preview limit. Come back tomorrow to upload another recording."
+              : "This preview has expired. Upload the recording again to start a new preview."}
+          </p>
+          <Link className="dm-primary" href="/#upload">
             Upload again
           </Link>
         </section>
       ) : meeting.payStatus === "PAID" || meeting.status === "PREVIEW_DONE" ? (
         <>
-          <section className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-medium">Transcript{meeting.payStatus !== "PAID" ? " (Preview: first 5 minutes)" : ""}</h2>
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="dm-section-title">Transcript{meeting.payStatus !== "PAID" ? " (Preview: first 5 minutes)" : ""}</h2>
               {meeting.payStatus === "PAID" ? (
                 <button
-                  className="rounded border px-3 py-1.5 text-sm"
+                  className="dm-button"
                   type="button"
                   onClick={async () => {
                     if (!confirm("Re-run full transcription? This may override your current transcript edits.")) return;
@@ -345,17 +343,12 @@ export default function MeetingPage() {
             </div>
 
             {meeting.payStatus !== "PAID" ? (
-              <div className="rounded border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
-                {meeting.status === "PREVIEW_EXPIRED" ? (
-                  <div className="w-full">Preview expired. Please upload again to restart.</div>
-                ) : (
-                  <>
-                    <div>Preview is ready. Pay to transcribe the remaining audio and unlock downloads.</div>
-                    <button onClick={pay} className="rounded bg-black text-white px-3 py-2 text-sm">
-                      {t("meeting.pay")}
-                    </button>
-                  </>
-                )}
+              <div className="dm-preview">
+                <div>
+                  <strong>Your five-minute preview is ready.</strong>
+                  <p>Unlock the full transcript, meeting minutes and Word exports.</p>
+                </div>
+                <button onClick={pay} className="dm-primary">{t("meeting.pay")}</button>
               </div>
             ) : null}
 
@@ -374,15 +367,15 @@ export default function MeetingPage() {
           </section>
 
           {meeting.payStatus === "PAID" ? (
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
+            <section className="space-y-5">
+              <div className="dm-panel flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <h2 className="font-medium">Downloads</h2>
-                  <div className="text-xs text-neutral-500">Exports reflect the latest saved transcript/minutes edits.</div>
+                  <h2 className="dm-section-title">Downloads</h2>
+                  <div className="text-xs text-dm-muted">Exports reflect the latest saved transcript/minutes edits.</div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   {meeting.expiresAt ? (
-                    <span className="text-xs text-neutral-600">
+                    <span className="text-xs text-dm-muted">
                       {(() => {
                         const exp = new Date(meeting.expiresAt!).getTime();
                         const ms = exp - now;
@@ -395,32 +388,34 @@ export default function MeetingPage() {
                       })()}
                     </span>
                   ) : null}
-                  <div className="flex items-center gap-3">
-                    <a className="text-sm underline" href={`/api/meetings/${meeting.id}/transcript.docx`} target="_blank" rel="noreferrer">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <a className="dm-button" href={`/api/meetings/${meeting.id}/transcript.docx`} target="_blank" rel="noreferrer">
                       Transcript (Word)
                     </a>
-                    <a className="text-sm underline" href={`/api/meetings/${meeting.id}/minutes.docx`} target="_blank" rel="noreferrer">
+                    <a className="dm-button" href={`/api/meetings/${meeting.id}/minutes.docx`} target="_blank" rel="noreferrer">
                       Minutes (Word)
                     </a>
                   </div>
                 </div>
               </div>
 
+              <h2 className="dm-section-title">Meeting minutes</h2>
               {/* Minutes controls */}
-              <div className="rounded border border-neutral-200 dark:border-neutral-800 p-3 space-y-2">
+              <div className="dm-panel space-y-3">
                 <div className="flex flex-wrap items-center gap-3 justify-between">
                   <div className="text-sm">
                     Minutes mode: <b>{minutesMode}</b>
                     {meeting.minutes?.detectedMode ? (
-                      <span className="ml-2 text-xs text-neutral-500">
+                      <span className="ml-2 text-xs text-dm-muted">
                         (detected: {meeting.minutes.detectedMode}
                         {typeof meeting.minutes.detectedConfidence === "number" ? ` ${meeting.minutes.detectedConfidence.toFixed(2)}` : ""})
                       </span>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="dm-minutes-actions">
                     <select
-                      className="rounded border px-2 py-1 text-sm"
+                      className="dm-field text-sm"
+                      aria-label="Minutes mode"
                       value={minutesMode}
                       onChange={(e) => setMinutesMode(e.target.value as MinutesMode)}
                     >
@@ -431,7 +426,8 @@ export default function MeetingPage() {
                     </select>
 
                     <select
-                      className="rounded border px-2 py-1 text-sm"
+                      className="dm-field text-sm"
+                      aria-label="Minutes detail"
                       value={minutesDetail}
                       onChange={(e) => setMinutesDetail(e.target.value as MinutesDetailLevel)}
                     >
@@ -440,7 +436,7 @@ export default function MeetingPage() {
                     </select>
 
                     <button
-                      className="rounded border px-3 py-1.5 text-sm disabled:opacity-40"
+                      className="dm-button"
                       disabled={minutesBusy}
                       type="button"
                       onClick={async () => {
@@ -471,18 +467,19 @@ export default function MeetingPage() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs text-neutral-500">Focus (optional)</label>
+                  <label htmlFor="minutes-focus" className="text-xs text-dm-muted">Focus (optional)</label>
                   <input
-                    className="w-full rounded border border-neutral-200 dark:border-neutral-800 bg-transparent px-2 py-1.5 text-sm"
+                    className="dm-field text-sm"
+                    id="minutes-focus"
                     value={minutesFocus}
                     onChange={(e) => setMinutesFocus(e.target.value)}
                     placeholder="Pricing + funnel + objections"
                   />
-                  <div className="text-[11px] text-neutral-500">Helps extract business-relevant points (PM / Sales / CS).</div>
+                  <div className="text-[11px] text-dm-muted">Helps extract business-relevant points (PM / Sales / CS).</div>
                 </div>
 
                 {meeting.transcript?.editedJson && meeting.minutes?.sourceHash ? (
-                  <div className="text-xs text-neutral-500">
+                  <div className="text-xs text-dm-muted">
                     {(() => {
                       const composedHash = (
                         (meeting.transcript?.editedJson as unknown as { meta?: unknown } | undefined)?.meta as
@@ -506,7 +503,7 @@ export default function MeetingPage() {
                 const has = mj && Array.isArray(mj.sections);
                 if (!has) {
                   return (
-                    <pre className="rounded border border-neutral-200 dark:border-neutral-800 p-3 text-xs overflow-auto bg-neutral-50 dark:bg-neutral-900 whitespace-pre-wrap">
+                    <pre className="rounded border border-dm-line p-3 text-xs overflow-auto bg-dm-soft whitespace-pre-wrap">
                       {meeting.minutes?.minutesText || "(not ready)"}
                     </pre>
                   );
@@ -534,7 +531,7 @@ export default function MeetingPage() {
                 return (
                   <div className="space-y-3">
                     {mj.sections.map((sec) => (
-                      <div key={sec.key} className="rounded border border-neutral-200 dark:border-neutral-800 p-3">
+                      <div key={sec.key} className="dm-panel">
                         <div className="font-medium mb-2">{sec.title}</div>
                         <div className="space-y-2">
                           {(sec.items || []).map((it) => {
@@ -543,13 +540,13 @@ export default function MeetingPage() {
                             const time = refs.length ? `${fmt(refs[0].fromSec)}–${fmt(refs[0].toSec)}` : "";
                             return (
                               <div key={rid} className="text-sm">
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="flex-1">• {it.text}</div>
+                                <div className="dm-evidence-row">
+                                  <div className="min-w-0 flex-1 wrap-anywhere">{it.text}</div>
                                   {time ? (
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
                                       <button
                                         type="button"
-                                        className="text-xs rounded border px-2 py-1 text-neutral-600"
+                                        className="dm-evidence"
                                         onClick={() => {
                                           const fromSec = refs[0]?.fromSec;
                                           if (typeof fromSec === "number") {
@@ -562,7 +559,7 @@ export default function MeetingPage() {
                                       </button>
                                       <button
                                         type="button"
-                                        className="text-xs underline text-neutral-500"
+                                        className="text-xs underline text-dm-muted"
                                         onClick={() => setOpenRefKey((k) => (k === rid ? null : rid))}
                                         title="Show quoted sentences"
                                       >
@@ -573,13 +570,13 @@ export default function MeetingPage() {
                                 </div>
 
                                 {openRefKey === rid && refs.length ? (
-                                  <div className="mt-2 rounded bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-2 text-xs space-y-1">
+                                  <div className="mt-2 rounded bg-dm-soft border border-dm-line p-2 text-xs space-y-1">
                                     {refs.flatMap((r) => r.sentenceKeys || []).slice(0, 5).map((k) => {
                                       const q = sentenceMap.get(k);
                                       if (!q) return null;
                                       return (
                                         <div key={k}>
-                                          <span className="text-neutral-500">[{fmt(q.startSec)}–{fmt(q.endSec)}] {q.speaker}: </span>
+                                          <span className="text-dm-muted">[{fmt(q.startSec)}–{fmt(q.endSec)}] {q.speaker}: </span>
                                           {q.text}
                                         </div>
                                       );
@@ -599,57 +596,57 @@ export default function MeetingPage() {
           ) : null}
         </>
       ) : (
-        <section className="rounded border border-neutral-200 dark:border-neutral-800 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="font-medium">{t("meeting.locked")}</div>
+        <section className="dm-panel space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="dm-section-title">{t("meeting.locked")}</h2>
             <span
               className={`text-xs px-2 py-1 rounded border ${
-                meeting.status === "DONE" ? "bg-green-50 text-green-800 border-green-200" : "bg-amber-50 text-amber-800 border-amber-200"
+                meeting.status === "DONE" ? "bg-dm-soft text-dm-accent border-dm-line" : "bg-dm-surface text-dm-muted border-dm-line"
               }`}
             >
               {meeting.status === "DONE" ? t("meeting.readyPay") : t("meeting.processing")}
             </span>
           </div>
 
-          <div className="text-sm text-neutral-600">
+          <div className="text-sm text-dm-muted">
             {t("meeting.flow") || "Flow: Upload → Processing → Pay €3.99 → Unlock full content + downloads (valid for 7 days)."}
           </div>
 
           {/* Blurred preview */}
-          <div className="relative rounded border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900 p-3 overflow-hidden">
+          <div className="relative rounded border border-dm-line bg-dm-soft p-3 overflow-hidden">
             {meeting.minutesPreview ? (
               <>
-                <div className="mb-2 text-[11px] text-neutral-600">
+                <div className="mb-2 text-[11px] text-dm-muted">
                   Preview (first ~10% only)
                 </div>
                 <pre className="text-xs whitespace-pre-wrap blur-sm select-none">{meeting.minutesPreview}</pre>
               </>
             ) : (
-              <div className="text-sm text-neutral-600">
+              <div className="text-sm text-dm-muted">
                 {meeting.status === "DONE" ? "Minutes are not ready (or failed). Please refresh later." : "Minutes are being generated. Preview will appear shortly."}
               </div>
             )}
 
             <div className="absolute inset-0 flex items-center justify-center">
-              <div className="rounded bg-white/90 dark:bg-neutral-950/90 border border-neutral-200 dark:border-neutral-800 px-3 py-2 text-sm">{t("meeting.payToUnlock")}</div>
+              <div className="rounded bg-dm-surface border border-dm-line px-3 py-2 text-sm">{t("meeting.payToUnlock")}</div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {meeting.status === "PREVIEW_EXPIRED" ? (
-              <div className="text-sm text-neutral-600">Preview expired. Please upload again.</div>
+              <div className="text-sm text-dm-muted">Preview expired. Please upload again.</div>
             ) : meeting.status === "PREVIEW_LIMIT" ? (
-              <div className="text-sm text-neutral-600">Daily preview limit reached (3/day). Please come back tomorrow.</div>
+              <div className="text-sm text-dm-muted">Daily preview limit reached (3/day). Please come back tomorrow.</div>
             ) : (
-              <button onClick={pay} disabled={paying} className="rounded bg-black text-white px-3 py-2 disabled:opacity-40">
+              <button onClick={pay} disabled={paying} className="dm-primary">
                 {paying ? t("meeting.paying") : t("meeting.pay")}
               </button>
             )}
-            <button onClick={load} className="rounded border px-3 py-2 text-sm">{t("common.refresh")}</button>
-            {shouldPoll ? <span className="text-xs text-neutral-500">{t("meeting.autoRefreshing")}</span> : null}
+            <button onClick={load} className="dm-button">{t("common.refresh")}</button>
+            {shouldPoll ? <span className="text-xs text-dm-muted">{t("meeting.autoRefreshing")}</span> : null}
           </div>
         </section>
       )}
-    </main>
+    </PageFrame>
   );
 }
