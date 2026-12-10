@@ -2,22 +2,59 @@ name: CI
 
 on:
   pull_request:
+    branches: [staging, main]
   push:
     branches:
-      - 'feat/**'
-      - staging
+      - 'feature/**'
       - main
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
 
 jobs:
   ci:
+    name: Verify code and database
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       DATABASE_URL: file:./data/ci.db
 
     steps:
+      - name: Verify pull request route
+        if: github.event_name == 'pull_request'
+        env:
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$SOURCE_REPOSITORY" != "$GITHUB_REPOSITORY" ]]; then
+            echo "::error::Release branches must originate in this repository."
+            exit 1
+          fi
+          case "$GITHUB_BASE_REF:$GITHUB_HEAD_REF" in
+            staging:feature/*|main:staging) ;;
+            *) echo "::error::Use feature/* -> staging or staging -> main."; exit 1 ;;
+          esac
+
+      - name: Check that main was updated by a staging pull request
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -e -s --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              any(.[][]; .merged_at != null and .merge_commit_sha == $sha and
+                .base.ref == "main" and .head.ref == "staging" and .head.repo.full_name == $repo)
+            ' >/dev/null || {
+              echo "::error::main changed outside a staging-to-main release PR."
+              exit 1
+            }
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -34,8 +71,33 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Test
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          npm test
+
       - name: Build
-        run: npm run build
+        run: npm run build -- --webpack
 
       - name: Prisma validate
         run: npx prisma validate
+
+      - name: Apply migrations on a disposable database
+        run: |
+          mkdir -p data
+          npx prisma migrate deploy
+
+      - name: Start the built web app and check routes
+        env:
+          NEXTAUTH_URL: http://127.0.0.1:4122
+          NEXTAUTH_SECRET: github-actions-smoke-only
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 4122 > "$RUNNER_TEMP/deepmeeting-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:4122/api/health
+          curl --fail --silent --show-error http://127.0.0.1:4122/ -o /dev/null
+          curl --fail --silent --show-error --location http://127.0.0.1:4122/my-meetings -o /dev/null

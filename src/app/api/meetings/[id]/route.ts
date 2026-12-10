@@ -3,14 +3,14 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
-import { auth } from "@/auth";
+import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
 
-  const session = await auth();
-  const guestId = req.cookies.get("dm_guest")?.value;
-  const userId = (session?.user as unknown as { id?: string } | undefined)?.id;
+  if (!await requireMeetingAccess(req, id)) {
+    return NextResponse.json({ error: "not found" }, { status: 404 });
+  }
 
   // First fetch
   let meeting = await prisma.meeting.findUnique({
@@ -19,15 +19,6 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   });
 
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
-
-  // User isolation: only owner can read a meeting.
-  if (userId) {
-    if (meeting.userId !== userId) return NextResponse.json({ error: "not found" }, { status: 404 });
-  } else {
-    // Guest can only access guest-owned meetings.
-    if (meeting.userId) return NextResponse.json({ error: "not found" }, { status: 404 });
-    if (!guestId || meeting.guestId !== guestId) return NextResponse.json({ error: "not found" }, { status: 404 });
-  }
 
   // Fallback unlock path:
   // When user returns from Stripe with ?paid=1 but webhook forwarding is down,
@@ -70,10 +61,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     meeting.status !== "PREVIEW_EXPIRED" &&
     meeting.status !== "PREVIEW_LIMIT";
 
-  const minutesText = meeting.minutes?.minutesText ?? "";
-  // Preview: ~10% of content, capped at 450 chars (and at least 120 chars when possible).
-  const previewTarget = minutesText ? Math.min(450, Math.max(120, Math.ceil(minutesText.length * 0.1))) : 0;
-  const minutesPreview = minutesText ? (minutesText.length > previewTarget ? `${minutesText.slice(0, previewTarget)}…` : minutesText) : "";
+  const isPreviewMinutes = (meeting.minutes?.minutesJson as { preview?: boolean } | null)?.preview === true;
 
   const expiresAt = meeting.paidAt ? new Date(meeting.paidAt.getTime() + 7 * 24 * 60 * 60 * 1000) : null;
 
@@ -139,6 +127,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     (meeting.status === "PREVIEW_EXPIRED") ||
     (meeting.payStatus !== "PAID" &&
       meeting.status === "PREVIEW_DONE" &&
+      !meeting.resultEmail &&
+      !meeting.userId &&
       meeting.previewExpiresAt &&
       new Date(meeting.previewExpiresAt).getTime() < Date.now());
 
@@ -152,9 +142,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     previewExpired,
     previewExpiresAt: meeting.previewExpiresAt ? new Date(meeting.previewExpiresAt).toISOString() : null,
     expiresAt: expiresAt ? expiresAt.toISOString() : null,
-    minutesPreview,
+    minutesPreview: canShowPreview && !previewExpired && isPreviewMinutes ? meeting.minutes?.minutesText : "",
+    delivery: meeting.resultEmail ? { email: meeting.resultEmail, status: meeting.deliveryStatus } : null,
     transcript: transcriptView,
-    minutes: unlocked ? meeting.minutes : null,
+    minutes: unlocked && !isPreviewMinutes ? meeting.minutes : null,
     queueAheadPaid,
     queueConcurrency,
   };

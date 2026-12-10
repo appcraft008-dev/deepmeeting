@@ -1,34 +1,69 @@
-name: CD (production)
+name: Release production
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
+    inputs:
+      staging_commit:
+        description: Full commit SHA of the verified staging deployment
+        required: true
+        type: string
 
 concurrency:
   group: deepmeeting-production
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
-  build:
+  approval:
+    name: Verify the owner-approved staging promotion
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      DATABASE_URL: file:./data/ci.db
-
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     steps:
+      - name: Require owner and main
+        run: |
+          if [[ "$GITHUB_ACTOR" != "appcraft008-dev" ||
+                "$GITHUB_TRIGGERING_ACTOR" != "appcraft008-dev" ||
+                "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Only appcraft008-dev can dispatch or rerun a production release from main."
+            exit 1
+          fi
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Match main to a successfully deployed staging pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_COMMIT: ${{ inputs.staging_commit }}
+        shell: bash
+        run: |
+          if [[ ! "$STAGING_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Enter the full staging commit SHA."
+            exit 1
+          fi
+          git merge-base --is-ancestor "$STAGING_COMMIT" refs/remotes/origin/staging
+          if [[ "$(git rev-parse "$STAGING_COMMIT^{tree}")" != "$(git rev-parse "$GITHUB_SHA^{tree}")" ]]; then
+            echo "::error::main differs from the verified staging source. Validate the merged source on staging first."
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -e -s --arg stage "$STAGING_COMMIT" --arg main "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              any(.[][]; .merged_at != null and .merge_commit_sha == $main and
+                .base.ref == "main" and .head.ref == "staging" and
+                .head.sha == $stage and .head.repo.full_name == $repo)
+            ' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cd-staging.yml/runs?head_sha=$STAGING_COMMIT&branch=staging&event=push&status=success" |
+            jq -e '.total_count > 0' >/dev/null
 
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm run lint
-      - run: npm run build
-      - run: npx prisma validate
+  build:
+    needs: approval
+    uses: ./.github/workflows/ci.yml
 
   deploy:
     needs: build
@@ -37,6 +72,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Deploy to VPS via SSH (main -> production)
         env:
@@ -70,16 +107,15 @@ jobs:
           tar czf "$LOCAL_TGZ" --exclude=.git .
           scp -o StrictHostKeyChecking=accept-new $SCP_PORT_OPT -i ~/.ssh/id_ed25519 "$LOCAL_TGZ" ${VPS_USER}@${VPS_HOST}:"$REMOTE_TGZ"
 
-          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} "REMOTE_TGZ='$REMOTE_TGZ' bash -s" <<'REMOTE'
+          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} "REMOTE_TGZ='$REMOTE_TGZ' RELEASE_TAG='-$GITHUB_SHA' bash -s" <<'REMOTE'
           set -euo pipefail
           DEPLOY_DIR="/opt/deepmeeting/production/app"
 
           mkdir -p /opt/deepmeeting/production
           mkdir -p "$DEPLOY_DIR"
 
-          TMP_DIR="/tmp/deepmeeting-src"
-          rm -rf "$TMP_DIR"
-          mkdir -p "$TMP_DIR"
+          TMP_DIR=$(mktemp -d /tmp/deepmeeting-production.XXXXXX)
+          trap 'rm -rf "$TMP_DIR"' EXIT
           tar xzf "$REMOTE_TGZ" -C "$TMP_DIR"
           rm -f "$REMOTE_TGZ"
 
@@ -97,7 +133,7 @@ jobs:
 
           # Sync code into deploy dir but preserve local secrets/data
           rsync -a --delete \
-            --exclude ".env" \
+            --exclude ".env*" \
             --exclude "data" \
             "$TMP_DIR"/ "$DEPLOY_DIR"/
 
@@ -118,7 +154,16 @@ jobs:
           if [ -f "$DB_PATH" ]; then
             TS=$(date -u +%Y%m%d-%H%M%S)
             BAK="$DB_PATH.bak-$TS"
-            cp -p "$DB_PATH" "$BAK"
+            python3 - "$DB_PATH" "$BAK" <<'PY'
+          import sqlite3, sys
+          from pathlib import Path
+          source, backup = map(Path, sys.argv[1:])
+          with sqlite3.connect(source.as_uri() + '?mode=ro', uri=True) as db, sqlite3.connect(backup) as copy:
+              db.backup(copy)
+              if copy.execute('PRAGMA quick_check').fetchone() != ('ok',):
+                  raise SystemExit('SQLite backup check failed')
+          PY
+            chmod 600 "$BAK"
             echo "DB backup created: $BAK"
             # Keep only the most recent 10 backups
             ls -1t "$DB_PATH".bak-* 2>/dev/null | tail -n +11 | xargs -r rm -f
@@ -130,6 +175,9 @@ jobs:
             exit 2
           fi
 
-          docker compose -p deepmeeting_prod -f docker-compose.prod.yml up -d --build
-          docker image prune -f >/dev/null 2>&1 || true
+          docker compose -p deepmeeting_prod -f docker-compose.prod.yml build
+          docker compose -p deepmeeting_prod -f docker-compose.prod.yml run --rm --no-deps -T migrate </dev/null
+          docker compose -p deepmeeting_prod -f docker-compose.prod.yml up -d web worker
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 http://127.0.0.1:4000/api/health
+          docker compose -p deepmeeting_prod -f docker-compose.prod.yml ps --status running --services | sort | diff -u <(printf "web\nworker\n") -
           REMOTE

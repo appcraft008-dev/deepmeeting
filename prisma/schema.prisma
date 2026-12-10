@@ -38,6 +38,11 @@ model Meeting {
   userId String?
   user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
+  resultEmail    String?
+  deliveryStatus String?
+  deliveryAttempts Int @default(0)
+  deliveryNextAt DateTime?
+
   // Preview anti-abuse + TTL
   previewUsedAt    DateTime?
   previewExpiresAt DateTime?
@@ -57,6 +62,9 @@ model Meeting {
   minutes   Minutes?
   repairTasks  RepairTask[]
   repairPatches RepairPatch[]
+
+  @@index([resultEmail])
+  @@index([deliveryStatus, deliveryNextAt])
 }
 
 model Transcript {
@@ -191,4 +199,15 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+model EmailLoginCode {
+  emailKey        String    @id
+  challenge       String
+  codeHash        String
+  expiresAt       DateTime
+  sentAt          DateTime
+  windowStartedAt DateTime
+  sends           Int
+  attempts        Int
 }

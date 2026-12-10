@@ -7,28 +7,15 @@ on:
 
 concurrency:
   group: deepmeeting-staging
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      DATABASE_URL: file:./data/ci.db
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm run lint
-      - run: npm run build
-      - run: npx prisma validate
+    uses: ./.github/workflows/ci.yml
 
   deploy:
     needs: build
@@ -37,6 +24,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Deploy to VPS via SSH (staging -> staging)
         env:
@@ -70,16 +59,15 @@ jobs:
           tar czf "$LOCAL_TGZ" --exclude=.git .
           scp -o StrictHostKeyChecking=accept-new $SCP_PORT_OPT -i ~/.ssh/id_ed25519 "$LOCAL_TGZ" ${VPS_USER}@${VPS_HOST}:"$REMOTE_TGZ"
 
-          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} "REMOTE_TGZ='$REMOTE_TGZ' bash -s" <<'REMOTE'
+          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} "REMOTE_TGZ='$REMOTE_TGZ' RELEASE_TAG='-$GITHUB_SHA' bash -s" <<'REMOTE'
           set -euo pipefail
           DEPLOY_DIR="/opt/deepmeeting/staging/app"
 
           mkdir -p /opt/deepmeeting/staging
           mkdir -p "$DEPLOY_DIR"
 
-          TMP_DIR="/tmp/deepmeeting-src"
-          rm -rf "$TMP_DIR"
-          mkdir -p "$TMP_DIR"
+          TMP_DIR=$(mktemp -d /tmp/deepmeeting-staging.XXXXXX)
+          trap 'rm -rf "$TMP_DIR"' EXIT
           tar xzf "$REMOTE_TGZ" -C "$TMP_DIR"
           rm -f "$REMOTE_TGZ"
 
@@ -96,7 +84,7 @@ jobs:
           fi
 
           rsync -a --delete \
-            --exclude ".env" \
+            --exclude ".env*" \
             --exclude "data" \
             "$TMP_DIR"/ "$DEPLOY_DIR"/
 
@@ -117,7 +105,16 @@ jobs:
           if [ -f "$DB_PATH" ]; then
             TS=$(date -u +%Y%m%d-%H%M%S)
             BAK="$DB_PATH.bak-$TS"
-            cp -p "$DB_PATH" "$BAK"
+            python3 - "$DB_PATH" "$BAK" <<'PY'
+          import sqlite3, sys
+          from pathlib import Path
+          source, backup = map(Path, sys.argv[1:])
+          with sqlite3.connect(source.as_uri() + '?mode=ro', uri=True) as db, sqlite3.connect(backup) as copy:
+              db.backup(copy)
+              if copy.execute('PRAGMA quick_check').fetchone() != ('ok',):
+                  raise SystemExit('SQLite backup check failed')
+          PY
+            chmod 600 "$BAK"
             echo "DB backup created: $BAK"
             # Keep only the most recent 10 backups
             ls -1t "$DB_PATH".bak-* 2>/dev/null | tail -n +11 | xargs -r rm -f
@@ -129,6 +126,12 @@ jobs:
             exit 2
           fi
 
-          docker compose -p deepmeeting_staging -f docker-compose.staging.yml up -d --build
-          docker image prune -f >/dev/null 2>&1 || true
+          docker compose -p deepmeeting_staging -f docker-compose.staging.yml build
+          docker compose -p deepmeeting_staging -f docker-compose.staging.yml run --rm --no-deps -T migrate </dev/null
+          docker compose -p deepmeeting_staging -f docker-compose.staging.yml up -d web worker
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 http://127.0.0.1:4001/api/health
+          docker compose -p deepmeeting_staging -f docker-compose.staging.yml ps --status running --services | sort | diff -u <(printf "web\nworker\n") -
           REMOTE
+
+      - name: Check public staging HTTPS
+        run: curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 2 https://deepmeeting-preview.38-242-207-219.sslip.io/api/health

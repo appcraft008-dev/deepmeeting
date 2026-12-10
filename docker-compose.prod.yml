@@ -1,9 +1,22 @@
 services:
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: deepmeeting:prod${RELEASE_TAG:-}
+    env_file:
+      - ./.env
+    environment:
+      - NODE_ENV=production
+    command: ["npx", "prisma", "migrate", "deploy"]
+    volumes:
+      - ./data:/app/data
+
   web:
     build:
       context: .
       dockerfile: Dockerfile
-    image: deepmeeting:prod
+    image: deepmeeting:prod${RELEASE_TAG:-}
     restart: unless-stopped
     env_file:
       - ./.env
@@ -16,7 +29,7 @@ services:
       - ./data:/app/data
 
   worker:
-    image: deepmeeting:prod
+    image: deepmeeting:prod${RELEASE_TAG:-}
     restart: unless-stopped
     env_file:
       - ./.env

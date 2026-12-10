@@ -2,15 +2,19 @@ import "../lib/env";
 import fs from "node:fs/promises";
 import { prisma } from "../lib/db";
 import path from "node:path";
-import type { Prisma } from "../generated/prisma/client";
+import { Prisma } from "../generated/prisma/client";
 import type { DeepgramWord } from "../lib/deepgram";
 import type { RepairReport, WordPatch } from "../lib/transcriptRepair";
 import { attendeesDisplayString } from "../lib/attendees";
+import { shouldUseChunkedAsr, validateTranscriptCompleteness } from "../lib/transcriptQualityGate";
+import { deliverNextMeetingEmail } from "../lib/meetingDelivery";
 
 const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
 
 export async function processOnce() {
+  if (await deliverNextMeetingEmail()) return true;
+
   // Lightweight maintenance: enforce preview TTL/quota by deleting unpaid audio ASAP.
   try {
     const now = new Date();
@@ -20,6 +24,8 @@ export async function processOnce() {
       where: {
         payStatus: "UNPAID",
         status: "PREVIEW_DONE",
+        resultEmail: null,
+        userId: null,
         previewExpiresAt: { lt: now },
       },
       data: {
@@ -126,6 +132,7 @@ export async function processOnce() {
       },
       // Prioritize paid meetings (commercial path). Unpaid backlog must not block paid users.
       orderBy: [{ paidAt: "desc" }, { createdAt: "asc" }],
+      include: { minutes: { select: { minutesJson: true } } },
     });
 
     if (!next) return null;
@@ -175,6 +182,7 @@ export async function processOnce() {
     location: string | null;
     attendees: string;
     title: string;
+    minutes?: { minutesJson: unknown } | null;
   };
 
   try {
@@ -182,9 +190,19 @@ export async function processOnce() {
     console.log(`[worker] start meeting=${next.id} file=${next.audioObjectKey}`);
 
     const asrMode = String(process.env.ASR_MODE || "deepgram").toLowerCase();
+    const { getAudioDurationSec } = await import("../lib/audioInfo");
+    const audioDurationSec = await getAudioDurationSec(filePath);
+    const isPaid = next.payStatus === "PAID";
+    const hasPreviewMinutes = (next.minutes?.minutesJson as { preview?: boolean } | null)?.preview === true;
+    const needsMinutes = next.status !== "RETRANSCRIBE_REQUESTED" || !next.minutes || hasPreviewMinutes;
+    const useChunkedAsr = !isPaid || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
+      asrMode,
+      durationSec: audioDurationSec,
+      paid: isPaid,
+    });
 
-    // Whisper-only mode (for A/B test vs Deepgram)
-    if (asrMode === "whisper") {
+    // Chunked OpenAI ASR: explicit whisper mode, or accuracy-first long paid audio.
+    if (useChunkedAsr) {
       // We may need transcript metadata (e.g. previewSec) for paid continuation.
       const meetingFull = await prisma.meeting.findUnique({ where: { id: next.id }, include: { transcript: true } });
       const prevRaw = (meetingFull?.transcript?.rawJson || null) as unknown as { previewSec?: unknown; preview?: unknown; segments?: unknown; wordPatches?: unknown } | null;
@@ -193,20 +211,18 @@ export async function processOnce() {
       const prevWordPatches = Array.isArray(prevRaw?.wordPatches) ? (prevRaw!.wordPatches as unknown[]) : [];
 
       const t0 = Date.now();
-      const { getAudioDurationSec } = await import("../lib/audioInfo");
       const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
       const { openaiTranscribeVerbose, openaiTranslateToEnglishVerbose } = await import("../lib/openaiAudio");
       const { pseudoWordsFromText } = await import("../lib/pseudoWords");
       const { deepgramTranscribe } = await import("../lib/deepgram");
       const { speakerTurnsFromDeepgram, speakerForRange } = await import("../lib/diarizeFromDeepgram");
 
-      const dur = await getAudioDurationSec(filePath);
-      const maxAudioSec = Number(process.env.WHISPER_FULL_MAX_AUDIO_SEC || 4500);
+      const dur = audioDurationSec;
+      const maxAudioSec = Number(process.env.WHISPER_FULL_MAX_AUDIO_SEC || 12 * 60 * 60);
       if (dur > maxAudioSec) throw new Error(`whisper-only refused: audio too long ${dur.toFixed(1)}s > ${maxAudioSec}s`);
 
-      // Preview-first paywall: unpaid users only get the first N seconds transcript.
+      // Unpaid jobs generate both outputs from the preview audio only.
       const previewSec = Number(process.env.PREVIEW_TRANSCRIPT_SEC || 300);
-      const isPaid = next.payStatus === "PAID";
 
       // Enforce daily preview quota (3/day) per identity.
       // (Auth not fully rolled out yet, but we already support userId on meetings.)
@@ -245,12 +261,12 @@ export async function processOnce() {
 
       // Paid continuation: if we already produced a preview transcript, continue from previewSec
       // instead of re-transcribing the first 5 minutes.
-      const continueFromSec = isPaid && next.status === "PREVIEW_DONE" && typeof prevPreviewSec === "number" ? Math.min(prevPreviewSec, targetDur) : 0;
+      const continueFromSec = isPaid && prevRaw?.preview && prevPreviewSec !== null ? Math.min(prevPreviewSec, targetDur) : 0;
       const remainingDur = Math.max(0, targetDur - continueFromSec);
       const chunks = Math.max(1, Math.ceil(remainingDur / chunkSec));
       const concurrency = Math.max(1, Number(process.env.WHISPER_FULL_CONCURRENCY || 4));
 
-      const budgetOpenAiSec = Number(process.env.REPAIR_BUDGET_MAX_OPENAI_SEC || 7200);
+      const budgetOpenAiSec = Number(process.env.REPAIR_BUDGET_MAX_OPENAI_SEC || 12 * 60 * 60);
       // Pre-check budget to keep concurrency logic simple.
       if (targetDur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${targetDur.toFixed(1)}s > ${budgetOpenAiSec}s`);
       let sentSec = 0;
@@ -278,7 +294,9 @@ export async function processOnce() {
       // Speaker diarization (Deepgram): best-effort. We only use it for speaker labels.
       let speakerTurns: Array<{ fromSec: number; toSec: number; speaker: string }> = [];
       try {
-        const buf = await fs.readFile(filePath);
+        const buf = targetDur < dur
+          ? await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: 0, toSec: targetDur })
+          : await fs.readFile(filePath);
         console.log(`[worker] whisper-only diarize via deepgram...`);
         const dg = await deepgramTranscribe(buf);
         speakerTurns = speakerTurnsFromDeepgram(dg);
@@ -339,7 +357,7 @@ export async function processOnce() {
             continue;
           }
 
-          const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: from, toSec: to, loudnorm: true });
+          const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: from, toSec: to, loudnorm: true, seekMode: "fast" });
           const oai = await transcribeWithRetry(wav, 3);
 
           const segs = (oai.segments.length
@@ -373,6 +391,17 @@ export async function processOnce() {
       // Merge with preview outputs if any.
       const mergedSegs = [...baseSegs, ...outSegs].sort((a, b) => a.startSec - b.startSec);
       const mergedPatches = [...basePatches, ...outPatches].sort((a, b) => a.fromSec - b.fromSec);
+      const keepPreviewEdits = isPaid && (continueFromSec > 0 || hasPreviewMinutes);
+      const previousEdits = (keepPreviewEdits ? meetingFull?.transcript?.editedJson ?? {} : {}) as Prisma.JsonObject;
+      const editedJson = {
+        ...previousEdits,
+        provider: "openai+deepgram-diarize",
+        diarized: speakerTurns.length > 0,
+        segments: mergedSegs,
+        wordPatches: mergedPatches,
+        ...(continueFromSec > 0 && Array.isArray(previousEdits.userSegments) && previousEdits.userSegments.length
+          ? { userSegments: [...previousEdits.userSegments, ...outSegs] } : {}),
+      };
 
       await prisma.transcript.upsert({
         where: { meetingId: next.id },
@@ -390,7 +419,7 @@ export async function processOnce() {
             wordPatches: mergedPatches,
             raw: null,
           },
-          editedJson: { provider: "openai+deepgram-diarize", diarized: speakerTurns.length > 0, segments: mergedSegs, wordPatches: mergedPatches },
+          editedJson,
         },
         update: {
           provider: "openai+deepgram-diarize",
@@ -405,12 +434,61 @@ export async function processOnce() {
             wordPatches: mergedPatches,
             raw: null,
           },
-          editedJson: { provider: "openai+deepgram-diarize", diarized: speakerTurns.length > 0, segments: mergedSegs, wordPatches: mergedPatches },
+          editedJson,
         },
       });
 
       const elapsed = (Date.now() - t0) / 1000;
       console.log(`[worker] whisper-only done segs=${mergedSegs.length} patches=${mergedPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
+
+      const quality = validateTranscriptCompleteness({ durationSec: targetDur, segments: mergedSegs });
+      if (!quality.ok && (isPaid || mergedSegs.length === 0)) {
+        const error = `transcript quality gate failed: ${quality.reason}`;
+        await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error } });
+        console.error(`[worker] ${error}`, quality.metrics);
+        return true;
+      }
+
+      if (!isPaid || needsMinutes) {
+        await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
+        await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
+
+        const { detectLangFromText } = await import("../lib/langDetect");
+        const { generateMinutes } = await import("../lib/minutesGenerate");
+
+        let minutesSegments = mergedSegs;
+        if (keepPreviewEdits) {
+          const { composeTranscriptView } = await import("../lib/composeTranscriptView");
+          minutesSegments = (await composeTranscriptView(next.id)).segments;
+        }
+        const sampleText = minutesSegments
+          .slice(0, 80)
+          .map((s) => s.text)
+          .join(" \n")
+          .slice(0, 2000);
+        const detectedLang = await detectLangFromText(sampleText);
+
+        const { minutesText } = await generateMinutes({
+          title: next.title,
+          meetingAtIso: next.meetingAt.toISOString(),
+          attendees: attendeesDisplayString(next.attendees),
+          location: next.location,
+          segments: minutesSegments,
+          outputLang: detectedLang,
+        });
+
+        const minutesData = {
+          outputLang: detectedLang,
+          minutesText,
+          ...(!isPaid ? { minutesJson: { preview: true } }
+            : hasPreviewMinutes ? { minutesJson: Prisma.DbNull } : {}),
+        };
+        await prisma.minutes.upsert({
+          where: { meetingId: next.id },
+          create: { meetingId: next.id, ...minutesData },
+          update: minutesData,
+        });
+      }
 
       if (!isPaid) {
         const now = new Date();
@@ -425,40 +503,9 @@ export async function processOnce() {
           },
         });
         console.log(
-          `[worker] PREVIEW_DONE meeting=${next.id} previewSec=${Math.min(previewSec, dur).toFixed(1)} expiresAt=${previewExpiresAt.toISOString()}`,
+          `[worker] PREVIEW_DONE meeting=${next.id} previewSec=${targetDur.toFixed(1)} expiresAt=${previewExpiresAt.toISOString()}`,
         );
         return true;
-      }
-
-      // Paid path: continue to minutes generation below.
-      if (next.status !== "RETRANSCRIBE_REQUESTED") {
-        await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
-        await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
-
-        const { detectLangFromText } = await import("../lib/langDetect");
-        const { generateMinutes } = await import("../lib/minutesGenerate");
-
-        const sampleText = mergedSegs
-          .slice(0, 80)
-          .map((s) => s.text)
-          .join(" \n")
-          .slice(0, 2000);
-        const detectedLang = await detectLangFromText(sampleText);
-
-        const { minutesText } = await generateMinutes({
-          title: next.title,
-          meetingAtIso: next.meetingAt.toISOString(),
-          attendees: attendeesDisplayString(next.attendees),
-          location: next.location,
-          segments: mergedSegs as unknown as Parameters<typeof generateMinutes>[0]["segments"],
-          outputLang: detectedLang,
-        });
-
-        await prisma.minutes.upsert({
-          where: { meetingId: next.id },
-          create: { meetingId: next.id, outputLang: "zh", minutesText },
-          update: { outputLang: "zh", minutesText },
-        });
       }
 
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "DONE" } });
@@ -931,8 +978,19 @@ export async function processOnce() {
       },
     });
 
-    // If this is a normal new upload, continue to minutes. If it's a re-transcribe request, stop here.
-    if (next.status !== "RETRANSCRIBE_REQUESTED") {
+    const qualitySegments = Array.isArray(repairedSegments)
+      ? (repairedSegments as Array<{ startSec: number; endSec: number; text?: string }>)
+      : [];
+    const quality = validateTranscriptCompleteness({ durationSec: audioDurationSec, segments: qualitySegments });
+    if (!quality.ok) {
+      const error = `transcript quality gate failed: ${quality.reason}`;
+      await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error } });
+      console.error(`[worker] ${error}`, quality.metrics);
+      return true;
+    }
+
+    // Keep existing full minutes on a re-transcribe, but finish missing minutes after a recovery.
+    if (needsMinutes) {
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
 
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });

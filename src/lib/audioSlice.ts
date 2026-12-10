@@ -7,25 +7,24 @@ export async function ffmpegSliceToWavBuffer(opts: {
   sampleRate?: number;
   channels?: number;
   loudnorm?: boolean;
+  seekMode?: "accurate" | "fast";
 }): Promise<Buffer> {
-  const { inputPath, fromSec, toSec, sampleRate = 16000, channels = 1, loudnorm = true } = opts;
+  const { inputPath, fromSec, toSec, sampleRate = 16000, channels = 1, loudnorm = true, seekMode = "accurate" } = opts;
 
-  // Put -ss/-to AFTER -i for more accurate trimming (important for short gap repairs).
   const args = [
     "-hide_banner",
     "-loglevel",
     "error",
-    "-i",
-    inputPath,
-    "-ss",
-    String(fromSec),
-    "-to",
-    String(toSec),
-    "-ac",
-    String(channels),
-    "-ar",
-    String(sampleRate),
   ];
+
+  if (seekMode === "fast") {
+    args.push("-ss", String(fromSec), "-i", inputPath, "-t", String(Math.max(0.05, toSec - fromSec)));
+  } else {
+    // Put -ss/-to AFTER -i for more accurate trimming (important for short gap repairs).
+    args.push("-i", inputPath, "-ss", String(fromSec), "-to", String(toSec));
+  }
+
+  args.push("-ac", String(channels), "-ar", String(sampleRate));
 
   if (loudnorm) {
     // Speech-friendly loudness normalization.

@@ -25,7 +25,7 @@ COPY . .
 
 # Prisma client generation is needed for type-safe imports under src/generated/prisma
 RUN npx prisma generate
-RUN npm run build
+RUN DATABASE_URL=file:/app/data/build.db npm run build -- --webpack
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app

@@ -1,7 +1,9 @@
 "use client";
 
 import { Suspense, useEffect } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { PageFrame, StatusPanel } from "../../PageFrame";
 
 function Inner() {
   const sp = useSearchParams();
@@ -24,15 +26,22 @@ function Inner() {
     window.location.href = target;
   }, [meetingId]);
 
-  return <div className="text-sm text-neutral-600">Payment canceled. Redirecting…</div>;
+  return (
+    <StatusPanel title={meetingId ? "Payment canceled" : "Return to DeepMeeting"}>
+      <p role="status">{meetingId ? "You can return to the meeting and try again when you’re ready." : "Open your meeting to check its current status."}</p>
+      <Link className="dm-primary" href={meetingId ? `/meetings/${meetingId}?canceled=1` : "/"}>
+        {meetingId ? "Return to meeting" : "Back to home"}
+      </Link>
+    </StatusPanel>
+  );
 }
 
 export default function CheckoutCancelPage() {
   return (
-    <main className="p-6">
-      <Suspense fallback={<div className="text-sm text-neutral-600">Redirecting…</div>}>
+    <PageFrame>
+      <Suspense fallback={<StatusPanel title="Returning to DeepMeeting" />}>
         <Inner />
       </Suspense>
-    </main>
+    </PageFrame>
   );
 }

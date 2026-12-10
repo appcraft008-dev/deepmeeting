@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { meetingViewer } from "@/lib/requireMeetingAccess";
+import { normalizeMeetingEmail } from "@/lib/meetingLink";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,10 +27,13 @@ async function ensureDirs() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
+    const { userId } = await meetingViewer(req);
     const form = await req.formData();
 
   const title = String(form.get("title") || "").trim();
+  const rawEmail = form.get("resultEmail");
+  const resultEmail = normalizeMeetingEmail(rawEmail);
+  if (rawEmail && !resultEmail) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
   const attendeesRawInput = String(form.get("attendees") || "").trim();
   const meetingAt = String(form.get("meetingAt") || "").trim();
 
@@ -81,7 +85,6 @@ export async function POST(req: NextRequest) {
     attendees = parseAttendees(attendeesRawInput);
   }
 
-  if (attendees.length === 0) return NextResponse.json({ error: "attendees required" }, { status: 400 });
   if (!meetingAt) return NextResponse.json({ error: "meetingAt required" }, { status: 400 });
 
   if (durationMinutes !== null) {
@@ -92,33 +95,31 @@ export async function POST(req: NextRequest) {
     if (durationMinutes < 30 || durationMinutes > 300) return NextResponse.json({ error: "durationMinutes invalid" }, { status: 400 });
   }
 
-  if (!file || !(file instanceof File)) return NextResponse.json({ error: "file required" }, { status: 400 });
+  if (!(file instanceof File) || file.size === 0) return NextResponse.json({ error: "audio file required" }, { status: 400 });
 
   await ensureDirs();
 
   const { guestId, setCookie } = getOrCreateGuestId(req);
 
-  const objectKey = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}-${file.name}`;
+  const objectKey = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}-${path.basename(file.name)}`;
   const buf = Buffer.from(await file.arrayBuffer());
   const audioHash = crypto.createHash("sha256").update(buf).digest("hex");
 
-  // Dedupe: if the same identity uploads the same file within 24h and a preview is still valid,
-  // reuse the existing meeting to avoid repeated preview cost.
+  // Reuse work already running or an existing result with the requested outputs.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const identity = {
-    userId: (session?.user as unknown as { id?: string } | undefined)?.id,
-    guestId,
-  };
   const existing = await prisma.meeting.findFirst({
     where: {
       audioHash,
       createdAt: { gte: since },
-      status: { in: ["PREVIEW_DONE", "DONE"] },
       OR: [
-        { previewExpiresAt: null },
-        { previewExpiresAt: { gt: new Date() } },
+        { status: { in: ["UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
+        { status: "PREVIEW_DONE", previewExpiresAt: { gt: new Date() }, minutes: { isNot: null } },
+        { status: "PREVIEW_DONE", resultEmail: { not: null }, minutes: { isNot: null } },
+        { status: "PREVIEW_DONE", userId: { not: null }, minutes: { isNot: null } },
+        { status: { in: ["PREVIEW_DONE", "DONE"] }, payStatus: "PAID" },
       ],
-      ...(identity.userId ? { userId: identity.userId } : { guestId: identity.guestId }),
+      ...(resultEmail ? { resultEmail } : {}),
+      ...(userId ? { userId } : { guestId, userId: null }),
     },
     select: { id: true },
   });
@@ -142,7 +143,9 @@ export async function POST(req: NextRequest) {
       audioFilename: file.name,
       audioHash,
       guestId,
-      userId: (session?.user as unknown as { id?: string } | undefined)?.id || null,
+      userId: userId || null,
+      resultEmail,
+      ...(resultEmail ? { deliveryStatus: "PENDING", deliveryNextAt: new Date() } : {}),
       asrOutputLang,
       status: "UPLOADED",
     },
@@ -161,28 +164,26 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await auth();
-    const guestId = req.cookies.get("dm_guest")?.value;
-    const userId = (session?.user as unknown as { id?: string } | undefined)?.id;
+    const { guestId, userId, email } = await meetingViewer(req);
 
     const includeArchived = req.nextUrl.searchParams.get("includeArchived") === "1";
 
-    // User isolation:
-    // - If signed in: show only their meetings.
-    // - If not signed in: show only guest meetings (if cookie exists).
-    const whereBase = userId ? { userId } : guestId ? { guestId, userId: null } : { id: "__none__" };
+    const whereBase = userId
+      ? { OR: [{ userId }, ...(email ? [{ resultEmail: email }] : [])] }
+      : guestId ? { guestId, userId: null } : { id: "__none__" };
     const where = includeArchived ? whereBase : { ...whereBase, archivedAt: null };
 
     const meetings = await prisma.meeting.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      take: 50,
       select: {
         id: true,
         title: true,
         status: true,
         createdAt: true,
         archivedAt: true,
+        payStatus: true,
+        resultEmail: true,
       },
     });
 
