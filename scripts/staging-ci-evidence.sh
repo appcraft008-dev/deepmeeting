@@ -23,7 +23,7 @@ if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event
 fi
 while read -r run; do
   if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" |
-    jq -e --arg label "Verified release $fingerprint" '
+    jq -e --arg label "Verified PR $number release $fingerprint" '
       any(.jobs[]; .name == "Verify pull request" and .conclusion == "success" and
         any(.steps[]; .name == $label and .conclusion == "success"))
     ' >/dev/null; then
@@ -31,5 +31,7 @@ while read -r run; do
     echo 'passed=true'
     exit 0
   fi
-done < <(jq -r --argjson number "$number" '.workflow_runs[] | select(any(.pull_requests[]?; .number == $number)) | .id' <<<"$runs")
+  # GitHub can remove pull_requests from run metadata once a PR is merged.
+  # The successful step records the exact PR number and fingerprint instead.
+done < <(jq -r --arg head "$head" '.workflow_runs[] | select(.head_sha == $head and .event == "pull_request" and .conclusion == "success") | .id' <<<"$runs")
 echo 'passed=false'
