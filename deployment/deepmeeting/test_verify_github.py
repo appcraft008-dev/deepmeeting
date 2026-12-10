@@ -48,9 +48,27 @@ class ProductionGateTest(unittest.TestCase):
             self.verify_production()
 
     def test_differing_main_source_is_denied(self):
-        self.responses[f"git/commits/{self.main}"] = {"tree": {"sha": "changed"}}
+        self.add_changed_tree(self.runtime_blob("changed"))
         with self.assertRaises(ValueError):
             self.verify_production()
+
+    def test_docs_only_difference_does_not_require_another_image(self):
+        self.add_changed_tree(self.runtime_blob("unchanged"))
+        self.verify_production()
+
+    @staticmethod
+    def runtime_blob(sha):
+        return dict(path="src/app/page.tsx", sha=sha, mode="100644", type="blob")
+
+    def add_changed_tree(self, runtime_blob):
+        self.responses[f"git/commits/{self.main}"] = {"tree": {"sha": "changed"}}
+        self.responses["git/trees/source?recursive=1"] = {
+            "truncated": False, "tree": [self.runtime_blob("unchanged")],
+        }
+        self.responses["git/trees/changed?recursive=1"] = {
+            "truncated": False,
+            "tree": [runtime_blob, dict(path="README.md", sha="docs", mode="100644", type="blob")],
+        }
 
     def test_staging_workflow_cannot_request_a_production_release(self):
         self.run["path"] = ".github/workflows/cd-staging.yml"

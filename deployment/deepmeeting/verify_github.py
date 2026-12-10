@@ -3,9 +3,22 @@ import json
 import re
 import sys
 import urllib.request
+from pathlib import Path
 
 REPO = "appcraft008-dev/deepmeeting"
 OWNER = "appcraft008-dev"
+RELEASE_PATHS = Path(__file__).with_name("release-paths.txt").read_text().splitlines()
+
+
+def deployable_tree(git_api, tree):
+    response = git_api(f"git/trees/{tree}?recursive=1")
+    if response["truncated"]:
+        raise ValueError("An incomplete Git tree cannot prove source equality.")
+    return {
+        entry["path"]: (entry["mode"], entry["sha"])
+        for entry in response["tree"] if entry["type"] != "tree"
+        and any(entry["path"] == path or entry["path"].startswith(path + "/") for path in RELEASE_PATHS)
+    }
 
 
 def verify(target, candidate, attempt, run, git_api, staging_run=None):
@@ -27,10 +40,10 @@ def verify(target, candidate, attempt, run, git_api, staging_run=None):
             raise ValueError("Only the owner may approve production.")
         if run["head_sha"] != git_api("branches/main")["commit"]["sha"]:
             raise ValueError("The approval is no longer for current main.")
-        if git_api(f"git/commits/{candidate}")["tree"]["sha"] != git_api(
-            f"git/commits/{run['head_sha']}"
-        )["tree"]["sha"]:
-            raise ValueError("The staging and main source trees differ.")
+        stage_tree = git_api(f"git/commits/{candidate}")["tree"]["sha"]
+        main_tree = git_api(f"git/commits/{run['head_sha']}")["tree"]["sha"]
+        if stage_tree != main_tree and deployable_tree(git_api, stage_tree) != deployable_tree(git_api, main_tree):
+            raise ValueError("The deployable staging and main contents differ.")
         tested = git_api(f"actions/runs/{staging_run}")
         if (tested["head_sha"], tested["path"], tested["conclusion"], tested["event"], tested["head_branch"]) != (
             candidate, ".github/workflows/cd-staging.yml", "success", "push", "staging"
@@ -45,7 +58,7 @@ def verify(target, candidate, attempt, run, git_api, staging_run=None):
         and pr["base"]["ref"] == expected_base
         and pr["head"]["repo"]["full_name"] == REPO
         and (pr["head"]["ref"].startswith("feature/") if target == "staging"
-             else pr["head"]["ref"] == "staging" and pr["head"]["sha"] == candidate)
+             else pr["head"]["ref"] == "staging")
         for pr in prs
     ):
         raise ValueError("The commit lacks the required merged pull request.")
