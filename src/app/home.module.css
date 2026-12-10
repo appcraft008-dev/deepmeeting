@@ -1,0 +1,140 @@
+.page { flex: 1; }
+
+.header { border-bottom: 1px solid var(--line); }
+
+.headerInner {
+  width: min(100% - clamp(2rem, 8vw, 8rem), 76rem);
+  min-height: clamp(3.9rem, 8vw, 4.625rem);
+  margin-inline: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+}
+
+.myMeetings {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--accent);
+  font-size: .9rem;
+  font-weight: 580;
+  white-space: nowrap;
+  text-underline-offset: .22em;
+}
+
+.myMeetings:hover { text-decoration: underline; }
+
+.capture {
+  width: min(100% - 2.5rem, 38rem);
+  margin-inline: auto;
+  padding-block: clamp(3.5rem, 11svh, 8rem) 3rem;
+  text-align: center;
+}
+
+.capture h1 {
+  font-size: clamp(2.35rem, 8vw, 4.6rem);
+  font-weight: 650;
+  line-height: 1.02;
+  letter-spacing: -.07em;
+  text-wrap: balance;
+}
+
+.capture:lang(zh) h1 {
+  font-size: clamp(2.25rem, 7vw, 4.4rem);
+  letter-spacing: -.04em;
+}
+
+.description {
+  max-width: 29rem;
+  margin: 1.15rem auto 0;
+  color: var(--muted);
+  font-size: clamp(1rem, 2.6vw, 1.15rem);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.actions {
+  width: min(100%, 22rem);
+  display: grid;
+  gap: .6rem;
+  margin: 1.7rem auto 0;
+}
+
+.actions button {
+  min-height: 3.2rem;
+  font-size: 1rem;
+}
+
+.recordMark, .stopMark {
+  width: .66rem;
+  height: .66rem;
+  background: currentColor;
+}
+
+.recordMark { border-radius: 50%; }
+.stopMark { border-radius: .1rem; }
+
+.status:not(:empty), .error, .recipient, .emailForm, .recordingDownload {
+  width: min(100%, 26rem);
+  margin: 1rem auto 0;
+}
+
+.status, .recipient, .price { color: var(--muted); }
+.status { font-size: .9rem; }
+.status time { margin-inline-start: .4rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+.error {
+  margin-bottom: .65rem;
+  padding: .75rem;
+  border: 1px solid #ba6758;
+  border-radius: .55rem;
+  font-size: .9rem;
+}
+
+.recipient {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: .25rem .6rem;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.recipient strong { color: var(--ink); font-weight: 560; }
+.recipient button, .emailActions button { cursor: pointer; }
+.recipient button { min-height: 2.75rem; }
+
+.emailForm {
+  display: grid;
+  gap: .85rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--surface);
+  text-align: start;
+  font-size: .875rem;
+}
+
+.emailForm p { color: var(--muted); }
+.emailField { display: grid; gap: .35rem; font-weight: 560; }
+.emailField input { min-height: 2.75rem; font-size: 1rem; font-weight: 400; }
+
+.remember, .emailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+}
+
+.remember { width: fit-content; min-height: 2rem; cursor: pointer; }
+.remember input { width: 1rem; height: 1rem; accent-color: var(--accent); }
+.emailActions button { min-height: 2.75rem; }
+
+.price { margin-top: 1rem; font-size: .82rem; }
+.page :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@media (min-width: 38rem) {
+  .actions { grid-template-columns: 1.15fr 1fr; }
+}

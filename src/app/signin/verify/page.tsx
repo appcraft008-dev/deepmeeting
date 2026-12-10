@@ -1,8 +1,13 @@
+import Link from "next/link";
+import { PageFrame, StatusPanel } from "../../PageFrame";
+
 export default function VerifyRequest() {
   return (
-    <main className="mx-auto max-w-lg p-6 space-y-4">
-      <h1 className="text-2xl font-semibold">Check your email</h1>
-      <div className="text-sm text-neutral-600">A sign-in link has been sent to your email address.</div>
-    </main>
+    <PageFrame>
+      <StatusPanel title="Check your email">
+        <p>Open the sign-in link sent to your email address to access your meetings.</p>
+        <Link className="dm-button" href="/signin">Back to sign in</Link>
+      </StatusPanel>
+    </PageFrame>
   );
 }

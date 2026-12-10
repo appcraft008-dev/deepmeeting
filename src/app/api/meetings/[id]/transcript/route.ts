@@ -45,12 +45,24 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   if (hasViewPrefs) nextEdited.viewPrefs = payload!.viewPrefs as Record<string, unknown>;
   if (hasSpeakerNameMap) nextEdited.speakerNameMap = payload!.speakerNameMap as Record<string, unknown>;
 
-  await prisma.transcript.update({
-    where: { meetingId: meeting.id },
+  const updated = await prisma.transcript.updateMany({
+    where: {
+      meetingId: meeting.id,
+      meeting: {
+        OR: [
+          { status: "DONE", payStatus: "PAID" },
+          {
+            status: "PREVIEW_DONE", payStatus: "UNPAID",
+            OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
+          },
+        ],
+      },
+    },
     data: {
       editedJson: nextEdited as unknown as Prisma.InputJsonValue,
     },
   });
+  if (!updated.count) return NextResponse.json({ error: "transcript is not ready to edit" }, { status: 409 });
 
   return NextResponse.json({ ok: true });
 }

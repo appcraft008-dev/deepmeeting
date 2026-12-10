@@ -1,0 +1,41 @@
+name: Call the restricted VPS release command
+description: Request a release using the target's restricted SSH key
+inputs:
+  ssh-key:
+    required: true
+    description: Target-specific deployment key
+  known-hosts:
+    required: true
+    description: Pinned SSH host key
+  host:
+    required: true
+    description: Deployment host
+  commit:
+    required: true
+    description: Full staging commit SHA
+  github-token:
+    required: true
+    description: Short-lived read-only token for verifying this run
+runs:
+  using: composite
+  steps:
+    - name: Request verified VPS release
+      shell: bash
+      env:
+        SSH_KEY: ${{ inputs.ssh-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        VPS: ${{ inputs.host }}
+        STAGING_COMMIT: ${{ inputs.commit }}
+        RUN_TOKEN: ${{ inputs.github-token }}
+      run: |
+        test -n "$SSH_KEY" && test -n "$VPS" && test -n "$KNOWN_HOSTS" && test -n "$RUN_TOKEN"
+        [[ "$STAGING_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+        umask 077
+        ssh_dir=$(mktemp -d "$RUNNER_TEMP/deepmeeting-ssh.XXXXXX")
+        trap 'rm -rf "$ssh_dir"' EXIT
+        printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+        printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+        printf '%s\n' "$RUN_TOKEN" | ssh -T -i "$ssh_dir/key" \
+          -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+          -o UserKnownHostsFile="$ssh_dir/known_hosts" "root@$VPS" \
+          "release $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $STAGING_COMMIT"

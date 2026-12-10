@@ -16,6 +16,7 @@ function guessContentType(filename: string) {
   if (f.endsWith(".m4a")) return "audio/mp4";
   if (f.endsWith(".mp3")) return "audio/mpeg";
   if (f.endsWith(".wav")) return "audio/wav";
+  if (f.endsWith(".webm")) return "audio/webm";
   if (f.endsWith(".aac")) return "audio/aac";
   if (f.endsWith(".ogg")) return "audio/ogg";
   return "application/octet-stream";
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const meeting = await prisma.meeting.findUnique({
     where: { id },
-    select: { audioObjectKey: true, audioFilename: true, payStatus: true, paidAt: true, status: true, previewExpiresAt: true },
+    select: { audioObjectKey: true, audioFilename: true, payStatus: true, paidAt: true, status: true, previewExpiresAt: true, resultEmail: true, userId: true },
   });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
 
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   } else {
     // Also treat PREVIEW_DONE as expired when previewExpiresAt passed (status update may lag).
     const previewExpiresAt = (meeting as unknown as { previewExpiresAt?: string | Date | null }).previewExpiresAt;
-    if (meeting.status === "PREVIEW_DONE" && previewExpiresAt) {
+    if (meeting.status === "PREVIEW_DONE" && !meeting.resultEmail && !meeting.userId && previewExpiresAt) {
       const ts = new Date(previewExpiresAt).getTime();
       if (Number.isFinite(ts) && ts < Date.now()) {
         return NextResponse.json({ error: "audio deleted" }, { status: 410 });
@@ -63,6 +64,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const stat = await fs.stat(filePath);
   const size = stat.size;
   const contentType = guessContentType(meeting.audioFilename);
+  const disposition = req.nextUrl.searchParams.get("download") === "1" ? "attachment" : "inline";
+  const contentDisposition = disposition + "; filename*=UTF-8''" + encodeURIComponent(meeting.audioFilename);
 
   // Support Range requests so the browser can seek/drag the progress bar.
   const range = req.headers.get("range");
@@ -87,7 +90,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         "Content-Range": `bytes ${start}-${end}/${size}`,
         "Accept-Ranges": "bytes",
         "Content-Length": String(end - start + 1),
-        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(meeting.audioFilename)}`,
+        "Content-Disposition": contentDisposition,
         "Cache-Control": "no-store",
       },
     });
@@ -102,7 +105,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       "Content-Type": contentType,
       "Accept-Ranges": "bytes",
       "Content-Length": String(size),
-      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(meeting.audioFilename)}`,
+      "Content-Disposition": contentDisposition,
       "Cache-Control": "no-store",
     },
   });

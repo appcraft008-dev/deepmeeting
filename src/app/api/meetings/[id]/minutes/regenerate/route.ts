@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import type { Prisma } from "@/generated/prisma/client";
-import type { TranscriptSeg } from "@/lib/minutesGenerate";
+import { generateMinutes, type TranscriptSeg } from "@/lib/minutesGenerate";
 import { composeTranscriptView } from "@/lib/composeTranscriptView";
 import { detectMinutesModeLLM, generateMinutesJsonLLM, computeMinutesSourceHash } from "@/lib/minutesLLM";
 import { attendeesDisplayString } from "@/lib/attendees";
@@ -20,6 +20,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true, minutes: true } });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+  const raw = meeting.transcript?.rawJson as { preview?: boolean; previewSec?: number } | null;
+  const preview = meeting.payStatus === "UNPAID" && meeting.status === "PREVIEW_DONE" && raw?.preview === true
+    && (meeting.resultEmail || meeting.userId || (meeting.previewExpiresAt && meeting.previewExpiresAt > new Date()));
+  if (!preview && meeting.payStatus !== "PAID") {
+    return NextResponse.json({ error: "meeting preview is not ready" }, { status: 409 });
+  }
+  if (!preview && (meeting.status !== "DONE" || raw?.preview)) {
+    return NextResponse.json({ error: "full transcript is still processing" }, { status: 409 });
+  }
 
   if (!meeting.transcript) return NextResponse.json({ error: "no transcript" }, { status: 409 });
 
@@ -33,78 +42,107 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const segs = view.segments as unknown as TranscriptSeg[];
   if (!Array.isArray(segs) || segs.length === 0) return NextResponse.json({ error: "no transcript segments" }, { status: 409 });
 
-  await prisma.meeting.update({ where: { id }, data: { status: "SUMMARIZING", error: null } });
+  if (preview) {
+    if (!meeting.minutes || typeof raw?.previewSec !== "number") {
+      return NextResponse.json({ error: "meeting preview is not ready" }, { status: 409 });
+    }
+    const previewSec = raw.previewSec;
+    const segments = segs.filter((segment) => segment.startSec < previewSec)
+      .map((segment) => ({ ...segment, endSec: Math.min(segment.endSec, previewSec) }));
+    if (!segments.length) return NextResponse.json({ error: "no transcript segments" }, { status: 409 });
+    const sourceHash = computeMinutesSourceHash(segments);
+    if (sourceHash === meeting.minutes.sourceHash) return NextResponse.json({ ok: true });
 
-  // Decide mode: explicit override or LLM detection.
-  const allowed: MinutesMode[] = ["meeting", "keynote", "interview", "panel"];
-  const overrideMode = body?.mode ? (String(body.mode).toLowerCase() as MinutesMode) : null;
-  const detected = await detectMinutesModeLLM(segs);
-  const mode = overrideMode && allowed.includes(overrideMode) ? overrideMode : detected.mode;
+    try {
+      const { minutesText } = await generateMinutes({
+        title: meeting.title,
+        meetingAtIso: meeting.meetingAt.toISOString(),
+        attendees: attendeesDisplayString(meeting.attendees),
+        location: meeting.location,
+        segments,
+        outputLang: meeting.minutes.outputLang,
+      });
+      const saved = await prisma.minutes.updateMany({
+        where: {
+          meetingId: id,
+          sourceHash: meeting.minutes.sourceHash,
+          meeting: {
+            status: "PREVIEW_DONE", payStatus: "UNPAID",
+            OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
+          },
+        },
+        data: { minutesText, sourceHash },
+      });
+      if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
+      return NextResponse.json({ ok: true });
+    } catch {
+      return NextResponse.json({ error: "could not update preview minutes" }, { status: 502 });
+    }
+  }
 
-  const sourceHash = computeMinutesSourceHash(segs);
-
-  const { minutesJson, minutesText } = await generateMinutesJsonLLM({
-    title: meeting.title,
-    meetingAtIso: meeting.meetingAt.toISOString(),
-    attendees: attendeesDisplayString(meeting.attendees),
-    location: meeting.location,
-    segments: segs,
-    mode,
-    detailLevel,
-    focus: focus || undefined,
+  const claimed = await prisma.meeting.updateMany({
+    where: { id, status: "DONE", payStatus: "PAID" },
+    data: { status: "SUMMARIZING", error: null },
   });
+  if (!claimed.count) return NextResponse.json({ error: "meeting is already processing" }, { status: 409 });
+  const active = { id, status: "SUMMARIZING", payStatus: "PAID" };
 
-  // Backup previous minutesText before overwrite.
-  const prevText = meeting.minutes?.minutesText || "";
-  const prevJson = (meeting.minutes?.minutesJson || null) as unknown as Record<string, unknown> | null;
-  const prevMeta =
-    prevJson && typeof prevJson === "object" && "meta" in prevJson && typeof (prevJson as Record<string, unknown>).meta === "object"
-      ? (((prevJson as Record<string, unknown>).meta || {}) as Record<string, unknown>)
-      : ({} as Record<string, unknown>);
+  try {
+    const allowed: MinutesMode[] = ["meeting", "keynote", "interview", "panel"];
+    const overrideMode = body?.mode ? (String(body.mode).toLowerCase() as MinutesMode) : null;
+    const detected = await detectMinutesModeLLM(segs);
+    const mode = overrideMode && allowed.includes(overrideMode) ? overrideMode : detected.mode;
 
-  const nextJson: Record<string, unknown> = {
-    ...(minutesJson as unknown as Record<string, unknown>),
-    meta: {
-      ...prevMeta,
+    const sourceHash = computeMinutesSourceHash(segs);
+
+    const { minutesJson, minutesText } = await generateMinutesJsonLLM({
+      title: meeting.title,
+      meetingAtIso: meeting.meetingAt.toISOString(),
+      attendees: attendeesDisplayString(meeting.attendees),
+      location: meeting.location,
+      segments: segs,
+      mode,
+      detailLevel,
       focus: focus || undefined,
-      generatedAt: new Date().toISOString(),
-      sourceHash,
-      previousText: prevText || undefined,
-      previousSavedAt: prevText ? new Date().toISOString() : undefined,
-      previousMode: meeting.minutes?.mode || undefined,
-      previousDetailLevel: meeting.minutes?.detailLevel || undefined,
-      previousSourceHash: meeting.minutes?.sourceHash || undefined,
-    },
-  };
+    });
 
-  await prisma.minutes.upsert({
-    where: { meetingId: id },
-    create: {
-      meetingId: id,
-      outputLang: "auto",
+    const prevText = meeting.minutes?.minutesText || "";
+    const prevJson = (meeting.minutes?.minutesJson || null) as Record<string, unknown> | null;
+    const prevMeta = typeof prevJson?.meta === "object" ? (prevJson.meta as Record<string, unknown> | null) : null;
+
+    const nextJson: Prisma.InputJsonValue = {
+      ...minutesJson,
+      meta: {
+        ...prevMeta,
+        focus: focus || undefined,
+        generatedAt: new Date().toISOString(),
+        sourceHash,
+        previousText: prevText || undefined,
+        previousSavedAt: prevText ? new Date().toISOString() : undefined,
+        previousMode: meeting.minutes?.mode || undefined,
+        previousDetailLevel: meeting.minutes?.detailLevel || undefined,
+        previousSourceHash: meeting.minutes?.sourceHash || undefined,
+      },
+    } as Prisma.InputJsonValue;
+    const data = {
+      outputLang: meeting.minutes?.outputLang || "auto",
       minutesText,
-      minutesJson: nextJson as unknown as Prisma.InputJsonValue,
+      minutesJson: nextJson,
       mode,
       detailLevel,
       detectedMode: detected.mode,
       detectedConfidence: detected.confidence,
       detectedReason: detected.reason,
       sourceHash,
-    },
-    update: {
-      outputLang: "auto",
-      minutesText,
-      minutesJson: nextJson as unknown as Prisma.InputJsonValue,
-      mode,
-      detailLevel,
-      detectedMode: detected.mode,
-      detectedConfidence: detected.confidence,
-      detectedReason: detected.reason,
-      sourceHash,
-    },
-  });
+    };
+    await prisma.$transaction([
+      prisma.meeting.update({ where: active, data: { status: "DONE" } }),
+      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: data }),
+    ]);
 
-  await prisma.meeting.update({ where: { id }, data: { status: "DONE" } });
-
-  return NextResponse.json({ ok: true, mode, detailLevel, sourceHash, chars: minutesText.length });
+    return NextResponse.json({ ok: true, mode, detailLevel, sourceHash, chars: minutesText.length });
+  } catch {
+    await prisma.meeting.updateMany({ where: active, data: { status: "DONE" } });
+    return NextResponse.json({ error: "could not update minutes" }, { status: 502 });
+  }
 }

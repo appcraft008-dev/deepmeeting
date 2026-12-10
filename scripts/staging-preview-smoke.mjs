@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { setTimeout as delay } from "node:timers/promises";
+
+const require = createRequire(import.meta.url);
+const origin = "http://127.0.0.1:4122";
+assert.ok(["file:/app/data/smoke.db", "file:./data/smoke.db"].includes(process.env.DATABASE_URL), "Use only a disposable smoke database");
+process.env.OPENAI_API_KEY = "fixture-only";
+process.env.DEEPGRAM_API_KEY = "fixture-only";
+process.env.NEXTAUTH_SECRET = "ci-fixture-only";
+process.env.NEXTAUTH_URL = origin;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input);
+  if (url.origin === origin) return realFetch(input, init);
+  if (url.hostname === "api.deepgram.com" && url.pathname === "/v1/listen") {
+    return Response.json({ results: { channels: [{ alternatives: [{ words: [] }] }] } });
+  }
+  if (url.hostname === "api.openai.com" && url.pathname.startsWith("/v1/audio/")) {
+    return Response.json({ text: "测试会议", segments: [{ start: 0, end: 1.4, text: "测试会议" }] });
+  }
+  if (url.hostname === "api.openai.com" && url.pathname === "/v1/chat/completions") {
+    return Response.json({ choices: [{ message: { content: "Smoke-test minutes." } }] });
+  }
+  throw new Error("Unexpected network request in staging fixture.");
+};
+
+const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "4122"], { stdio: "inherit" });
+try {
+  let ready = false;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (await fetch(origin + "/api/health").then((response) => response.ok).catch(() => false)) {
+      ready = true;
+      break;
+    }
+    await delay(500);
+  }
+  assert.ok(ready, "Disposable app should respond");
+  const audio = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1.5", "-f", "wav", "pipe:1"]);
+  const fields = new FormData();
+  fields.set("title", "Smoke-test recording");
+  fields.set("meetingAt", new Date().toISOString());
+  fields.set("asrOutputLang", "auto");
+  fields.set("file", new File([audio], "fixture.wav", { type: "audio/wav" }));
+  const upload = await fetch(origin + "/api/meetings", { method: "POST", body: fields });
+  assert.equal(upload.status, 200);
+  const cookie = upload.headers.get("set-cookie").split(";")[0];
+  const { id } = await upload.json();
+  assert.ok(id);
+  const meeting = async () => {
+    const response = await fetch(origin + "/api/meetings/" + id, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    return (await response.json()).meeting;
+  };
+  assert.equal((await meeting()).status, "UPLOADED");
+  const { processOnce } = require("../src/worker/processOnce.ts");
+  await processOnce();
+  const preview = await meeting();
+  assert.equal(preview.status, "PREVIEW_DONE");
+  assert.ok(preview.transcript);
+  assert.match(preview.minutesPreview, /Smoke-test minutes/);
+  assert.equal(preview.minutes, null);
+  const original = await fetch(origin + "/api/meetings/" + id + "/audio?download=1", { headers: { cookie } });
+  assert.match(original.headers.get("content-disposition"), /^attachment/);
+  assert.deepEqual(Buffer.from(await original.arrayBuffer()), audio);
+  console.log("PASS real upload, worker preview and byte-identical download using isolated provider fixtures");
+} finally {
+  server.kill();
+  const { prisma } = require("../src/lib/db.ts");
+  await prisma.$disconnect();
+}

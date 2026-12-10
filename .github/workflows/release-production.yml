@@ -1,0 +1,44 @@
+name: Release production
+run-name: Production approval ${{ inputs.staging_commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_commit:
+        description: Full commit SHA of the accepted staging deployment
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: deepmeeting-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote the accepted staging image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require owner approval on main
+        run: |
+          if [[ "$GITHUB_ACTOR" != "appcraft008-dev" ||
+                "$GITHUB_TRIGGERING_ACTOR" != "appcraft008-dev" ||
+                "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Only appcraft008-dev can dispatch or rerun a production release from main."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/call-release
+        with:
+          ssh-key: ${{ secrets.DEEPMEETING_PRODUCTION_DEPLOY_KEY }}
+          known-hosts: ${{ vars.DEEPMEETING_VPS_KNOWN_HOSTS }}
+          host: ${{ vars.DEEPMEETING_VPS_HOST }}
+          commit: ${{ inputs.staging_commit }}
+          github-token: ${{ github.token }}

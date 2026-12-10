@@ -25,7 +25,7 @@ COPY . .
 
 # Prisma client generation is needed for type-safe imports under src/generated/prisma
 RUN npx prisma generate
-RUN npm run build
+RUN DATABASE_URL=file:/app/data/build.db npm run build -- --webpack
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
@@ -48,6 +48,7 @@ COPY --from=build /app/public ./public
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/src ./src
+COPY --from=build /app/scripts/staging-preview-smoke.mjs ./scripts/staging-preview-smoke.mjs
 
 # runtime data dir will be bind-mounted by docker-compose
 EXPOSE 4000

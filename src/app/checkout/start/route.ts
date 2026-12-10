@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 
 import Stripe from "stripe";
 import { prisma } from "@/lib/db";
+import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -28,6 +29,9 @@ export async function GET(req: NextRequest) {
   try {
     const meetingId = req.nextUrl.searchParams.get("meetingId") || "";
     if (!meetingId) return NextResponse.json({ error: "meetingId required" }, { status: 400 });
+    if (!await requireMeetingAccess(req, meetingId)) {
+      return NextResponse.json({ error: "meeting not found" }, { status: 404 });
+    }
 
     const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
     if (!meeting) return NextResponse.json({ error: "meeting not found" }, { status: 404 });
@@ -43,7 +47,7 @@ export async function GET(req: NextRequest) {
     if (meeting.status === "PREVIEW_LIMIT") {
       return NextResponse.redirect(`${getOrigin(req)}/meetings/${meetingId}?canceled=1&reason=preview_limit`);
     }
-    if (meeting.previewExpiresAt && meeting.previewExpiresAt.getTime() < Date.now()) {
+    if (!meeting.resultEmail && !meeting.userId && meeting.previewExpiresAt && meeting.previewExpiresAt.getTime() < Date.now()) {
       return NextResponse.redirect(`${getOrigin(req)}/meetings/${meetingId}?canceled=1&reason=preview_expired`);
     }
 
