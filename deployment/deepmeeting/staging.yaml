@@ -1,0 +1,7 @@
+services:
+  web:
+    environment:
+      NEXTAUTH_URL: https://deepmeeting-preview.38-242-207-219.sslip.io
+  worker:
+    environment:
+      NEXTAUTH_URL: https://deepmeeting-preview.38-242-207-219.sslip.io

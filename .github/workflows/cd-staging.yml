@@ -2,136 +2,59 @@ name: CD (staging)
 
 on:
   push:
-    branches:
-      - staging
+    branches: [staging]
+    paths:
+      - '.dockerignore'
+      - '.github/actions/**'
+      - '.github/workflows/ci.yml'
+      - '.github/workflows/cd-staging.yml'
+      - '.github/workflows/release-production.yml'
+      - 'Dockerfile'
+      - 'docker-compose.*.yml'
+      - 'deployment/deepmeeting/**'
+      - 'eslint.config.mjs'
+      - 'next.config.ts'
+      - 'package*.json'
+      - 'postcss.config.mjs'
+      - 'prisma.config.ts'
+      - 'prisma/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'src/**'
+      - 'tsconfig.json'
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
 
 concurrency:
   group: deepmeeting-staging
   cancel-in-progress: false
 
-permissions:
-  contents: read
-  pull-requests: read
-
 jobs:
-  build:
-    uses: ./.github/workflows/ci.yml
-
   deploy:
-    needs: build
+    name: Verify and deploy staging
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Deploy to VPS via SSH (staging -> staging)
+      - name: Check merged PR and exact CI evidence
+        id: evidence
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          DEPLOY_DIR: /opt/deepmeeting/staging/app
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          if [ -z "${VPS_HOST:-}" ] || [ -z "${VPS_USER:-}" ] || [ -z "${VPS_SSH_KEY:-}" ]; then
-            echo "Missing VPS secrets. Configure: VPS_HOST, VPS_USER, VPS_PORT(optional), VPS_SSH_KEY.";
-            exit 1
-          fi
-
-          mkdir -p ~/.ssh
-          echo "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-
-          PORT_OPT=""
-          SCP_PORT_OPT=""
-          if [ -n "${VPS_PORT:-}" ]; then
-            PORT_OPT="-p ${VPS_PORT}"
-            SCP_PORT_OPT="-P ${VPS_PORT}"
-          fi
-
-          BUNDLE_ID="${GITHUB_RUN_ID:-$$}"
-          LOCAL_TGZ="/tmp/deepmeeting-src-${BUNDLE_ID}.tgz"
-          REMOTE_TGZ="/tmp/deepmeeting-src-${BUNDLE_ID}.tgz"
-
-          tar czf "$LOCAL_TGZ" --exclude=.git .
-          scp -o StrictHostKeyChecking=accept-new $SCP_PORT_OPT -i ~/.ssh/id_ed25519 "$LOCAL_TGZ" ${VPS_USER}@${VPS_HOST}:"$REMOTE_TGZ"
-
-          ssh -o StrictHostKeyChecking=accept-new $PORT_OPT -i ~/.ssh/id_ed25519 ${VPS_USER}@${VPS_HOST} "REMOTE_TGZ='$REMOTE_TGZ' RELEASE_TAG='-$GITHUB_SHA' bash -s" <<'REMOTE'
-          set -euo pipefail
-          DEPLOY_DIR="/opt/deepmeeting/staging/app"
-
-          mkdir -p /opt/deepmeeting/staging
-          mkdir -p "$DEPLOY_DIR"
-
-          TMP_DIR=$(mktemp -d /tmp/deepmeeting-staging.XXXXXX)
-          trap 'rm -rf "$TMP_DIR"' EXIT
-          tar xzf "$REMOTE_TGZ" -C "$TMP_DIR"
-          rm -f "$REMOTE_TGZ"
-
-          # Safety guard: ensure we never lose persisted data/ DB during deploy.
-          DB_PATH="$DEPLOY_DIR/data/staging.db"
-          PRE_DB_BYTES=""
-          if [ -d "$DEPLOY_DIR/data" ]; then
-            if [ -f "$DB_PATH" ]; then
-              PRE_DB_BYTES=$(stat -c%s "$DB_PATH" 2>/dev/null || wc -c < "$DB_PATH" | tr -d ' ')
-              echo "Found existing DB: $DB_PATH (${PRE_DB_BYTES} bytes)"
-            else
-              echo "WARNING: $DEPLOY_DIR/data exists but $DB_PATH not found" >&2
-            fi
-          fi
-
-          rsync -a --delete \
-            --exclude ".env*" \
-            --exclude "data" \
-            "$TMP_DIR"/ "$DEPLOY_DIR"/
-
-          # Post-sync: verify data/ and DB still present (if it existed before)
-          if [ -n "${PRE_DB_BYTES}" ]; then
-            if [ ! -f "$DB_PATH" ]; then
-              echo "ERROR: DB disappeared after deploy sync: $DB_PATH" >&2
-              exit 3
-            fi
-            POST_DB_BYTES=$(stat -c%s "$DB_PATH" 2>/dev/null || wc -c < "$DB_PATH" | tr -d ' ')
-            if [ "$POST_DB_BYTES" -lt "$PRE_DB_BYTES" ]; then
-              echo "ERROR: DB size decreased after deploy sync: was ${PRE_DB_BYTES}, now ${POST_DB_BYTES}" >&2
-              exit 3
-            fi
-          fi
-
-          # Create a timestamped DB backup (keep last 10)
-          if [ -f "$DB_PATH" ]; then
-            TS=$(date -u +%Y%m%d-%H%M%S)
-            BAK="$DB_PATH.bak-$TS"
-            python3 - "$DB_PATH" "$BAK" <<'PY'
-          import sqlite3, sys
-          from pathlib import Path
-          source, backup = map(Path, sys.argv[1:])
-          with sqlite3.connect(source.as_uri() + '?mode=ro', uri=True) as db, sqlite3.connect(backup) as copy:
-              db.backup(copy)
-              if copy.execute('PRAGMA quick_check').fetchone() != ('ok',):
-                  raise SystemExit('SQLite backup check failed')
-          PY
-            chmod 600 "$BAK"
-            echo "DB backup created: $BAK"
-            # Keep only the most recent 10 backups
-            ls -1t "$DB_PATH".bak-* 2>/dev/null | tail -n +11 | xargs -r rm -f
-          fi
-
-          cd "$DEPLOY_DIR"
-          if [ ! -f .env ]; then
-            echo "ERROR: $DEPLOY_DIR/.env not found. Create it on the VPS (secrets + DATABASE_URL)." >&2
-            exit 2
-          fi
-
-          docker compose -p deepmeeting_staging -f docker-compose.staging.yml build
-          docker compose -p deepmeeting_staging -f docker-compose.staging.yml run --rm --no-deps -T migrate </dev/null
-          docker compose -p deepmeeting_staging -f docker-compose.staging.yml up -d web worker
-          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 http://127.0.0.1:4001/api/health
-          docker compose -p deepmeeting_staging -f docker-compose.staging.yml ps --status running --services | sort | diff -u <(printf "web\nworker\n") -
-          REMOTE
-
+          bash scripts/staging-ci-evidence.sh "$GITHUB_SHA" "$(bash scripts/release-fingerprint.sh)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/verify-release
+        if: steps.evidence.outputs.passed != 'true'
+      - uses: ./.github/actions/call-release
+        with:
+          ssh-key: ${{ secrets.DEEPMEETING_STAGING_DEPLOY_KEY }}
+          known-hosts: ${{ vars.DEEPMEETING_VPS_KNOWN_HOSTS }}
+          host: ${{ vars.DEEPMEETING_VPS_HOST }}
+          commit: ${{ github.sha }}
+          github-token: ${{ github.token }}
       - name: Check public staging HTTPS
         run: curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 2 https://deepmeeting-preview.38-242-207-219.sslip.io/api/health

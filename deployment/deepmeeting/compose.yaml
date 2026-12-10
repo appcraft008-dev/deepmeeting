@@ -1,0 +1,20 @@
+x-release: &release
+  image: ${DEEPMEETING_IMAGE:?}
+  env_file: ${DEEPMEETING_ENV_FILE:?}
+  volumes:
+    - ${DEEPMEETING_DATA_DIR:?}:/app/data
+  environment:
+    NODE_ENV: production
+services:
+  migrate:
+    <<: *release
+    command: ["npx", "prisma", "migrate", "deploy"]
+  web:
+    <<: *release
+    ports:
+      - "${DEEPMEETING_PORT:?}:4000"
+    restart: unless-stopped
+  worker:
+    <<: *release
+    command: ["npm", "run", "worker"]
+    restart: unless-stopped

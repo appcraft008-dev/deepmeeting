@@ -3,101 +3,57 @@ name: CI
 on:
   pull_request:
     branches: [staging, main]
-  push:
-    branches:
-      - 'feature/**'
-      - main
-  workflow_call:
 
 permissions:
   contents: read
-  pull-requests: read
+
+concurrency:
+  group: ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
-  ci:
-    name: Verify code and database
+  verify:
+    name: Verify pull request
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      DATABASE_URL: file:./data/ci.db
-
     steps:
       - name: Verify pull request route
-        if: github.event_name == 'pull_request'
         env:
           SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [[ "$SOURCE_REPOSITORY" != "$GITHUB_REPOSITORY" ]]; then
-            echo "::error::Release branches must originate in this repository."
-            exit 1
-          fi
+          test "$SOURCE_REPOSITORY" = "$GITHUB_REPOSITORY"
           case "$GITHUB_BASE_REF:$GITHUB_HEAD_REF" in
             staging:feature/*|main:staging) ;;
             *) echo "::error::Use feature/* -> staging or staging -> main."; exit 1 ;;
           esac
-
-      - name: Check that main was updated by a staging pull request
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identify deployable changes
+        id: source
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          fingerprint=$(bash scripts/release-fingerprint.sh)
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+          if [[ "$fingerprint" != "$(bash scripts/release-fingerprint.sh "$BASE")" ]]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check whitespace and scan commits for credentials
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
-            jq -e -s --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
-              any(.[][]; .merged_at != null and .merge_commit_sha == $sha and
-                .base.ref == "main" and .head.ref == "staging" and .head.repo.full_name == $repo)
-            ' >/dev/null || {
-              echo "::error::main changed outside a staging-to-main release PR."
-              exit 1
-            }
-
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install
-        run: npm ci
-
-      - name: Prisma generate
-        run: npx prisma generate
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-          npm test
-
-      - name: Build
-        run: npm run build -- --webpack
-
-      - name: Prisma validate
-        run: npx prisma validate
-
-      - name: Apply migrations on a disposable database
-        run: |
-          mkdir -p data
-          npx prisma migrate deploy
-
-      - name: Start the built web app and check routes
-        env:
-          NEXTAUTH_URL: http://127.0.0.1:4122
-          NEXTAUTH_SECRET: github-actions-smoke-only
-        run: |
-          npm run start -- --hostname 127.0.0.1 --port 4122 > "$RUNNER_TEMP/deepmeeting-web.log" 2>&1 &
-          web_pid=$!
-          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:4122/api/health
-          curl --fail --silent --show-error http://127.0.0.1:4122/ -o /dev/null
-          curl --fail --silent --show-error --location http://127.0.0.1:4122/my-meetings -o /dev/null
+          git diff --check "$BASE...$HEAD"
+          archive=gitleaks_8.24.3_linux_x64.tar.gz
+          gh release download v8.24.3 -R gitleaks/gitleaks -p "$archive" -D "$RUNNER_TEMP"
+          echo "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  $RUNNER_TEMP/$archive" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts="$BASE..$HEAD" .
+      - uses: ./.github/actions/verify-release
+        if: steps.source.outputs.changed == 'true'
+      - name: Verified release ${{ steps.source.outputs.fingerprint }}
+        if: steps.source.outputs.changed == 'true'
+        run: echo "Full checks passed for the merged PR source."

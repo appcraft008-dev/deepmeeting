@@ -1,0 +1,44 @@
+name: Verify DeepMeeting release
+description: Run the application checks on a disposable database
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22.20.0'
+        cache: npm
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+    - name: Lint, test, migrate and build
+      shell: bash
+      env:
+        DATABASE_URL: file:./data/ci.db
+        NEXT_TELEMETRY_DISABLED: '1'
+      run: |
+        if ! command -v ffmpeg >/dev/null; then
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+        fi
+        mkdir -p data
+        npx prisma generate
+        npx prisma validate
+        npx prisma migrate deploy
+        npm run lint
+        npm test
+        python3 -m unittest discover -s deployment/deepmeeting
+        npm run build -- --webpack
+    - name: Smoke-test the built app
+      shell: bash
+      env:
+        DATABASE_URL: file:./data/ci.db
+        NEXTAUTH_URL: http://127.0.0.1:4122
+        NEXTAUTH_SECRET: github-actions-smoke-only
+      run: |
+        node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 4122 > "$RUNNER_TEMP/deepmeeting-web.log" 2>&1 &
+        web_pid=$!
+        trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+        curl --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 1 http://127.0.0.1:4122/api/health
+        curl --fail --silent --show-error http://127.0.0.1:4122/ -o /dev/null
+        curl --fail --silent --show-error --location http://127.0.0.1:4122/my-meetings -o /dev/null
+        node scripts/browser-recording-smoke.mjs
