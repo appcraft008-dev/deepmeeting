@@ -1,5 +1,6 @@
 "use client";
 
+import { hasFullResults } from "@/lib/meetingPayments";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -34,8 +35,8 @@ function statusLabel(meeting: MeetingRow, copy: (typeof labels)[keyof typeof lab
   if (meeting.status === "ERROR" || meeting.status === "FAILED") return copy.failed;
   if (meeting.status === "PREVIEW_EXPIRED") return copy.expired;
   if (meeting.status === "PREVIEW_LIMIT") return copy.previewUnavailable;
-  if (meeting.status === "DONE" && meeting.payStatus === "PAID") return copy.ready;
-  if (meeting.payStatus === "PAID") return copy.preparing;
+  if (meeting.status === "DONE" && hasFullResults(meeting.payStatus)) return copy.ready;
+  if (hasFullResults(meeting.payStatus)) return copy.preparing;
   if (meeting.status === "PREVIEW_DONE" || meeting.status === "DONE") return copy.preview;
   return copy.processing;
 }

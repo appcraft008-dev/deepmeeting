@@ -37,6 +37,10 @@ PORT=4000 npm run dev
 - Web: http://localhost:4000
 - Worker: continuously processes meetings with `status=UPLOADED` (transcribe → minutes).
 
+## Trial access and Stripe
+
+New meetings receive full results without payment by default. To restore the five-minute preview and Stripe checkout, set `DEEPMEETING_PAYMENTS_ENABLED=true` in the environment shared by the web and worker services and restart them through the release workflow. Meetings completed during the free trial retain full access.
+
 ## Worker behavior
 
 - Picks the oldest meeting with `status=UPLOADED`.

@@ -1,5 +1,6 @@
 "use client";
 
+import { hasFullResults } from "@/lib/meetingPayments";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "next/navigation";
@@ -19,6 +20,8 @@ type Meeting = MeetingMetadata & {
   id: string;
   status: string;
   payStatus?: string;
+  paymentsEnabled: boolean;
+  canUpgradePreview: boolean;
   createdAt: string;
   expiresAt?: string | null;
   previewExpired?: boolean;
@@ -105,13 +108,14 @@ export default function MeetingPage() {
 
   const stage = meeting ? stages[meeting.status] : undefined;
   const paid = meeting?.payStatus === "PAID";
+  const fullAccess = hasFullResults(meeting?.payStatus);
   const expired = meeting?.previewExpired || meeting?.status === "PREVIEW_EXPIRED";
   const overLimit = meeting?.status === "PREVIEW_LIMIT";
   const failed = meeting?.status === "ERROR";
-  const previewReady = !paid && meeting?.status === "PREVIEW_DONE" && !expired;
-  const fullReady = paid && meeting?.status === "DONE";
+  const previewReady = !fullAccess && meeting?.status === "PREVIEW_DONE" && !expired;
+  const fullReady = fullAccess && meeting?.status === "DONE";
   const ready = previewReady || fullReady;
-  const upgrading = paid && meeting?.status === "PREVIEW_DONE";
+  const upgrading = fullAccess && meeting?.status === "PREVIEW_DONE";
   const pendingMail = meeting?.delivery?.status === "PENDING" || meeting?.delivery?.status === "SENDING";
   const shouldPoll = !failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid));
   const audioAvailable = previewReady || Boolean(fullReady && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
@@ -270,7 +274,7 @@ export default function MeetingPage() {
         {localRecording && (
           <RecordingDownload
             filename={meeting.audioFilename}
-            href={!expired && !overLimit && (!paid || (meeting.expiresAt && new Date(meeting.expiresAt).getTime() > now))
+            href={!expired && !overLimit && ((!paid && !meeting.expiresAt) || (meeting.expiresAt && new Date(meeting.expiresAt).getTime() > now))
               ? path + "/audio?download=1" : undefined}
           />
         )}
@@ -449,7 +453,7 @@ export default function MeetingPage() {
           </details>}
         </>}
 
-        {(previewReady || (!paid && meeting.status === "DONE")) && (
+        {meeting.paymentsEnabled && (previewReady || (!fullAccess && meeting.status === "DONE")) && (
           <section className={styles.unlock}>
             <p>{localRecording
               ? tr("Unlock the full transcript, minutes and Word downloads.", "解锁完整转写稿、纪要和 Word 下载。")
@@ -457,6 +461,12 @@ export default function MeetingPage() {
             <button type="button" className="dm-primary" onClick={pay}>{t("meeting.pay")}</button>
           </section>
         )}
+        {!meeting.paymentsEnabled && previewReady && (meeting.canUpgradePreview ? (
+          <button type="button" className="dm-primary" disabled={Boolean(working)}
+            onClick={() => runAction("upgrade", "retry", tr("Processing the full recording.", "正在处理完整录音。"), tr("Couldn’t start processing.", "无法开始处理。"))}>
+            {tr("Process full recording", "处理完整录音")}
+          </button>
+        ) : <Link className="dm-primary" href="/#upload">{tr("Upload again for full results", "重新上传以获取完整结果")}</Link>)}
         <MeetingDetails key={meeting.id} meeting={meeting} onSaved={onMetadataSaved} />
       </article>
     </PageFrame>

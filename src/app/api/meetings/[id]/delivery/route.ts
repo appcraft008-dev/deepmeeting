@@ -1,3 +1,4 @@
+import { hasFullResults } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { normalizeMeetingEmail } from "@/lib/meetingLink";
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!found) return NextResponse.json({ error: "Meeting not found." }, { status: 404 });
   const now = new Date();
   if (["PREVIEW_EXPIRED", "PREVIEW_LIMIT"].includes(found.status) ||
-      (!found.resultEmail && !found.userId && found.payStatus !== "PAID" && found.previewExpiresAt && found.previewExpiresAt < now)) {
+      (!found.resultEmail && !found.userId && !hasFullResults(found.payStatus) && found.previewExpiresAt && found.previewExpiresAt < now)) {
     return NextResponse.json({ error: "This meeting is no longer available for email delivery." }, { status: 410 });
   }
 

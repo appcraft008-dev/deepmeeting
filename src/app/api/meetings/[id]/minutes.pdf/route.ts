@@ -1,3 +1,4 @@
+import { hasFullResults } from "@/lib/meetingPayments";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   });
 
   if (!meeting) return new Response("not found", { status: 404 });
-  if (meeting.payStatus !== "PAID") return new Response("payment required", { status: 402 });
+  if (!hasFullResults(meeting.payStatus)) return new Response("payment required", { status: 402 });
   // NOTE: Paid users can download minutes indefinitely.
 
   const minutesText = meeting.minutes?.minutesText || "(minutes not ready)";
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 </head>
 <body>
   <h1>${escapeHtml(meeting.title || "DeepMeeting")}</h1>
-  <div class="meta">Meeting ID: ${escapeHtml(meeting.id)}<br/>Paid at: ${escapeHtml((meeting.paidAt || new Date()).toISOString())}</div>
+  <div class="meta">Meeting ID: ${escapeHtml(meeting.id)}<br/>Meeting date: ${escapeHtml(meeting.meetingAt.toISOString())}</div>
   <pre>${escapeHtml(minutesText)}</pre>
 </body>
 </html>`;
