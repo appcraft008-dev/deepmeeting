@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useI18n } from "@/lib/i18n";
@@ -10,16 +10,21 @@ import { toRecordingWav } from "@/lib/recordingWav";
 import styles from "./home.module.css";
 
 type CaptureState = "idle" | "requesting" | "recording" | "stopping" | "uploading";
-type AudioSubmission = { file: File; startedAt: Date; recording?: "wav" | "original"; resultEmail?: string };
+type AudioSubmission = { file: File; startedAt: Date; recording?: "wav" | "original" };
 type CaptureError = "emptyAudio" | "uploadError" | "unsupported" | "micStopped" | "micDenied" | "micUnavailable";
 
-const emailKey = "dm.result-email";
+const waveHeights = [10, 15, 11, 24, 31, 23, 38, 51, 42, 64, 54, 38, 69, 82, 45, 59, 32, 54, 43, 21, 31, 18, 12, 15, 8];
 
 const copy = {
   en: {
     myMeetings: "My meetings",
-    title: "Turn conversations into meeting notes.",
-    description: "Record a meeting or upload audio to get an editable transcript and meeting minutes.",
+    title: ["Turn conversations", "into meeting notes."],
+    description: "Record a meeting or upload audio for meeting minutes and a transcript.",
+    login: "Sign in",
+    back: "Back to home",
+    selectFile: "Choose or drop an audio file",
+    formats: "MP3, WAV, M4A, WebM or OGG",
+    microphoneLevel: "Microphone level",
     price: "Free 5-minute preview · €3.99 to unlock a meeting",
     start: "Start recording",
     stop: "Stop recording",
@@ -37,18 +42,16 @@ const copy = {
     micUnavailable: "Couldn’t start recording. Check that a microphone is available or upload an audio file.",
     recordingTitle: "Meeting recording",
     uploadedTitle: "Uploaded recording",
-    email: "Email address",
-    emailHelp: "Get a link to this meeting when it’s ready.",
-    remember: "Remember on this device",
-    confirm: "Email me when ready",
-    change: "Change",
-    cancel: "Cancel",
-    recipient: "Send results to",
   },
   zh: {
     myMeetings: "我的会议",
-    title: "把会议对话变成纪要。",
-    description: "录制会议或上传音频，即可获得可编辑的逐字稿和会议纪要。",
+    title: ["把讨论留在", "会议纪要里。"],
+    description: "录制会议或上传录音，自动生成会议纪要和逐字稿。",
+    login: "登录",
+    back: "返回首页",
+    selectFile: "选择或拖入音频文件",
+    formats: "MP3、WAV、M4A、WebM 或 OGG",
+    microphoneLevel: "麦克风音量",
     price: "免费预览前 5 分钟 · 每场会议 €3.99 解锁",
     start: "开始录音",
     stop: "停止录音",
@@ -66,13 +69,6 @@ const copy = {
     micUnavailable: "无法开始录音。请检查麦克风是否可用，或直接上传音频文件。",
     recordingTitle: "会议录音",
     uploadedTitle: "上传的录音",
-    email: "电子邮箱",
-    emailHelp: "结果生成后，我们会把会议链接发送给你。",
-    remember: "在此设备上记住邮箱",
-    confirm: "结果生成后发邮件给我",
-    change: "更改",
-    cancel: "取消",
-    recipient: "结果将发送至",
   },
 };
 
@@ -86,17 +82,14 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
   const [uploadError, setUploadError] = useState<CaptureError | null>(null);
   const [failedUpload, setFailedUpload] = useState<AudioSubmission | null>(null);
   const [localRecording, setLocalRecording] = useState<{ filename: string; href: string } | null>(null);
-  const [recipient, setRecipient] = useState("");
-  const [rememberedEmail, setRememberedEmail] = useState("");
-  const [editingEmail, setEditingEmail] = useState(false);
+  const [uploadView, setUploadView] = useState(false);
+  const [level, setLevel] = useState(0);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const captureRef = useRef<CaptureState>("idle");
   const recorderRef = useRef<MediaRecorder | null>(null);
   const startedAtRef = useRef(0);
   const mounted = useRef(false);
-  const defaultRecipient = useRef("");
-  const activeUpload = useRef<AudioSubmission | null>(null);
+  const audioMeter = useRef<{ context: AudioContext; frame: number } | null>(null);
   const recordingUrl = useRef<string | null>(null);
 
   function setCaptureState(state: CaptureState) {
@@ -106,21 +99,14 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
 
   useEffect(() => {
     mounted.current = true;
-    const restoreEmail = window.setTimeout(() => {
-      try {
-        const saved = window.localStorage.getItem(emailKey);
-        if (!saved) return;
-        defaultRecipient.current = saved;
-        setRememberedEmail(saved);
-        setRecipient(saved);
-      } catch {
-        // Storage is optional.
-      }
-    }, 0);
+    const syncUploadView = () => setUploadView(location.hash === "#upload");
+    syncUploadView();
+    window.addEventListener("hashchange", syncUploadView);
 
     return () => {
       mounted.current = false;
-      window.clearTimeout(restoreEmail);
+      window.removeEventListener("hashchange", syncUploadView);
+      stopMeter();
       if (recordingUrl.current) URL.revokeObjectURL(recordingUrl.current);
       const recorder = recorderRef.current;
       if (!recorder) return;
@@ -155,26 +141,37 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
     void claimGuestMeetings();
   }, [authStatus]);
 
-  function confirmEmail(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const email = String(form.get("email") || "").trim().toLowerCase();
-    if (!email) return;
+  function stopMeter() {
+    const meter = audioMeter.current;
+    if (!meter) return;
+    audioMeter.current = null;
+    cancelAnimationFrame(meter.frame);
+    void meter.context.close().catch(() => undefined);
+  }
 
-    const remember = form.has("remember");
-    const submission = activeUpload.current;
-    if (submission) submission.resultEmail = email;
-    if (remember || !submission) defaultRecipient.current = email;
-    else if (rememberedEmail) defaultRecipient.current = "";
-    setRecipient(email);
-    setRememberedEmail(remember ? email : "");
-    setEditingEmail(false);
-
+  function startMeter(stream: MediaStream) {
     try {
-      if (remember) window.localStorage.setItem(emailKey, email);
-      else window.localStorage.removeItem(emailKey);
+      const context = new AudioContext();
+      const meter = { context, frame: 0 };
+      audioMeter.current = meter;
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      context.createMediaStreamSource(stream).connect(analyser);
+      void context.resume().catch(() => undefined);
+      const samples = new Float32Array(analyser.fftSize);
+      let lastUpdate = 0;
+      const measure = (now: number) => {
+        if (now - lastUpdate >= 100) {
+          analyser.getFloatTimeDomainData(samples);
+          const power = samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length;
+          setLevel(Math.min(100, Math.round(Math.sqrt(power) * 400)));
+          lastUpdate = now;
+        }
+        meter.frame = requestAnimationFrame(measure);
+      };
+      meter.frame = requestAnimationFrame(measure);
     } catch {
-      // The confirmed address still applies to this upload.
+      stopMeter();
     }
   }
 
@@ -186,11 +183,6 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
       return;
     }
 
-    const initialEmail = submission.resultEmail ?? defaultRecipient.current;
-    submission.resultEmail = initialEmail;
-    activeUpload.current = submission;
-    setRecipient(initialEmail);
-    setEditingEmail(false);
     setUploadError(null);
     setFailedUpload(null);
     setCaptureState("uploading");
@@ -204,7 +196,6 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
       fd.append("meetingAt", startedAt.toISOString());
       fd.append("file", file);
       fd.append("asrOutputLang", "auto");
-      if (initialEmail) fd.append("resultEmail", initialEmail);
 
       const res = await fetch("/api/meetings", { method: "POST", body: fd });
       const data = (await res.json().catch(() => ({}))) as { id?: string };
@@ -218,25 +209,6 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
       return;
     }
 
-    if (!mounted.current) return;
-    const email = submission.resultEmail;
-    if (email && email !== initialEmail) {
-      try {
-        const res = await fetch(`/api/meetings/${id}/delivery`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email }),
-          signal: AbortSignal.timeout(8000),
-        });
-        if (!res.ok) throw new Error("Email delivery could not be queued.");
-      } catch {
-        try {
-          window.sessionStorage.setItem(`${emailKey}.pending.${id}`, email);
-        } catch {
-          // The result page still offers email delivery.
-        }
-      }
-    }
     if (mounted.current) window.location.href = "/meetings/" + id + (recording ? `?localRecording=${recording === "wav" ? "wav" : "1"}` : "");
   }
 
@@ -261,6 +233,7 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
       const chunks: Blob[] = [];
       const startedAt = new Date();
       const release = () => {
+        stopMeter();
         recorder.stream.getTracks().forEach((track) => track.stop());
         recorderRef.current = null;
       };
@@ -311,6 +284,8 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
       recorderRef.current = recorder;
       startedAtRef.current = startedAt.getTime();
       setElapsed(0);
+      setLevel(0);
+      startMeter(stream);
       setCaptureState("recording");
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
@@ -335,92 +310,95 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
 
   const isRecording = capture === "recording";
   const isUploading = capture === "uploading";
-  const showEmailForm = editingEmail || (isUploading && !recipient);
+  const inCapture = isRecording || capture === "stopping";
   const recordingTime = new Date(elapsed * 1000).toISOString().slice(11, 19).replace(/^00:/, "");
+
+  function wave() {
+    return <div className={styles.wave} aria-hidden="true">
+      {waveHeights.map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}
+    </div>;
+  }
+
+  const feedback = <>
+    <div className={styles.status} role="status">
+      {capture === "idle" || isRecording ? null : isUploading ? t.uploading : t[capture]}
+    </div>
+    {uploadError && <p className={styles.error} role="alert">{t[uploadError]}</p>}
+    {failedUpload && capture === "idle" && (
+      <button type="button" className="dm-button" onClick={() => void submitAudio(failedUpload)}>{t.retry}</button>
+    )}
+    {localRecording && <div className={styles.recordingDownload}><RecordingDownload {...localRecording} /></div>}
+  </>;
 
   return (
     <div className={styles.page} lang={lang}>
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <Brand />
-          <Link className={styles.myMeetings} href="/my-meetings">{t.myMeetings}</Link>
+          <nav className={styles.navigation}>
+            <Link className={styles.myMeetings} href="/my-meetings">{t.myMeetings}</Link>
+            {authStatus === "unauthenticated" && <Link className={styles.myMeetings} href="/signin">{t.login}</Link>}
+          </nav>
         </div>
       </header>
 
-      <main className={styles.capture}>
-        <h1>{t.title}</h1>
-        <p className={styles.description}>{t.description}</p>
-
-        {!isUploading && (
-          <div className={styles.actions}>
-            <button type="button" className="dm-primary" disabled={capture !== "idle" && !isRecording} onClick={toggleRecording}>
-              <span className={isRecording ? styles.stopMark : styles.recordMark} aria-hidden="true" />
-              {isRecording ? t.stop : t.start}
+      {uploadView ? (
+        <main className={styles.task}>
+          <a className="dm-link" href="#" aria-label={t.back}>{t.back}</a>
+          <h1>{t.upload}</h1>
+          <section className={styles.panel}>
+            <label className={styles.drop} htmlFor="upload-audio" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+              event.preventDefault();
+              const file = event.dataTransfer.files[0];
+              if (file) void submitAudio({ file, startedAt: new Date() });
+            }}>
+              {t.selectFile}<small>{t.formats}</small>
+              <input id="upload-audio" className="sr-only" type="file" accept="audio/*,.webm,.m4a,.mp3,.wav,.ogg"
+                aria-label={t.selectFile} disabled={capture !== "idle"} onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void submitAudio({ file, startedAt: new Date() });
+                }} />
+            </label>
+            {feedback}
+          </section>
+        </main>
+      ) : inCapture ? (
+        <main className={`${styles.task} ${styles.recording}`}>
+          <section className={styles.panel} aria-label={t.recording}>
+            <p className={styles.recordingLabel}>{t.recording}</p>
+            <time className={styles.timer}>{recordingTime}</time>
+            {wave()}
+            <label className={styles.meter}>
+              {t.microphoneLevel}
+              <meter min={0} max={100} value={level} />
+            </label>
+            <button type="button" className={`dm-primary ${styles.stop}`} disabled={!isRecording} onClick={toggleRecording}>
+              <span className={styles.stopMark} aria-hidden="true" />{t.stop}
             </button>
-            <button type="button" className="dm-button" disabled={capture !== "idle"} onClick={() => fileInputRef.current?.click()}>
-              {t.upload}
-            </button>
+            {feedback}
+          </section>
+        </main>
+      ) : (
+        <main className={styles.capture}>
+          <div>
+            <h1>{t.title[0]}<br />{t.title[1]}</h1>
+            <p className={styles.description}>{t.description}</p>
           </div>
-        )}
-        <input
-          ref={fileInputRef}
-          hidden
-          type="file"
-          accept="audio/*,.webm,.m4a,.mp3,.wav,.ogg"
-          disabled={capture !== "idle"}
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) void submitAudio({ file, startedAt: new Date() });
-          }}
-        />
-
-        <div className={styles.status} role="status">
-          {capture === "idle" ? null : isRecording ? (
-            <>{t.recording} <time aria-hidden="true">{recordingTime}</time></>
-          ) : isUploading ? t.uploading : t[capture]}
-        </div>
-        {uploadError && <p className={styles.error} role="alert">{t[uploadError]}</p>}
-        {failedUpload && capture === "idle" && (
-          <button type="button" className="dm-button" onClick={() => void submitAudio(failedUpload)}>{t.retry}</button>
-        )}
-        {localRecording && <div className={styles.recordingDownload}><RecordingDownload {...localRecording} /></div>}
-
-        {showEmailForm ? (
-          <form className={styles.emailForm} onSubmit={confirmEmail}>
-            <p>{t.emailHelp}</p>
-            <label className={styles.emailField}>
-              {t.email}
-              <input
-                className="dm-field"
-                type="email"
-                name="email"
-                autoComplete="email"
-                defaultValue={recipient}
-                maxLength={254}
-                pattern="[^@\s]+@[^@\s]+\.[^@\s]+"
-                required
-              />
-            </label>
-            <label className={styles.remember}>
-              <input type="checkbox" name="remember" defaultChecked={Boolean(rememberedEmail)} />
-              {t.remember}
-            </label>
-            <div className={styles.emailActions}>
-              <button type="submit" className="dm-primary">{t.confirm}</button>
-              {editingEmail && <button type="button" className="dm-link" onClick={() => setEditingEmail(false)}>{t.cancel}</button>}
+          <section className={styles.panel}>
+            {wave()}
+            <div className={styles.actions}>
+              <button type="button" className="dm-primary" disabled={capture !== "idle"} onClick={toggleRecording}>
+                <span className={styles.recordMark} aria-hidden="true" />{t.start}
+              </button>
+              <a className="dm-button" href="#upload" aria-disabled={capture !== "idle"}
+                onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{t.upload}</a>
             </div>
-          </form>
-        ) : recipient ? (
-          <div className={styles.recipient}>
-            <span>{t.recipient} <strong>{recipient}</strong></span>
-            {capture === "idle" && (
-              <button type="button" className="dm-link" onClick={() => setEditingEmail(true)}>{t.change}</button>
-            )}
-          </div>
-        ) : null}
-        {paymentsEnabled && <p className={styles.price}>{t.price}</p>}
-      </main>
+            {feedback}
+            {paymentsEnabled && <p className={styles.price}>{t.price}</p>}
+          </section>
+        </main>
+      )}
     </div>
   );
 }

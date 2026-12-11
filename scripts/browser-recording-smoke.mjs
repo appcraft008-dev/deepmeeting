@@ -27,6 +27,9 @@ try {
     };
   });
   await page.goto(process.argv[2] || "http://127.0.0.1:4122", { waitUntil: "networkidle0" });
+  await page.locator("::-p-aria(Upload audio)").click();
+  await page.waitForSelector("#upload-audio");
+  await page.locator("::-p-aria(Back to home)").click();
   await page.locator("::-p-aria(Start recording)").click();
   await page.waitForFunction(() => document.body.textContent.includes("Stop recording"));
   await delay(800);
