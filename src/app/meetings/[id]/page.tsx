@@ -44,14 +44,14 @@ type Meeting = MeetingMetadata & {
 
 type Quality = { largestGapSec: number; segGaps: number; noWords: number };
 
-const stages: Record<string, [string, string, number]> = {
-  UPLOADED: ["Recording uploaded", "录音已上传", 5],
-  RETRANSCRIBE_REQUESTED: ["Waiting to transcribe", "等待转写", 5],
-  TRANSCRIBING: ["Transcribing audio", "正在转写录音", 25],
-  NORMALIZING: ["Aligning the transcript", "正在整理转写稿", 40],
-  REPAIRING: ["Checking the transcript", "正在检查转写稿", 55],
-  TRANSCRIBED: ["Transcript ready", "转写稿已生成", 75],
-  SUMMARIZING: ["Writing minutes", "正在生成纪要", 90],
+const stages: Record<string, [string, string]> = {
+  UPLOADED: ["Recording uploaded", "录音已上传"],
+  RETRANSCRIBE_REQUESTED: ["Waiting to transcribe", "等待转写"],
+  TRANSCRIBING: ["Transcribing audio", "正在转写录音"],
+  NORMALIZING: ["Aligning the transcript", "正在整理转写稿"],
+  REPAIRING: ["Checking the transcript", "正在检查转写稿"],
+  TRANSCRIBED: ["Transcript ready", "转写稿已生成"],
+  SUMMARIZING: ["Writing minutes", "正在生成纪要"],
 };
 
 async function request(path: string, method: "POST" | "GET", body?: unknown) {
@@ -286,11 +286,15 @@ export default function MeetingPage() {
           <section className={styles.processing} aria-labelledby="processing-heading">
             <div className={styles.processBody}>
               <h2 className="dm-section-title" id="processing-heading">{tr("Preparing your results", "正在生成会议结果")}</h2>
-              <div className={styles.progressLabel}>
+              <ol className={styles.processingSteps} aria-label={tr("Processing steps", "处理步骤")}>
+                <li data-state="done">{tr("Upload audio", "上传音频")}</li>
+                <li data-state={meeting.status === "SUMMARIZING" ? "done" : "active"}>{tr("Transcribe audio", "转录逐字稿")}</li>
+                <li data-state={meeting.status === "SUMMARIZING" ? "active" : undefined}>{tr("Generate minutes", "生成会议纪要")}</li>
+              </ol>
+              <div className={styles.progressLabel} role="status">
                 <span>{stage?.[lang === "zh" ? 1 : 0] || tr("Preparing the full recording", "正在处理完整录音")}</span>
                 <span>{elapsed}</span>
               </div>
-              <progress max={100} value={stage?.[2]} aria-label={tr("Processing progress", "处理进度")} />
               {Boolean(meeting.queueAheadPaid) && <p className="text-sm text-dm-muted">{meeting.queueAheadPaid} {t("meeting.queueAhead")}</p>}
             </div>
             <ResultDelivery meetingId={meeting.id} delivery={meeting.delivery} ready={false} updatingMinutes={false} onUpdate={onDeliveryUpdated} />
