@@ -2,10 +2,10 @@
 
 import { useI18n } from "@/lib/i18n";
 
-export default function RecordingDownload({ filename, href }: { filename: string; href?: string }) {
+export default function RecordingDownload({ filename, href, originalFilename }: { filename: string; href?: string; originalFilename?: string }) {
   const { lang } = useI18n();
   const zh = lang === "zh";
-  const title = zh ? "原始录音" : "Original recording";
+  const title = zh ? "本地录音备份" : "Local recording backup";
 
   return (
     <section className="dm-alert grid gap-2 text-start text-sm wrap-anywhere" aria-label={title}>
@@ -23,7 +23,7 @@ export default function RecordingDownload({ filename, href }: { filename: string
           <li>{zh ? "iPhone 或 iPad · 文件 → 浏览 → 下载项。根据设置，可能位于「我的 iPhone」或 iCloud Drive 下" : "iPhone or iPad · Files → Browse → Downloads, under On My iPhone/iPad or iCloud Drive depending on your settings"}</li>
         </ul>
       </details>
-      {href && <a className="dm-link w-fit" href={href} download={filename}>{zh ? "下载原始录音" : "Download original recording"}</a>}
+      {href && <a className="dm-link w-fit" href={href} download={originalFilename ?? filename}>{originalFilename ? (zh ? "下载浏览器原始格式" : "Download in original browser format") : (zh ? "重新下载录音" : "Download recording again")}</a>}
     </section>
   );
 }

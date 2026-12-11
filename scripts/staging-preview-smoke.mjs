@@ -57,6 +57,9 @@ try {
     assert.equal(response.status, 200);
     return (await response.json()).meeting;
   };
+  const mp3Url = origin + "/api/meetings/" + id + "/audio?format=mp3";
+  assert.equal((await fetch(mp3Url)).status, 404);
+  assert.equal((await fetch(mp3Url, { headers: { cookie } })).status, paymentsEnabled ? 403 : 409);
   assert.equal((await meeting()).status, "UPLOADED");
   const { processOnce } = require("../src/worker/processOnce.ts");
   await processOnce();
@@ -71,6 +74,7 @@ try {
     assert.equal(result.transcript.rawJson.previewSec, 0.75);
     assert.match(result.minutesPreview, /Smoke-test minutes/);
     assert.equal(result.minutes, null);
+    assert.equal((await fetch(mp3Url, { headers: { cookie } })).status, 403);
   } else {
     assert.equal(result.status, "DONE");
     assert.equal(result.payStatus, "FREE");
@@ -84,6 +88,14 @@ try {
     assert.equal(checkoutApi.status, 404);
     const doc = await fetch(origin + "/api/meetings/" + id + "/transcript.docx", { headers: { cookie } });
     assert.equal(doc.status, 200);
+    const mp3 = await fetch(mp3Url, { headers: { cookie } });
+    assert.equal(mp3.status, 200);
+    assert.equal(mp3.headers.get("content-type"), "audio/mpeg");
+    assert.match(mp3.headers.get("content-disposition"), /^attachment;.*fixture\.mp3$/);
+    const codec = execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", "pipe:0"], {
+      input: Buffer.from(await mp3.arrayBuffer()), encoding: "utf8",
+    });
+    assert.equal(codec.trim(), "mp3");
   }
   const original = await fetch(origin + "/api/meetings/" + id + "/audio?download=1", { headers: { cookie } });
   assert.match(original.headers.get("content-disposition"), /^attachment/);
