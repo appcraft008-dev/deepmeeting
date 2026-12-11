@@ -49,6 +49,7 @@ COPY --from=build /app/.next ./.next
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/src ./src
 COPY --from=build /app/scripts/staging-preview-smoke.mjs ./scripts/staging-preview-smoke.mjs
+COPY --from=build /app/scripts/meeting-recovery-fixture.mjs ./scripts/meeting-recovery-fixture.mjs
 
 # runtime data dir will be bind-mounted by docker-compose
 EXPOSE 4000
