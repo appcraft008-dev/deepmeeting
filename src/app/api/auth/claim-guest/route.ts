@@ -6,22 +6,29 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
 import { meetingViewer } from "@/lib/requireMeetingAccess";
 
-// When a guest signs in, claim their existing guest meetings into the user account.
-// This is a best-effort UX helper so meetings don't "disappear" after login.
 export async function POST(req: NextRequest) {
   const { userId, guestId, email } = await meetingViewer(req);
-  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!userId || !email) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  if (!guestId) return NextResponse.json({ ok: true, claimed: 0 });
+  const body: { scope?: unknown; meetingId?: unknown } | null = await req.json().catch(() => null);
+  const scope = body?.scope;
+  const meetingId = body?.meetingId;
+  if (scope !== "all" && (scope !== "current" || typeof meetingId !== "string" || !meetingId)) {
+    return NextResponse.json({ error: "invalid meeting selection" }, { status: 400 });
+  }
 
-  const res = await prisma.meeting.updateMany({
+  if (!guestId) return NextResponse.json({ error: "no guest meetings available" }, { status: 404 });
+
+  const result = await prisma.meeting.updateMany({
     where: {
+      ...(scope === "current" && typeof meetingId === "string" ? { id: meetingId } : {}),
       userId: null,
       guestId,
-      OR: [{ resultEmail: null }, ...(email ? [{ resultEmail: email }] : [])],
+      OR: [{ resultEmail: null }, { resultEmail: email }],
     },
     data: { userId },
   });
 
-  return NextResponse.json({ ok: true, claimed: res.count });
+  if (!result.count) return NextResponse.json({ error: "no guest meetings available" }, { status: 404 });
+  return NextResponse.json({ claimed: result.count });
 }

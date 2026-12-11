@@ -1,17 +1,16 @@
-import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { PageFrame } from "../PageFrame";
 import MeetingsLibrary from "./MeetingsLibrary";
 
 export const metadata = { title: "My Meetings | DeepMeeting" };
 
-export default async function MyMeetingsPage() {
+export default async function MyMeetingsPage({ searchParams }: { searchParams: Promise<{ save?: string }> }) {
   const session = await auth();
-  if (!session?.user) redirect("/signin?callbackUrl=%2Fmy-meetings");
+  const { save } = await searchParams;
 
   return (
     <PageFrame wide>
-      <MeetingsLibrary email={session.user.email} />
+      <MeetingsLibrary email={session?.user?.email} signedIn={!!session?.user?.emailVerified} openSave={save === "1"} />
     </PageFrame>
   );
 }
