@@ -1,3 +1,4 @@
+import { fullMeetingStatuses, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 import { meetingViewer } from "@/lib/requireMeetingAccess";
 import { normalizeMeetingEmail } from "@/lib/meetingLink";
@@ -107,16 +108,19 @@ export async function POST(req: NextRequest) {
 
   // Reuse work already running or an existing result with the requested outputs.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const paymentsEnabled = meetingPaymentsEnabled();
   const existing = await prisma.meeting.findFirst({
     where: {
       audioHash,
       createdAt: { gte: since },
       OR: [
         { status: { in: ["UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
-        { status: "PREVIEW_DONE", previewExpiresAt: { gt: new Date() }, minutes: { isNot: null } },
-        { status: "PREVIEW_DONE", resultEmail: { not: null }, minutes: { isNot: null } },
-        { status: "PREVIEW_DONE", userId: { not: null }, minutes: { isNot: null } },
-        { status: { in: ["PREVIEW_DONE", "DONE"] }, payStatus: "PAID" },
+        ...(paymentsEnabled ? [
+          { status: "PREVIEW_DONE", previewExpiresAt: { gt: new Date() }, minutes: { isNot: null } },
+          { status: "PREVIEW_DONE", resultEmail: { not: null }, minutes: { isNot: null } },
+          { status: "PREVIEW_DONE", userId: { not: null }, minutes: { isNot: null } },
+        ] : []),
+        { status: { in: ["PREVIEW_DONE", "DONE"] }, payStatus: { in: fullMeetingStatuses } },
       ],
       ...(resultEmail ? { resultEmail } : {}),
       ...(userId ? { userId } : { guestId, userId: null }),
@@ -148,6 +152,7 @@ export async function POST(req: NextRequest) {
       ...(resultEmail ? { deliveryStatus: "PENDING", deliveryNextAt: new Date() } : {}),
       asrOutputLang,
       status: "UPLOADED",
+      payStatus: paymentsEnabled ? "UNPAID" : "FREE",
     },
     select: { id: true },
   });

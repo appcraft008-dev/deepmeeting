@@ -1,3 +1,4 @@
+import { hasFullResults } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   });
 
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
-  if (meeting.payStatus !== "PAID") return NextResponse.json({ error: "payment required" }, { status: 402 });
+  if (!hasFullResults(meeting.payStatus)) return NextResponse.json({ error: "payment required" }, { status: 402 });
 
   // NOTE: Paid users can download transcript DOCX indefinitely.
 

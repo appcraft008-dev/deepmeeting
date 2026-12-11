@@ -8,6 +8,10 @@ const origin = "http://127.0.0.1:4122";
 assert.ok(["file:/app/data/smoke.db", "file:./data/smoke.db"].includes(process.env.DATABASE_URL), "Use only a disposable smoke database");
 process.env.OPENAI_API_KEY = "fixture-only";
 process.env.DEEPGRAM_API_KEY = "fixture-only";
+const paymentsEnabled = process.env.DEEPMEETING_PAYMENTS_ENABLED === "true";
+process.env.DEEPMEETING_PAYMENTS_ENABLED = String(paymentsEnabled);
+process.env.PREVIEW_TRANSCRIPT_SEC = "0.75";
+process.env.ASR_MODE = "whisper";
 process.env.NEXTAUTH_SECRET = "ci-fixture-only";
 process.env.NEXTAUTH_URL = origin;
 const realFetch = globalThis.fetch;
@@ -56,15 +60,35 @@ try {
   assert.equal((await meeting()).status, "UPLOADED");
   const { processOnce } = require("../src/worker/processOnce.ts");
   await processOnce();
-  const preview = await meeting();
-  assert.equal(preview.status, "PREVIEW_DONE");
-  assert.ok(preview.transcript);
-  assert.match(preview.minutesPreview, /Smoke-test minutes/);
-  assert.equal(preview.minutes, null);
+  const result = await meeting();
+  assert.equal(result.paymentsEnabled, paymentsEnabled);
+  assert.equal(result.paidAt, null);
+  const homepage = await fetch(origin).then(response => response.text());
+  assert.equal(homepage.includes("€3.99"), paymentsEnabled);
+  if (paymentsEnabled) {
+    assert.equal(result.status, "PREVIEW_DONE");
+    assert.equal(result.payStatus, "UNPAID");
+    assert.equal(result.transcript.rawJson.previewSec, 0.75);
+    assert.match(result.minutesPreview, /Smoke-test minutes/);
+    assert.equal(result.minutes, null);
+  } else {
+    assert.equal(result.status, "DONE");
+    assert.equal(result.payStatus, "FREE");
+    assert.equal(result.unlocked, true);
+    assert.equal(result.transcript.rawJson.preview, false);
+    assert.ok(result.transcript.rawJson.segments.some(segment => segment.endSec > 0.75));
+    assert.match(result.minutes.minutesText, /Smoke-test minutes/);
+    const checkout = await fetch(origin + "/checkout/start?meetingId=" + id, { headers: { cookie }, redirect: "manual" });
+    assert.equal(checkout.status, 404);
+    const checkoutApi = await fetch(origin + "/api/stripe/checkout", { method: "POST" });
+    assert.equal(checkoutApi.status, 404);
+    const doc = await fetch(origin + "/api/meetings/" + id + "/transcript.docx", { headers: { cookie } });
+    assert.equal(doc.status, 200);
+  }
   const original = await fetch(origin + "/api/meetings/" + id + "/audio?download=1", { headers: { cookie } });
   assert.match(original.headers.get("content-disposition"), /^attachment/);
   assert.deepEqual(Buffer.from(await original.arrayBuffer()), audio);
-  console.log("PASS real upload, worker preview and byte-identical download using isolated provider fixtures");
+  console.log(`PASS real upload and byte-identical download with ${paymentsEnabled ? "paid-mode preview" : "full free transcript and minutes with checkout disabled"} (isolated provider fixtures)`);
 } finally {
   server.kill();
   const { prisma } = require("../src/lib/db.ts");

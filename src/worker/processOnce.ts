@@ -1,4 +1,5 @@
 import "../lib/env";
+import { fullMeetingStatuses, hasFullResults } from "../lib/meetingPayments";
 import fs from "node:fs/promises";
 import { prisma } from "../lib/db";
 import path from "node:path";
@@ -61,18 +62,20 @@ export async function processOnce() {
       }
     }
 
-    // 3) Paid meetings: keep transcript/minutes indefinitely, but delete audio after 7 days.
-    const paidAudioCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const oldPaid = await prisma.meeting.findMany({
+    // 3) Full results: keep transcript/minutes indefinitely, but delete audio after 7 days.
+    const fullAudioCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const expiredFullAudio = await prisma.meeting.findMany({
       where: {
-        payStatus: "PAID",
-        paidAt: { lt: paidAudioCutoff },
+        OR: [
+          { payStatus: "PAID", paidAt: { lt: fullAudioCutoff } },
+          { payStatus: "FREE", createdAt: { lt: fullAudioCutoff } },
+        ],
       },
       take: 50,
       select: { id: true, audioObjectKey: true },
     });
-    if (oldPaid.length) {
-      for (const m of oldPaid) {
+    if (expiredFullAudio.length) {
+      for (const m of expiredFullAudio) {
         try {
           await fs.unlink(path.join(uploadsDir, m.audioObjectKey));
           // We can't null audioObjectKey (required). Leave DB row; audio route will 404 once missing.
@@ -127,7 +130,7 @@ export async function processOnce() {
         OR: [
           { status: { in: ["UPLOADED", "RETRANSCRIBE_REQUESTED"] } },
           // After payment, a preview-only meeting must be eligible for full processing.
-          { status: "PREVIEW_DONE", payStatus: "PAID" },
+          { status: "PREVIEW_DONE", payStatus: { in: fullMeetingStatuses } },
         ],
       },
       // Prioritize paid meetings (commercial path). Unpaid backlog must not block paid users.
@@ -192,13 +195,13 @@ export async function processOnce() {
     const asrMode = String(process.env.ASR_MODE || "deepgram").toLowerCase();
     const { getAudioDurationSec } = await import("../lib/audioInfo");
     const audioDurationSec = await getAudioDurationSec(filePath);
-    const isPaid = next.payStatus === "PAID";
+    const fullAccess = hasFullResults(next.payStatus);
     const hasPreviewMinutes = (next.minutes?.minutesJson as { preview?: boolean } | null)?.preview === true;
     const needsMinutes = next.status !== "RETRANSCRIBE_REQUESTED" || !next.minutes || hasPreviewMinutes;
-    const useChunkedAsr = !isPaid || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
+    const useChunkedAsr = !fullAccess || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
       asrMode,
       durationSec: audioDurationSec,
-      paid: isPaid,
+      paid: fullAccess,
     });
 
     // Chunked OpenAI ASR: explicit whisper mode, or accuracy-first long paid audio.
@@ -226,7 +229,7 @@ export async function processOnce() {
 
       // Enforce daily preview quota (3/day) per identity.
       // (Auth not fully rolled out yet, but we already support userId on meetings.)
-      if (!isPaid) {
+      if (!fullAccess) {
         const userId = next.userId || "";
         const guestId = next.guestId || "";
         const now = new Date();
@@ -255,13 +258,13 @@ export async function processOnce() {
         }
       }
 
-      const targetDur = isPaid ? dur : Math.min(dur, previewSec);
+      const targetDur = fullAccess ? dur : Math.min(dur, previewSec);
 
       const chunkSec = Number(process.env.WHISPER_FULL_CHUNK_SEC || 150);
 
       // Paid continuation: if we already produced a preview transcript, continue from previewSec
       // instead of re-transcribing the first 5 minutes.
-      const continueFromSec = isPaid && prevRaw?.preview && prevPreviewSec !== null ? Math.min(prevPreviewSec, targetDur) : 0;
+      const continueFromSec = fullAccess && prevRaw?.preview && prevPreviewSec !== null ? Math.min(prevPreviewSec, targetDur) : 0;
       const remainingDur = Math.max(0, targetDur - continueFromSec);
       const chunks = Math.max(1, Math.ceil(remainingDur / chunkSec));
       const concurrency = Math.max(1, Number(process.env.WHISPER_FULL_CONCURRENCY || 4));
@@ -308,7 +311,7 @@ export async function processOnce() {
       }
 
       console.log(
-        `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s continueFromSec=${continueFromSec.toFixed(1)} paid=${isPaid} outputLang=${outputLang} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
+        `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s continueFromSec=${continueFromSec.toFixed(1)} fullAccess=${fullAccess} outputLang=${outputLang} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
       );
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
 
@@ -391,7 +394,7 @@ export async function processOnce() {
       // Merge with preview outputs if any.
       const mergedSegs = [...baseSegs, ...outSegs].sort((a, b) => a.startSec - b.startSec);
       const mergedPatches = [...basePatches, ...outPatches].sort((a, b) => a.fromSec - b.fromSec);
-      const keepPreviewEdits = isPaid && (continueFromSec > 0 || hasPreviewMinutes);
+      const keepPreviewEdits = fullAccess && (continueFromSec > 0 || hasPreviewMinutes);
       const previousEdits = (keepPreviewEdits ? meetingFull?.transcript?.editedJson ?? {} : {}) as Prisma.JsonObject;
       const editedJson = {
         ...previousEdits,
@@ -412,8 +415,8 @@ export async function processOnce() {
           rawJson: {
             provider: "openai+deepgram-diarize",
             diarized: speakerTurns.length > 0,
-            preview: !isPaid,
-            previewSec: !isPaid ? targetDur : null,
+            preview: !fullAccess,
+            previewSec: !fullAccess ? targetDur : null,
             segments: mergedSegs,
             segmentsFine: mergedSegs,
             wordPatches: mergedPatches,
@@ -427,8 +430,8 @@ export async function processOnce() {
           rawJson: {
             provider: "openai+deepgram-diarize",
             diarized: speakerTurns.length > 0,
-            preview: !isPaid,
-            previewSec: !isPaid ? targetDur : null,
+            preview: !fullAccess,
+            previewSec: !fullAccess ? targetDur : null,
             segments: mergedSegs,
             segmentsFine: mergedSegs,
             wordPatches: mergedPatches,
@@ -442,14 +445,14 @@ export async function processOnce() {
       console.log(`[worker] whisper-only done segs=${mergedSegs.length} patches=${mergedPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
 
       const quality = validateTranscriptCompleteness({ durationSec: targetDur, segments: mergedSegs });
-      if (!quality.ok && (isPaid || mergedSegs.length === 0)) {
+      if (!quality.ok && (fullAccess || mergedSegs.length === 0)) {
         const error = `transcript quality gate failed: ${quality.reason}`;
         await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error } });
         console.error(`[worker] ${error}`, quality.metrics);
         return true;
       }
 
-      if (!isPaid || needsMinutes) {
+      if (!fullAccess || needsMinutes) {
         await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
         await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
 
@@ -480,7 +483,7 @@ export async function processOnce() {
         const minutesData = {
           outputLang: detectedLang,
           minutesText,
-          ...(!isPaid ? { minutesJson: { preview: true } }
+          ...(!fullAccess ? { minutesJson: { preview: true } }
             : hasPreviewMinutes ? { minutesJson: Prisma.DbNull } : {}),
         };
         await prisma.minutes.upsert({
@@ -490,7 +493,7 @@ export async function processOnce() {
         });
       }
 
-      if (!isPaid) {
+      if (!fullAccess) {
         const now = new Date();
         const previewExpiresAt = new Date(now.getTime() + 15 * 60 * 1000);
         await prisma.meeting.update({

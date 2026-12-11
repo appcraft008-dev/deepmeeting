@@ -1,3 +1,4 @@
+import { hasFullResults, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -23,6 +24,7 @@ function getOrigin(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!meetingPaymentsEnabled()) return NextResponse.json({ error: "checkout unavailable" }, { status: 404 });
   try {
     const body = (await req.json().catch(() => null)) as unknown;
     const payload = body as { meetingId?: unknown } | null;
@@ -34,7 +36,7 @@ export async function POST(req: NextRequest) {
     if (!meeting) return NextResponse.json({ error: "meeting not found" }, { status: 404 });
 
     // Prevent repeated active sessions.
-    if (meeting.payStatus === "PAID") {
+    if (hasFullResults(meeting.payStatus)) {
       return NextResponse.json({ error: "already paid" }, { status: 409 });
     }
 

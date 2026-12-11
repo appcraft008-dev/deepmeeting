@@ -1,3 +1,4 @@
+import { fullMeetingStatuses } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -50,7 +51,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       meetingId: meeting.id,
       meeting: {
         OR: [
-          { status: "DONE", payStatus: "PAID" },
+          { status: "DONE", payStatus: { in: fullMeetingStatuses } },
           {
             status: "PREVIEW_DONE", payStatus: "UNPAID",
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],

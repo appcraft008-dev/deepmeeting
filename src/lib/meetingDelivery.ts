@@ -1,3 +1,4 @@
+import { fullMeetingStatuses } from "@/lib/meetingPayments";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { sendDeepMeetingMail } from "@/lib/mail";
@@ -11,7 +12,7 @@ export async function deliverNextMeetingEmail() {
     deliveryNextAt: { lte: now },
     OR: [
       { status: "PREVIEW_DONE", payStatus: "UNPAID" },
-      { status: "DONE", payStatus: "PAID" },
+      { status: "DONE", payStatus: { in: fullMeetingStatuses } },
     ],
   };
   const job = await prisma.meeting.findFirst({

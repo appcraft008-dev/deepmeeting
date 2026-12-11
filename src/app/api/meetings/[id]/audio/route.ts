@@ -1,3 +1,4 @@
+import { hasFullResults, meetingAudioExpiresAt } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const meeting = await prisma.meeting.findUnique({
     where: { id },
-    select: { audioObjectKey: true, audioFilename: true, payStatus: true, paidAt: true, status: true, previewExpiresAt: true, resultEmail: true, userId: true },
+    select: { audioObjectKey: true, audioFilename: true, payStatus: true, createdAt: true, paidAt: true, status: true, previewExpiresAt: true, resultEmail: true, userId: true },
   });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
 
@@ -42,9 +43,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     return NextResponse.json({ error: "audio deleted" }, { status: 410 });
   }
 
-  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-  if (meeting.payStatus === "PAID") {
-    if (!meeting.paidAt || Date.now() - new Date(meeting.paidAt).getTime() > SEVEN_DAYS_MS) {
+  if (hasFullResults(meeting.payStatus)) {
+    const expiresAt = meetingAudioExpiresAt(meeting);
+    if (!expiresAt || expiresAt.getTime() <= Date.now()) {
       return NextResponse.json({ error: "audio expired" }, { status: 410 });
     }
   } else {

@@ -1,3 +1,4 @@
+import { hasFullResults, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -26,6 +27,7 @@ function getOrigin(req: NextRequest) {
 // Popup-friendly checkout start endpoint.
 // Open this URL in a new window; it will create a Stripe Checkout Session and redirect to Stripe.
 export async function GET(req: NextRequest) {
+  if (!meetingPaymentsEnabled()) return NextResponse.json({ error: "checkout unavailable" }, { status: 404 });
   try {
     const meetingId = req.nextUrl.searchParams.get("meetingId") || "";
     if (!meetingId) return NextResponse.json({ error: "meetingId required" }, { status: 400 });
@@ -35,7 +37,7 @@ export async function GET(req: NextRequest) {
 
     const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
     if (!meeting) return NextResponse.json({ error: "meeting not found" }, { status: 404 });
-    if (meeting.payStatus === "PAID") {
+    if (hasFullResults(meeting.payStatus)) {
       return NextResponse.redirect(`${getOrigin(req)}/meetings/${meetingId}?paid=1`);
     }
 

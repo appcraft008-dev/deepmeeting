@@ -1,3 +1,4 @@
+import { hasFullResults } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const raw = meeting.transcript?.rawJson as { preview?: boolean; previewSec?: number } | null;
   const preview = meeting.payStatus === "UNPAID" && meeting.status === "PREVIEW_DONE" && raw?.preview === true
     && (meeting.resultEmail || meeting.userId || (meeting.previewExpiresAt && meeting.previewExpiresAt > new Date()));
-  if (!preview && meeting.payStatus !== "PAID") {
+  if (!preview && !hasFullResults(meeting.payStatus)) {
     return NextResponse.json({ error: "meeting preview is not ready" }, { status: 409 });
   }
   if (!preview && (meeting.status !== "DONE" || raw?.preview)) {
@@ -81,11 +82,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   }
 
   const claimed = await prisma.meeting.updateMany({
-    where: { id, status: "DONE", payStatus: "PAID" },
+    where: { id, status: "DONE", payStatus: meeting.payStatus },
     data: { status: "SUMMARIZING", error: null },
   });
   if (!claimed.count) return NextResponse.json({ error: "meeting is already processing" }, { status: 409 });
-  const active = { id, status: "SUMMARIZING", payStatus: "PAID" };
+  const active = { id, status: "SUMMARIZING", payStatus: meeting.payStatus };
 
   try {
     const allowed: MinutesMode[] = ["meeting", "keynote", "interview", "panel"];

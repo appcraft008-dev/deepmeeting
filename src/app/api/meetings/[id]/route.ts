@@ -1,3 +1,4 @@
+import { hasFullResults, meetingAudioExpiresAt, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // When user returns from Stripe with ?paid=1 but webhook forwarding is down,
   // verify the Checkout Session and mark PAID.
   const paidFlag = req.nextUrl.searchParams.get("paid") === "1";
-  if (paidFlag && meeting.payStatus !== "PAID" && meeting.stripeSessionId) {
+  if (paidFlag && !hasFullResults(meeting.payStatus) && meeting.stripeSessionId) {
     try {
       const { default: Stripe } = await import("stripe");
       const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -57,13 +58,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // Enforce paywall at the API layer.
   // NOTE: paying after preview expiration / preview limit is considered invalid; require re-upload.
   const unlocked =
-    meeting.payStatus === "PAID" &&
+    hasFullResults(meeting.payStatus) &&
     meeting.status !== "PREVIEW_EXPIRED" &&
     meeting.status !== "PREVIEW_LIMIT";
 
   const isPreviewMinutes = (meeting.minutes?.minutesJson as { preview?: boolean } | null)?.preview === true;
 
-  const expiresAt = meeting.paidAt ? new Date(meeting.paidAt.getTime() + 7 * 24 * 60 * 60 * 1000) : null;
+  const expiresAt = meetingAudioExpiresAt(meeting);
 
   // During (re)transcribing/repairing, hide transcript to avoid editing stale content.
   // Unpaid users can see preview transcript when available.
@@ -125,7 +126,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const previewExpired =
     (meeting.status === "PREVIEW_EXPIRED") ||
-    (meeting.payStatus !== "PAID" &&
+    (!unlocked &&
       meeting.status === "PREVIEW_DONE" &&
       !meeting.resultEmail &&
       !meeting.userId &&
@@ -139,6 +140,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const safeMeeting = {
     ...meeting,
     unlocked,
+    paymentsEnabled: meetingPaymentsEnabled(),
+    canUpgradePreview: (meetingAudioExpiresAt({ ...meeting, payStatus: "FREE" })?.getTime() ?? 0) > Date.now(),
     previewExpired,
     previewExpiresAt: meeting.previewExpiresAt ? new Date(meeting.previewExpiresAt).toISOString() : null,
     expiresAt: expiresAt ? expiresAt.toISOString() : null,
