@@ -11,8 +11,9 @@ import styles from "./home.module.css";
 
 type CaptureState = "idle" | "requesting" | "recording" | "stopping" | "uploading";
 type AudioSubmission = { file: File; startedAt: Date; recording?: "wav" | "original" };
-type CaptureError = "emptyAudio" | "uploadError" | "unsupported" | "micStopped" | "micDenied" | "micUnavailable";
+type CaptureError = "emptyAudio" | "invalidAudio" | "uploadError" | "unsupported" | "micStopped" | "micDenied" | "micUnavailable";
 
+const audioFileExtension = /\.(aac|aif|aiff|amr|caf|flac|m4a|m4b|mp3|mp4|oga|ogg|opus|wav|webm|wma|3gp)$/i;
 const waveHeights = [10, 15, 11, 24, 31, 23, 38, 51, 42, 64, 54, 38, 69, 82, 45, 59, 32, 54, 43, 21, 31, 18, 12, 15, 8];
 
 const copy = {
@@ -23,7 +24,9 @@ const copy = {
     description: "Record a meeting or upload audio for meeting minutes and a transcript.",
     login: "Sign in",
     back: "Back to home",
-    selectFile: "Choose or drop an audio file",
+    selectFile: "Browse for an audio file",
+    fileLocation: "Find an existing recording in Files or Downloads.",
+    invalidAudio: "Choose an audio file, such as MP3, WAV or M4A.",
     formats: "MP3, WAV, M4A, WebM or OGG",
     microphoneLevel: "Microphone level",
     price: "Free 5-minute preview · €3.99 to unlock a meeting",
@@ -51,7 +54,9 @@ const copy = {
     description: "录制会议或上传录音，自动生成会议纪要和逐字稿。",
     login: "登录",
     back: "返回首页",
-    selectFile: "选择或拖入音频文件",
+    selectFile: "浏览已有录音",
+    fileLocation: "在「文件」或「下载」中找到已录好的音频。",
+    invalidAudio: "请选择 MP3、WAV 或 M4A 等音频文件。",
     formats: "MP3、WAV、M4A、WebM 或 OGG",
     microphoneLevel: "麦克风音量",
     price: "免费预览前 5 分钟 · 每场会议 €3.99 解锁",
@@ -74,7 +79,7 @@ const copy = {
   },
 };
 
-export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) {
+export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnabled: boolean; uploadAccept: string }) {
   const { lang } = useI18n();
   const t = copy[lang];
   const { status: authStatus } = useSession();
@@ -176,6 +181,11 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
   async function submitAudio(submission: AudioSubmission) {
     if (captureRef.current !== "idle") return;
     const { file, startedAt, recording } = submission;
+    if (!recording && !file.type.startsWith("audio/") && !audioFileExtension.test(file.name)) {
+      setFailedUpload(null);
+      setUploadError("invalidAudio");
+      return;
+    }
     if (file.size === 0) {
       setUploadError("emptyAudio");
       return;
@@ -350,8 +360,8 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
               const file = event.dataTransfer.files[0];
               if (file) void submitAudio({ file, startedAt: new Date() });
             }}>
-              {t.selectFile}<small>{t.formats}</small>
-              <input id="upload-audio" className="sr-only" type="file" accept="audio/*,.webm,.m4a,.mp3,.wav,.ogg"
+              {t.selectFile}<small>{t.fileLocation}</small><small>{t.formats}</small>
+              <input id="upload-audio" className="sr-only" type="file" accept={uploadAccept}
                 aria-label={t.selectFile} disabled={capture !== "idle"} onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = "";
