@@ -8,6 +8,8 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 
 import { prisma } from "@/lib/db";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
@@ -61,6 +63,44 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const uploadsDir = path.join(process.cwd(), "data", "uploads");
   const filePath = path.join(uploadsDir, meeting.audioObjectKey);
+
+  if (req.nextUrl.searchParams.get("format") === "mp3") {
+    if (!hasFullResults(meeting.payStatus)) {
+      return NextResponse.json({ error: "full recording unavailable" }, { status: 403 });
+    }
+    if (meeting.status !== "DONE") {
+      return NextResponse.json({ error: "meeting is still processing" }, { status: 409 });
+    }
+    if (!await fs.stat(filePath).catch(() => null)) {
+      return NextResponse.json({ error: "audio not found" }, { status: 404 });
+    }
+
+    const encoder = spawn("ffmpeg", [
+      "-nostdin", "-v", "error", "-i", filePath, "-map", "0:a:0",
+      "-c:a", "libmp3lame", "-q:a", "4", "-f", "mp3", "pipe:1",
+    ], { stdio: ["ignore", "pipe", "ignore"], signal: req.signal });
+    encoder.on("error", (error) => encoder.stdout.destroy(error));
+    encoder.stdout.on("error", () => encoder.kill());
+    encoder.stdout.on("close", () => {
+      if (!encoder.stdout.readableEnded) encoder.kill();
+    });
+    try {
+      await once(encoder.stdout, "readable");
+      if (encoder.stdout.readableLength === 0) throw new Error("No MP3 audio produced");
+    } catch {
+      encoder.kill();
+      return NextResponse.json({ error: "could not encode MP3" }, { status: 422 });
+    }
+
+    const filename = path.parse(meeting.audioFilename).name + ".mp3";
+    return new NextResponse(Readable.toWeb(encoder.stdout) as unknown as ReadableStream, {
+      headers: {
+        "Content-Type": "audio/mpeg",
+        "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(filename),
+        "Cache-Control": "no-store",
+      },
+    });
+  }
 
   const stat = await fs.stat(filePath);
   const size = stat.size;

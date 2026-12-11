@@ -72,7 +72,9 @@ export default function MeetingPage() {
   const searchParams = useSearchParams();
   const paidFlag = searchParams.get("paid") === "1";
   const canceledFlag = searchParams.get("canceled") === "1";
-  const localRecording = searchParams.get("localRecording") === "1";
+  const localRecordingFormat = searchParams.get("localRecording");
+  const savedAsWav = localRecordingFormat === "wav";
+  const localRecording = savedAsWav || localRecordingFormat === "1";
   const path = `/api/meetings/${id}`;
 
   const [meeting, setMeeting] = useState<Meeting | null>(null);
@@ -273,7 +275,8 @@ export default function MeetingPage() {
 
         {localRecording && (
           <RecordingDownload
-            filename={meeting.audioFilename}
+            filename={savedAsWav ? meeting.audioFilename.replace(/\.[^.]+$/, ".wav") : meeting.audioFilename}
+            originalFilename={savedAsWav ? meeting.audioFilename : undefined}
             href={!expired && !overLimit && ((!paid && !meeting.expiresAt) || (meeting.expiresAt && new Date(meeting.expiresAt).getTime() > now))
               ? path + "/audio?download=1" : undefined}
           />
@@ -446,6 +449,7 @@ export default function MeetingPage() {
             <summary>{t("meeting.downloads")}</summary>
             <div className={styles.detailsBody}>
               {audioAvailable ? <div className={styles.actions}>
+                <a className="dm-button" href={`${path}/audio?format=mp3`} download>{tr("Audio (MP3)", "音频（MP3）")}</a>
                 <a className="dm-button" href={`${path}/minutes.docx`} target="_blank" rel="noreferrer">{tr("Minutes (Word)", "纪要（Word）")}</a>
                 <a className="dm-button" href={`${path}/transcript.docx`} target="_blank" rel="noreferrer">{tr("Transcript (Word)", "转写稿（Word）")}</a>
               </div> : <p className="text-sm text-dm-muted">{t("meeting.downloadsExpired")}</p>}

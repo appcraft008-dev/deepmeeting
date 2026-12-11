@@ -6,10 +6,11 @@ import { useSession } from "next-auth/react";
 import { useI18n } from "@/lib/i18n";
 import { Brand } from "./PageFrame";
 import RecordingDownload from "./RecordingDownload";
+import { toRecordingWav } from "@/lib/recordingWav";
 import styles from "./home.module.css";
 
 type CaptureState = "idle" | "requesting" | "recording" | "stopping" | "uploading";
-type AudioSubmission = { file: File; startedAt: Date; recording?: boolean; resultEmail?: string };
+type AudioSubmission = { file: File; startedAt: Date; recording?: "wav" | "original"; resultEmail?: string };
 type CaptureError = "emptyAudio" | "uploadError" | "unsupported" | "micStopped" | "micDenied" | "micUnavailable";
 
 const emailKey = "dm.result-email";
@@ -236,7 +237,7 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
         }
       }
     }
-    if (mounted.current) window.location.href = "/meetings/" + id + (recording ? "?localRecording=1" : "");
+    if (mounted.current) window.location.href = "/meetings/" + id + (recording ? `?localRecording=${recording === "wav" ? "wav" : "1"}` : "");
   }
 
   async function startRecording() {
@@ -272,22 +273,26 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
         setUploadError("micStopped");
         setCaptureState("idle");
       };
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         release();
         const type = (recorder.mimeType || chunks[0]?.type || "audio/webm").split(";")[0];
         const extension = type === "audio/mp4" ? "m4a" : type.split("/")[1];
         const name = `meeting-recording-${startedAt.getTime()}.${extension}`;
         const file = new File(chunks, name, { type });
+        let recording: AudioSubmission["recording"] = "original";
         if (file.size > 0) {
+          const saved = await toRecordingWav(file).catch(() => file);
+          if (!mounted.current) return;
+          if (saved !== file) recording = "wav";
           try {
             if (recordingUrl.current) URL.revokeObjectURL(recordingUrl.current);
-            const href = URL.createObjectURL(file);
+            const href = URL.createObjectURL(saved);
             recordingUrl.current = href;
-            setLocalRecording({ filename: file.name, href });
+            setLocalRecording({ filename: saved.name, href });
 
             const link = document.createElement("a");
             link.href = href;
-            link.download = file.name;
+            link.download = saved.name;
             link.hidden = true;
             document.body.append(link);
             try {
@@ -300,7 +305,7 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
           }
         }
         setCaptureState("idle");
-        void submitAudio({ file, startedAt, recording: true });
+        void submitAudio({ file, startedAt, recording });
       };
       recorder.start();
       recorderRef.current = recorder;
