@@ -15,6 +15,7 @@ try {
   const context = await browser.createBrowserContext({ downloadBehavior: { policy: "allow", downloadPath: directory } });
   const page = await context.newPage();
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.setUserAgent("Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36");
   await page.evaluateOnNewDocument(() => {
     const fetchOriginal = window.fetch;
     window.fetch = async (input, init) => {
@@ -29,6 +30,20 @@ try {
   await page.goto(process.argv[2] || "http://127.0.0.1:4122", { waitUntil: "networkidle0" });
   await page.locator("::-p-aria(Upload audio)").click();
   await page.waitForSelector("#upload-audio");
+  assert.equal(await page.$eval("#upload-audio", (input) => input.accept), "application/octet-stream",
+    "The browser must open a general file browser instead of offering a new recording");
+  const choose = (name, type) => page.$eval("#upload-audio", (input, filename, mime) => {
+    const selection = new DataTransfer();
+    selection.items.add(new File(["fixture"], filename, { type: mime }));
+    input.files = selection.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, name, type);
+  await choose("agenda.pdf", "application/pdf");
+  await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent.includes("Choose an audio file"));
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("fixture.upload")), null);
+  await choose("meeting.m4a", "application/octet-stream");
+  await page.waitForFunction(() => sessionStorage.getItem("fixture.upload") === "meeting.m4a");
+
   await page.locator("::-p-aria(Back to home)").click();
   await page.locator("::-p-aria(Start recording)").click();
   await page.waitForFunction(() => document.body.textContent.includes("Stop recording"));
