@@ -54,6 +54,6 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git --redact --log-opts="$BASE..$HEAD" .
       - uses: ./.github/actions/verify-release
         if: steps.source.outputs.changed == 'true'
-      - name: Verified release ${{ steps.source.outputs.fingerprint }}
+      - name: Verified PR ${{ github.event.pull_request.number }} release ${{ steps.source.outputs.fingerprint }}
         if: steps.source.outputs.changed == 'true'
         run: echo "Full checks passed for the merged PR source."
