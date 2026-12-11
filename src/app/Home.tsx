@@ -18,6 +18,7 @@ const waveHeights = [10, 15, 11, 24, 31, 23, 38, 51, 42, 64, 54, 38, 69, 82, 45,
 const copy = {
   en: {
     myMeetings: "My meetings",
+    lastMeeting: "Open last meeting",
     title: ["Turn conversations", "into meeting notes."],
     description: "Record a meeting or upload audio for meeting minutes and a transcript.",
     login: "Sign in",
@@ -45,6 +46,7 @@ const copy = {
   },
   zh: {
     myMeetings: "我的会议",
+    lastMeeting: "查看上次会议",
     title: ["把讨论留在", "会议纪要里。"],
     description: "录制会议或上传录音，自动生成会议纪要和逐字稿。",
     login: "登录",
@@ -82,6 +84,7 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
   const [uploadError, setUploadError] = useState<CaptureError | null>(null);
   const [failedUpload, setFailedUpload] = useState<AudioSubmission | null>(null);
   const [localRecording, setLocalRecording] = useState<{ filename: string; href: string } | null>(null);
+  const [lastMeeting, setLastMeeting] = useState<{ id: string; title: string } | null>(null);
   const [uploadView, setUploadView] = useState(false);
   const [level, setLevel] = useState(0);
 
@@ -125,20 +128,15 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
   }, [capture]);
 
   useEffect(() => {
-    if (authStatus !== "authenticated") return;
-    const guestClaimStorage = "dm_claimed_guest_meetings_v1";
-
-    async function claimGuestMeetings() {
-      try {
-        if (window.localStorage.getItem(guestClaimStorage) === "1") return;
-        const res = await fetch("/api/auth/claim-guest", { method: "POST" });
-        if (res.ok) window.localStorage.setItem(guestClaimStorage, "1");
-      } catch {
-        // Guest claims are best-effort.
-      }
-    }
-
-    void claimGuestMeetings();
+    const controller = new AbortController();
+    fetch("/api/meetings?latest=1", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json() as { meetings: { id: string; title: string }[] };
+        if (!controller.signal.aborted) setLastMeeting(data.meetings[0] ?? null);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
   }, [authStatus]);
 
   function stopMeter() {
@@ -395,6 +393,10 @@ export default function Home({ paymentsEnabled }: { paymentsEnabled: boolean }) 
                 onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{t.upload}</a>
             </div>
             {feedback}
+            {lastMeeting && capture === "idle" && <div className={styles.recent}>
+              <Link className="dm-link" href={`/meetings/${lastMeeting.id}`}>{t.lastMeeting}</Link>
+              <span>{lastMeeting.title}</span>
+            </div>}
             {paymentsEnabled && <p className={styles.price}>{t.price}</p>}
           </section>
         </main>

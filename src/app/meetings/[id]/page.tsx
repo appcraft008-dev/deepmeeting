@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useParams, useSearchParams } from "next/navigation";
 import { PageFrame, StatusPanel } from "../../PageFrame";
 import RecordingDownload from "../../RecordingDownload";
+import MeetingSave from "../../MeetingSave";
 import { attendeesDisplayString } from "@/lib/attendees";
 import { useI18n } from "@/lib/i18n";
 import type { MinutesJson } from "@/lib/minutesModes";
@@ -19,6 +20,9 @@ import styles from "./result.module.css";
 type Meeting = MeetingMetadata & {
   id: string;
   status: string;
+  canSave: boolean;
+  saved: boolean;
+  signedIn: boolean;
   payStatus?: string;
   paymentsEnabled: boolean;
   canUpgradePreview: boolean;
@@ -266,6 +270,14 @@ export default function MeetingPage() {
             {ready && <span className={styles.status}>{fullReady ? tr("Full results", "完整结果") : tr("Free preview", "免费预览")}</span>}
           </div>
           <h1>{meeting.title}</h1>
+          {ready && meeting.canSave && (
+            <div className="mt-4 grid justify-items-start gap-2">
+              <MeetingSave key={meeting.id + String(meeting.signedIn)} meetingId={meeting.id} signedIn={meeting.signedIn}
+                openOnReturn={searchParams.get("save") === "1"} onSaved={() => { void refresh(); }} />
+              <p className="text-sm text-dm-muted">{tr("Save it to find this meeting on another device.", "保存后，换手机或电脑也能找回。")}</p>
+            </div>
+          )}
+          {ready && meeting.saved && <p className="mt-2 text-sm text-dm-muted">{tr("Saved to my meetings", "已保存到我的会议")}</p>}
         </header>
 
         {loadError && <p className="dm-alert text-sm" role="alert">{tr("Couldn’t refresh this meeting.", "无法刷新会议。")} <button type="button" className="dm-link" onClick={refresh}>{tr("Try again", "重试")}</button></p>}

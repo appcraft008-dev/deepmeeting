@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
+import { startFixtureMailbox, verifyMeetingRecovery } from "./meeting-recovery-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 const origin = "http://127.0.0.1:4122";
@@ -29,6 +30,10 @@ globalThis.fetch = async (input, init) => {
   }
   throw new Error("Unexpected network request in staging fixture.");
 };
+
+const mailbox = await startFixtureMailbox();
+process.env.EMAIL_SERVER = mailbox.address;
+process.env.EMAIL_FROM = "DeepMeeting test <test@example.test>";
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "4122"], { stdio: "inherit" });
 try {
@@ -100,9 +105,11 @@ try {
   const original = await fetch(origin + "/api/meetings/" + id + "/audio?download=1", { headers: { cookie } });
   assert.match(original.headers.get("content-disposition"), /^attachment/);
   assert.deepEqual(Buffer.from(await original.arrayBuffer()), audio);
+  if (!paymentsEnabled) await verifyMeetingRecovery({ origin, guestCookie: cookie, meetingId: id, messages: mailbox.messages, audio });
   console.log(`PASS real upload and byte-identical download with ${paymentsEnabled ? "paid-mode preview" : "full free transcript and minutes with checkout disabled"} (isolated provider fixtures)`);
 } finally {
   server.kill();
+  mailbox.close();
   const { prisma } = require("../src/lib/db.ts");
   await prisma.$disconnect();
 }

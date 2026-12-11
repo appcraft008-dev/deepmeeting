@@ -173,14 +173,21 @@ export async function GET(req: NextRequest) {
 
     const includeArchived = req.nextUrl.searchParams.get("includeArchived") === "1";
 
-    const whereBase = userId
-      ? { OR: [{ userId }, ...(email ? [{ resultEmail: email }] : [])] }
-      : guestId ? { guestId, userId: null } : { id: "__none__" };
-    const where = includeArchived ? whereBase : { ...whereBase, archivedAt: null };
+    const latestOnly = req.nextUrl.searchParams.get("latest") === "1";
+    const access = [
+      ...(userId ? [{ userId }] : []),
+      ...(email ? [{ resultEmail: email }] : []),
+      ...(guestId ? [{ guestId, userId: null }] : []),
+    ];
+    const where = {
+      ...(access.length ? { OR: access } : { id: "__none__" }),
+      ...(!includeArchived || latestOnly ? { archivedAt: null } : {}),
+    };
 
     const meetings = await prisma.meeting.findMany({
       where,
       orderBy: { createdAt: "desc" },
+      ...(latestOnly ? { take: 1 } : {}),
       select: {
         id: true,
         title: true,
@@ -189,10 +196,18 @@ export async function GET(req: NextRequest) {
         archivedAt: true,
         payStatus: true,
         resultEmail: true,
+        userId: true,
+        guestId: true,
       },
     });
 
-    return NextResponse.json({ meetings });
+    return NextResponse.json({
+      meetings: meetings.map(({ userId: owner, guestId: browser, ...meeting }) => ({
+        ...meeting,
+        saved: !!owner && owner === userId,
+        canSave: !owner && !!guestId && guestId === browser && (!userId || !meeting.resultEmail || meeting.resultEmail === email),
+      })),
+    });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("GET /api/meetings failed", e);

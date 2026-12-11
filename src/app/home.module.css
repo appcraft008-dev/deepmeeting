@@ -90,3 +90,6 @@
   .capture { grid-template-columns: 1fr 1fr; gap: clamp(2rem, 7vw, 6rem); min-height: min(68svh, 36rem); }
   .task { padding-top: 3.5rem; }
 }
+
+.recent { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .65rem; margin-top: .75rem; font-size: .85rem; }
+.recent span { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }

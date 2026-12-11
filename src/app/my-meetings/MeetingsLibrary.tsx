@@ -3,7 +3,8 @@
 import { hasFullResults } from "@/lib/meetingPayments";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import MeetingSave from "../MeetingSave";
 import { useI18n } from "@/lib/i18n";
 
 type MeetingRow = {
@@ -13,17 +14,23 @@ type MeetingRow = {
   createdAt: string;
   archivedAt: string | null;
   payStatus: string;
+  saved: boolean;
+  canSave: boolean;
 };
 
 const labels = {
   en: {
     title: "My Meetings", signOut: "Sign out", newMeeting: "New meeting", loading: "Loading meetings…",
+    signIn: "Sign in", browserMeetings: "Meetings on this browser", keepMeetings: "Sign in to find your saved meetings on other devices.",
+    savedMeetings: "Saved to your account",
     loadError: "Could not load your meetings.", retry: "Try again", empty: "Your meetings will appear here when you record or upload audio.",
     archived: "Archived", ready: "Ready", preview: "Preview ready", expired: "Preview expired", processing: "Processing", failed: "Needs attention",
     previewUnavailable: "Preview unavailable", preparing: "Preparing full results",
   },
   zh: {
     title: "我的会议", signOut: "退出登录", newMeeting: "新会议", loading: "正在加载会议…",
+    signIn: "登录", browserMeetings: "此浏览器的会议", keepMeetings: "登录后，可在其他设备找回已保存的会议。",
+    savedMeetings: "已保存到账号",
     loadError: "无法加载你的会议。", retry: "重试", empty: "录制或上传音频后，你的会议会显示在这里。",
     archived: "已归档", ready: "已完成", preview: "可查看预览", expired: "预览已过期", processing: "正在处理", failed: "处理失败",
     previewUnavailable: "无法预览", preparing: "正在生成完整结果",
@@ -41,45 +48,50 @@ function statusLabel(meeting: MeetingRow, copy: (typeof labels)[keyof typeof lab
   return copy.processing;
 }
 
-export default function MeetingsLibrary({ email }: { email?: string | null }) {
+export default function MeetingsLibrary({ email, signedIn, openSave }: { email?: string | null; signedIn: boolean; openSave: boolean }) {
   const { lang } = useI18n();
   const copy = labels[lang];
   const [rows, setRows] = useState<MeetingRow[] | "error" | null>(null);
   const date = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { dateStyle: "medium" });
 
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch("/api/meetings?includeArchived=1", { cache: "no-store", signal });
+      if (!response.ok) throw new Error("Could not load meetings");
+      const result = await response.json() as { meetings: MeetingRow[] };
+      if (!signal?.aborted) setRows(result.meetings);
+    } catch {
+      if (!signal?.aborted) setRows("error");
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
-    const { signal } = controller;
-
-    async function load() {
-      await fetch("/api/auth/claim-guest", { method: "POST", signal }).catch(() => undefined);
-      if (signal.aborted) return;
-      try {
-        const response = await fetch("/api/meetings?includeArchived=1", { cache: "no-store", signal });
-        if (!response.ok) throw new Error("Could not load meetings");
-        const result = await response.json() as { meetings: MeetingRow[] };
-        if (!signal.aborted) setRows(result.meetings);
-      } catch {
-        if (!signal.aborted) setRows("error");
-      }
-    }
-
-    void load();
+    void load(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [load]);
 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1>{copy.title}</h1>
-          {email ? <p className="mt-2 break-all text-sm text-dm-muted">{email}</p> : null}
+          <p className="mt-2 break-all text-sm text-dm-muted">{email || copy.browserMeetings}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link className="dm-primary" href="/">{copy.newMeeting}</Link>
-          <button className="dm-button" type="button" onClick={() => signOut({ callbackUrl: "/" })}>{copy.signOut}</button>
+          {signedIn
+            ? <button className="dm-button" type="button" onClick={() => signOut({ callbackUrl: "/" })}>{copy.signOut}</button>
+            : <Link className="dm-button" href="/signin?callbackUrl=%2Fmy-meetings">{copy.signIn}</Link>}
         </div>
       </div>
+
+      {Array.isArray(rows) && rows.some(meeting => meeting.canSave) && (
+        <div className="grid justify-items-start gap-2">
+          <p className="text-sm text-dm-muted">{copy.keepMeetings}</p>
+          <MeetingSave signedIn={signedIn} openOnReturn={openSave} onSaved={() => { void load(); }} />
+        </div>
+      )}
 
       {rows === null ? <p className="dm-panel text-dm-muted" role="status">{copy.loading}</p>
         : rows === "error" ? (
@@ -97,7 +109,11 @@ export default function MeetingsLibrary({ email }: { email?: string | null }) {
                       <p className="break-words font-medium">{meeting.title}</p>
                       <time className="mt-1 block text-sm text-dm-muted" dateTime={meeting.createdAt}>{date.format(new Date(meeting.createdAt))}</time>
                     </div>
-                    <span className="dm-meeting-state">{statusLabel(meeting, copy)}</span>
+                    <div className="grid justify-items-start gap-1">
+                      <span className="dm-meeting-state">{statusLabel(meeting, copy)}</span>
+                      {signedIn && meeting.saved && <span className="text-xs text-dm-muted">{copy.savedMeetings}</span>}
+                      {signedIn && meeting.canSave && <span className="text-xs text-dm-muted">{copy.browserMeetings}</span>}
+                    </div>
                   </Link>
                 </li>
               ))}

@@ -39,6 +39,7 @@ function cleanText(s: string) {
   return s
     .replace(/\s+([,.;:!?])/g, "$1")
     .replace(/\s+(。|，|、|！|？|：|；)/g, "$1")
+    .replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, "")
     .replace(/\s+/g, " ")
     .trim();
 }

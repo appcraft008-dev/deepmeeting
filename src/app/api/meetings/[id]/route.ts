@@ -9,7 +9,8 @@ import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
 
-  if (!await requireMeetingAccess(req, id)) {
+  const access = await requireMeetingAccess(req, id);
+  if (!access) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
@@ -137,8 +138,14 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     transcriptView = null;
   }
 
+  const { guestId, ...meetingDetails } = meeting;
+  const canSave = !meeting.userId && !!access.guestId && access.guestId === guestId &&
+    (!access.userId || !meeting.resultEmail || meeting.resultEmail === access.email);
   const safeMeeting = {
-    ...meeting,
+    ...meetingDetails,
+    canSave,
+    saved: !!access.userId && access.userId === meeting.userId,
+    signedIn: !!access.userId && !!access.email,
     unlocked,
     paymentsEnabled: meetingPaymentsEnabled(),
     canUpgradePreview: (meetingAudioExpiresAt({ ...meeting, payStatus: "FREE" })?.getTime() ?? 0) > Date.now(),
