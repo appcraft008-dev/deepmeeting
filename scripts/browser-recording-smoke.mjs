@@ -17,6 +17,26 @@ try {
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await page.setUserAgent("Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36");
   await page.evaluateOnNewDocument(() => {
+    const wakeLock = { requests: 0, releases: 0, current: null };
+    window.recordingWakeLock = wakeLock;
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        async request(type) {
+          if (type !== "screen") throw new Error("Expected a screen wake lock");
+          wakeLock.requests++;
+          const lock = new EventTarget();
+          lock.released = false;
+          lock.release = async () => {
+            if (lock.released) return;
+            lock.released = true;
+            wakeLock.releases++;
+            lock.dispatchEvent(new Event("release"));
+          };
+          wakeLock.current = lock;
+          return lock;
+        },
+      },
+    });
     const fetchOriginal = window.fetch;
     window.fetch = async (input, init) => {
       if (input === "/api/meetings" && init?.method === "POST") {
@@ -45,11 +65,22 @@ try {
   await page.waitForFunction(() => sessionStorage.getItem("fixture.upload") === "meeting.m4a");
 
   await page.locator("::-p-aria(Back to home)").click();
+  assert.equal(await page.evaluate(() => window.recordingWakeLock.requests), 0);
   await page.locator("::-p-aria(Start recording)").click();
-  await page.waitForFunction(() => document.body.textContent.includes("Stop recording"));
+  await page.waitForFunction(() => document.body.textContent.includes("The screen will stay awake"));
+  await page.evaluate(async () => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await window.recordingWakeLock.current.release();
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForFunction(() => window.recordingWakeLock.requests === 2
+    && document.body.textContent.includes("Part of this recording may be silent"));
   await delay(800);
   await page.locator("::-p-aria(Stop recording)").click();
   await page.waitForFunction(() => document.body.textContent.includes("Retry upload"));
+  assert.equal(await page.evaluate(() => window.recordingWakeLock.releases), 2);
   const uploaded = await page.evaluate(() => sessionStorage.getItem("fixture.upload"));
   assert.match(uploaded, /\.webm$/, "The original browser recording should still be submitted");
   const wavName = uploaded.replace(/\.webm$/, ".wav");

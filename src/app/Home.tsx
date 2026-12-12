@@ -29,6 +29,9 @@ const copy = {
     invalidAudio: "Choose an audio file, such as MP3, WAV or M4A.",
     formats: "MP3, WAV, M4A, WebM or OGG",
     microphoneLevel: "Microphone level",
+    keepScreenOn: "Keep this page open and leave your screen on while recording.",
+    screenStaysOn: "The screen will stay awake while this page is open. Avoid locking your phone.",
+    recordingInterrupted: "Part of this recording may be silent. Check the microphone level as you speak.",
     price: "Free 5-minute preview · €3.99 to unlock a meeting",
     start: "Start recording",
     stop: "Stop recording",
@@ -59,6 +62,9 @@ const copy = {
     invalidAudio: "请选择 MP3、WAV 或 M4A 等音频文件。",
     formats: "MP3、WAV、M4A、WebM 或 OGG",
     microphoneLevel: "麦克风音量",
+    keepScreenOn: "录音期间请保持屏幕点亮，并停留在此页面。",
+    screenStaysOn: "录音期间页面会保持亮屏，请勿手动锁屏。",
+    recordingInterrupted: "部分录音可能没有声音。请说句话，确认麦克风音量条有反应。",
     price: "免费预览前 5 分钟 · 每场会议 €3.99 解锁",
     start: "开始录音",
     stop: "停止录音",
@@ -92,6 +98,8 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
   const [lastMeeting, setLastMeeting] = useState<{ id: string; title: string } | null>(null);
   const [uploadView, setUploadView] = useState(false);
   const [level, setLevel] = useState(0);
+  const [screenAwake, setScreenAwake] = useState(false);
+  const [recordingInterrupted, setRecordingInterrupted] = useState(false);
 
   const captureRef = useRef<CaptureState>("idle");
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -130,6 +138,55 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
     if (capture !== "recording") return;
     const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000)), 250);
     return () => window.clearInterval(timer);
+  }, [capture]);
+
+  useEffect(() => {
+    if (capture !== "recording") return;
+    const track = recorderRef.current?.stream.getAudioTracks()[0];
+    let active = true;
+    let requesting = false;
+    let lock: WakeLockSentinel | undefined;
+
+    const markInterruption = () => setRecordingInterrupted(true);
+    async function keepScreenAwake() {
+      if (!navigator.wakeLock || document.hidden || requesting || (lock && !lock.released)) return;
+      requesting = true;
+      try {
+        const acquired = await navigator.wakeLock.request("screen");
+        if (!active || document.hidden) {
+          await acquired.release();
+          return;
+        }
+        lock = acquired;
+        setScreenAwake(!acquired.released);
+        acquired.addEventListener("release", () => {
+          if (active && lock === acquired) setScreenAwake(false);
+        }, { once: true });
+      } catch {
+        if (active) setScreenAwake(false);
+      } finally {
+        requesting = false;
+      }
+    }
+
+    function handleVisibility() {
+      if (document.hidden) {
+        markInterruption();
+      } else {
+        void keepScreenAwake();
+      }
+    }
+
+    track?.addEventListener("mute", markInterruption);
+    if (track?.muted) markInterruption();
+    document.addEventListener("visibilitychange", handleVisibility);
+    handleVisibility();
+    return () => {
+      active = false;
+      track?.removeEventListener("mute", markInterruption);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      void lock?.release().catch(() => undefined);
+    };
   }, [capture]);
 
   useEffect(() => {
@@ -293,6 +350,8 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
       startedAtRef.current = startedAt.getTime();
       setElapsed(0);
       setLevel(0);
+      setScreenAwake(false);
+      setRecordingInterrupted(false);
       startMeter(stream);
       setCaptureState("recording");
     } catch (error) {
@@ -381,6 +440,8 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
               {t.microphoneLevel}
               <meter min={0} max={100} value={level} />
             </label>
+            {isRecording && <p className={styles.status}>{screenAwake ? t.screenStaysOn : t.keepScreenOn}</p>}
+            {recordingInterrupted && <p className={styles.error} role="status">{t.recordingInterrupted}</p>}
             <button type="button" className={`dm-primary ${styles.stop}`} disabled={!isRecording} onClick={toggleRecording}>
               <span className={styles.stopMark} aria-hidden="true" />{t.stop}
             </button>
