@@ -10,6 +10,7 @@ import type { RepairReport, WordPatch } from "../lib/transcriptRepair";
 import { attendeesDisplayString } from "../lib/attendees";
 import { shouldUseChunkedAsr, validateTranscriptCompleteness } from "../lib/transcriptQualityGate";
 import { deliverNextMeetingEmail } from "../lib/meetingDelivery";
+import { assemblyAiModel, transcribeWithAssemblyAi } from "../lib/assemblyAi";
 
 const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
@@ -212,13 +213,15 @@ export async function processOnce() {
     const hasPreviewMinutes = (next.minutes?.minutesJson as { preview?: boolean } | null)?.preview === true;
     const hasPartialMinutes = (next.minutes?.minutesJson as { partialTranscript?: boolean } | null)?.partialTranscript === true;
     const needsMinutes = next.status !== "RETRANSCRIBE_REQUESTED" || !next.minutes || hasPreviewMinutes || hasPartialMinutes;
-    const useChunkedAsr = !fullAccess || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
-      asrMode,
+    const useAssemblyAi = asrMode === "assemblyai" && fullAccess && next.asrOutputLang === "auto"
+      && next.status !== "PREVIEW_DONE" && !hasPreviewMinutes;
+    const useChunkedAsr = useAssemblyAi || !fullAccess || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
+      asrMode: asrMode === "assemblyai" ? "deepgram" : asrMode,
       durationSec: audioDurationSec,
       paid: fullAccess,
     });
 
-    // Chunked OpenAI ASR: explicit whisper mode, or accuracy-first long paid audio.
+    // The full-file AssemblyAI path uses the same transcript and minutes workflow as chunked OpenAI.
     if (useChunkedAsr) {
       // We may need transcript metadata (e.g. previewSec) for paid continuation.
       const meetingFull = await prisma.meeting.findUnique({ where: { id: next.id }, include: { transcript: true } });
@@ -228,15 +231,11 @@ export async function processOnce() {
       const prevWordPatches = Array.isArray(prevRaw?.wordPatches) ? (prevRaw!.wordPatches as unknown[]) : [];
 
       const t0 = Date.now();
-      const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
-      const { openaiTranscribeVerbose, openaiTranslateToEnglishVerbose } = await import("../lib/openaiAudio");
-      const { pseudoWordsFromText } = await import("../lib/pseudoWords");
-      const { deepgramTranscribe } = await import("../lib/deepgram");
-      const { speakerTurnsFromDeepgram, speakerForRange } = await import("../lib/diarizeFromDeepgram");
+      const provider = useAssemblyAi ? assemblyAiModel : "openai+deepgram-diarize";
 
       const dur = audioDurationSec;
       const maxAudioSec = Number(process.env.WHISPER_FULL_MAX_AUDIO_SEC || 12 * 60 * 60);
-      if (dur > maxAudioSec) throw new Error(`whisper-only refused: audio too long ${dur.toFixed(1)}s > ${maxAudioSec}s`);
+      if (dur > maxAudioSec) throw new Error(`${provider} refused: audio too long ${dur.toFixed(1)}s > ${maxAudioSec}s`);
 
       // Unpaid jobs generate both outputs from the preview audio only.
       const previewSec = Number(process.env.PREVIEW_TRANSCRIPT_SEC || 300);
@@ -274,28 +273,9 @@ export async function processOnce() {
 
       const targetDur = fullAccess ? dur : Math.min(dur, previewSec);
 
-      const chunkSec = Number(process.env.WHISPER_FULL_CHUNK_SEC || 150);
-
-      // Paid continuation: if we already produced a preview transcript, continue from previewSec
-      // instead of re-transcribing the first 5 minutes.
-      const continueFromSec = fullAccess && prevRaw?.preview && prevPreviewSec !== null ? Math.min(prevPreviewSec, targetDur) : 0;
-      const remainingDur = Math.max(0, targetDur - continueFromSec);
-      const chunks = Math.max(1, Math.ceil(remainingDur / chunkSec));
-      const concurrency = Math.max(1, Number(process.env.WHISPER_FULL_CONCURRENCY || 4));
-
-      const budgetOpenAiSec = Number(process.env.REPAIR_BUDGET_MAX_OPENAI_SEC || 12 * 60 * 60);
-      // Pre-check budget to keep concurrency logic simple.
-      if (targetDur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${targetDur.toFixed(1)}s > ${budgetOpenAiSec}s`);
-      let sentSec = 0;
-
-      let outputLang = String(next.asrOutputLang || "en").trim().toLowerCase() || "en";
-      if (outputLang !== "en" && outputLang !== "auto") outputLang = "auto";
-
-      // If user selected a target language, we may need to translate.
-      // - outputLang="auto" => keep original language (auto-detect)
-      // - outputLang="en" => use /audio/translations (English)
-      // - otherwise => force transcription language (best-effort)
-      const lang = outputLang === "auto" ? undefined : outputLang === "en" ? undefined : outputLang;
+      // Existing paid preview jobs continue with their original pipeline and preserve edits.
+      const continueFromSec = !useAssemblyAi && fullAccess && prevRaw?.preview && prevPreviewSec !== null
+        ? Math.min(prevPreviewSec, targetDur) : 0;
 
       type Seg = { startSec: number; endSec: number; speakerRaw: string; text: string };
       type Word = { start: number; end: number; word?: string; punctuated_word?: string; speaker?: number };
@@ -308,101 +288,128 @@ export async function processOnce() {
       const baseSegs = continueFromSec > 0 ? (prevSegments as unknown as Seg[]) : [];
       const basePatches = continueFromSec > 0 ? (prevWordPatches as unknown as WordPatch[]) : [];
 
-      // Speaker diarization (Deepgram): best-effort. We only use it for speaker labels.
-      let speakerTurns: Array<{ fromSec: number; toSec: number; speaker: string }> = [];
-      try {
-        const buf = targetDur < dur
-          ? await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: 0, toSec: targetDur })
-          : await fs.readFile(filePath);
-        console.log(`[worker] whisper-only diarize via deepgram...`);
-        const dg = await deepgramTranscribe(buf);
-        speakerTurns = speakerTurnsFromDeepgram(dg);
-        console.log(`[worker] whisper-only diarize ok turns=${speakerTurns.length}`);
-      } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
-        console.log(`[worker] whisper-only diarize skipped error=${msg.slice(0, 160)}`);
-        speakerTurns = [];
-      }
-
-      console.log(
-        `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s continueFromSec=${continueFromSec.toFixed(1)} fullAccess=${fullAccess} outputLang=${outputLang} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
-      );
+      let diarized: boolean;
+      let sentSec = 0;
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
+      if (useAssemblyAi) {
+        const transcription = await transcribeWithAssemblyAi(filePath, targetDur);
+        diarized = transcription.diarized;
+        sentSec = targetDur;
+        outSegs.push(...transcription.segments);
+        if (transcription.words.length) {
+          outPatches.push({ fromSec: 0, toSec: targetDur, words: transcription.words, source: provider });
+        }
+      } else {
+        const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
+        const { openaiTranscribeVerbose, openaiTranslateToEnglishVerbose } = await import("../lib/openaiAudio");
+        const { pseudoWordsFromText } = await import("../lib/pseudoWords");
+        const { deepgramTranscribe } = await import("../lib/deepgram");
+        const { speakerTurnsFromDeepgram, speakerForRange } = await import("../lib/diarizeFromDeepgram");
+        const chunkSec = Number(process.env.WHISPER_FULL_CHUNK_SEC || 150);
+        const remainingDur = Math.max(0, targetDur - continueFromSec);
+        const chunks = Math.max(1, Math.ceil(remainingDur / chunkSec));
+        const concurrency = Math.max(1, Number(process.env.WHISPER_FULL_CONCURRENCY || 4));
+        const budgetOpenAiSec = Number(process.env.REPAIR_BUDGET_MAX_OPENAI_SEC || 12 * 60 * 60);
+        if (targetDur > budgetOpenAiSec) throw new Error(`whisper-only budget exceeded: dur=${targetDur.toFixed(1)}s > ${budgetOpenAiSec}s`);
+        const outputLang = String(next.asrOutputLang || "en").trim().toLowerCase() || "en";
 
-      const results: Array<
-        | null
-        | {
-            from: number;
-            to: number;
-            segs: Array<{ startSec: number; endSec: number; text: string }>;
-          }
-      > = Array.from({ length: chunks }).map(() => null);
+        // Speaker diarization (Deepgram): best-effort. We only use it for speaker labels.
+        let speakerTurns: Array<{ fromSec: number; toSec: number; speaker: string }> = [];
+        try {
+          const buf = targetDur < dur
+            ? await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: 0, toSec: targetDur })
+            : await fs.readFile(filePath);
+          console.log(`[worker] whisper-only diarize via deepgram...`);
+          const dg = await deepgramTranscribe(buf);
+          speakerTurns = speakerTurnsFromDeepgram(dg);
+          console.log(`[worker] whisper-only diarize ok turns=${speakerTurns.length}`);
+        } catch (e: unknown) {
+          const msg = e instanceof Error ? e.message : String(e);
+          console.log(`[worker] whisper-only diarize skipped error=${msg.slice(0, 160)}`);
+          speakerTurns = [];
+        }
 
-      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-      const transcribeWithRetry = async (wav: Buffer, attemptMax = 3) => {
-        let lastErr: unknown = null;
-        for (let a = 1; a <= attemptMax; a++) {
-          try {
-            if (outputLang === "en") {
-              return await openaiTranslateToEnglishVerbose({ audioWav: wav });
+        console.log(
+          `[worker] whisper-only start dur=${dur.toFixed(1)}s targetDur=${targetDur.toFixed(1)}s continueFromSec=${continueFromSec.toFixed(1)} fullAccess=${fullAccess} outputLang=${outputLang} chunkSec=${chunkSec}s chunks=${chunks} concurrency=${concurrency}`,
+        );
+
+        const results: Array<
+          | null
+          | {
+              from: number;
+              to: number;
+              segs: Array<{ startSec: number; endSec: number; text: string }>;
             }
-            return await openaiTranscribeVerbose({ audioWav: wav, language: lang });
-          } catch (e: unknown) {
-            lastErr = e;
-            const msg = e instanceof Error ? e.message : String(e);
-            // Retry on rate limit / transient server errors.
-            const retryable = /\b429\b/.test(msg) || /\b5\d\d\b/.test(msg) || /fetch failed/i.test(msg);
-            if (!retryable || a === attemptMax) throw e;
-            const backoff = 600 * Math.pow(2, a - 1) + Math.floor(Math.random() * 250);
-            console.log(`[worker] whisper-only retry a=${a}/${attemptMax} backoffMs=${backoff} err=${msg.slice(0, 120)}`);
-            await sleep(backoff);
+        > = Array.from({ length: chunks }).map(() => null);
+
+        const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+        const transcribeWithRetry = async (wav: Buffer, attemptMax = 3) => {
+          let lastErr: unknown = null;
+          for (let a = 1; a <= attemptMax; a++) {
+            try {
+              if (outputLang === "en") {
+                return await openaiTranslateToEnglishVerbose({ audioWav: wav });
+              }
+              return await openaiTranscribeVerbose({ audioWav: wav });
+            } catch (e: unknown) {
+              lastErr = e;
+              const msg = e instanceof Error ? e.message : String(e);
+              // Retry on rate limit / transient server errors.
+              const retryable = /\b429\b/.test(msg) || /\b5\d\d\b/.test(msg) || /fetch failed/i.test(msg);
+              if (!retryable || a === attemptMax) throw e;
+              const backoff = 600 * Math.pow(2, a - 1) + Math.floor(Math.random() * 250);
+              console.log(`[worker] whisper-only retry a=${a}/${attemptMax} backoffMs=${backoff} err=${msg.slice(0, 120)}`);
+              await sleep(backoff);
+            }
           }
-        }
-        throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
-      };
+          throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+        };
 
-      let nextIdx = 0;
-      const runOne = async () => {
-        for (;;) {
-          const i = nextIdx++;
-          if (i >= chunks) return;
-          const from = continueFromSec + i * chunkSec;
-          const to = Math.min(targetDur, continueFromSec + (i + 1) * chunkSec);
-          const sec = Math.max(0, to - from);
-          if (sec <= 0.1) {
-            results[i] = { from, to, segs: [] };
-            continue;
+        let nextIdx = 0;
+        const runOne = async () => {
+          for (;;) {
+            const i = nextIdx++;
+            if (i >= chunks) return;
+            const from = continueFromSec + i * chunkSec;
+            const to = Math.min(targetDur, continueFromSec + (i + 1) * chunkSec);
+            const sec = Math.max(0, to - from);
+            if (sec <= 0.1) {
+              results[i] = { from, to, segs: [] };
+              continue;
+            }
+
+            const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: from, toSec: to, loudnorm: true, seekMode: "fast" });
+            const oai = await transcribeWithRetry(wav, 3);
+
+            const segs = (oai.segments.length
+              ? oai.segments
+              : [{ startSec: 0, endSec: Math.max(0.1, sec), text: oai.text }])
+              .filter((s) => s.text)
+              .map((s) => ({ startSec: s.startSec + from, endSec: Math.max(s.endSec + from, s.startSec + from + 0.1), text: s.text }));
+
+            results[i] = { from, to, segs };
+
+            // approximate progress
+            sentSec = Math.min(dur, sentSec + sec);
+            if ((i + 1) % 5 === 1) console.log(`[worker] whisper-only chunk ${i + 1}/${chunks} sentSec~=${sentSec.toFixed(1)}`);
           }
+        };
 
-          const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: from, toSec: to, loudnorm: true, seekMode: "fast" });
-          const oai = await transcribeWithRetry(wav, 3);
+        await Promise.all(Array.from({ length: concurrency }).map(() => runOne()));
 
-          const segs = (oai.segments.length
-            ? oai.segments
-            : [{ startSec: 0, endSec: Math.max(0.1, sec), text: oai.text }])
-            .filter((s) => s.text)
-            .map((s) => ({ startSec: s.startSec + from, endSec: Math.max(s.endSec + from, s.startSec + from + 0.1), text: s.text }));
-
-          results[i] = { from, to, segs };
-
-          // approximate progress
-          sentSec = Math.min(dur, sentSec + sec);
-          if ((i + 1) % 5 === 1) console.log(`[worker] whisper-only chunk ${i + 1}/${chunks} sentSec~=${sentSec.toFixed(1)}`);
+        for (const r of results) {
+          if (!r) continue;
+          const wordsChunk: Word[] = [];
+          for (const s of r.segs) {
+            const sp = speakerForRange(speakerTurns, s.startSec, s.endSec);
+            outSegs.push({ startSec: s.startSec, endSec: s.endSec, speakerRaw: sp, text: s.text });
+            const pw = pseudoWordsFromText({ text: s.text, fromSec: s.startSec, toSec: s.endSec, speaker: 0 });
+            for (const w of pw) wordsChunk.push(w as unknown as Word);
+          }
+          if (wordsChunk.length) outPatches.push({ fromSec: r.from, toSec: r.to, words: wordsChunk, source: "whisper-full" });
         }
-      };
 
-      await Promise.all(Array.from({ length: concurrency }).map(() => runOne()));
-
-      for (const r of results) {
-        if (!r) continue;
-        const wordsChunk: Word[] = [];
-        for (const s of r.segs) {
-          const sp = speakerForRange(speakerTurns, s.startSec, s.endSec);
-          outSegs.push({ startSec: s.startSec, endSec: s.endSec, speakerRaw: sp, text: s.text });
-          const pw = pseudoWordsFromText({ text: s.text, fromSec: s.startSec, toSec: s.endSec, speaker: 0 });
-          for (const w of pw) wordsChunk.push(w as unknown as Word);
-        }
-        if (wordsChunk.length) outPatches.push({ fromSec: r.from, toSec: r.to, words: wordsChunk, source: "whisper-full" });
+        diarized = speakerTurns.length > 0;
       }
 
       // Merge with preview outputs if any.
@@ -412,8 +419,8 @@ export async function processOnce() {
       const previousEdits = (keepPreviewEdits ? meetingFull?.transcript?.editedJson ?? {} : {}) as Prisma.JsonObject;
       const editedJson = {
         ...previousEdits,
-        provider: "openai+deepgram-diarize",
-        diarized: speakerTurns.length > 0,
+        provider,
+        diarized,
         segments: mergedSegs,
         wordPatches: mergedPatches,
         ...(continueFromSec > 0 && Array.isArray(previousEdits.userSegments) && previousEdits.userSegments.length
@@ -424,11 +431,11 @@ export async function processOnce() {
         where: { meetingId: next.id },
         create: {
           meetingId: next.id,
-          provider: "openai+deepgram-diarize",
-          diarized: speakerTurns.length > 0,
+          provider,
+          diarized,
           rawJson: {
-            provider: "openai+deepgram-diarize",
-            diarized: speakerTurns.length > 0,
+            provider,
+            diarized,
             preview: !fullAccess,
             previewSec: !fullAccess ? targetDur : null,
             segments: mergedSegs,
@@ -439,11 +446,11 @@ export async function processOnce() {
           editedJson,
         },
         update: {
-          provider: "openai+deepgram-diarize",
-          diarized: speakerTurns.length > 0,
+          provider,
+          diarized,
           rawJson: {
-            provider: "openai+deepgram-diarize",
-            diarized: speakerTurns.length > 0,
+            provider,
+            diarized,
             preview: !fullAccess,
             previewSec: !fullAccess ? targetDur : null,
             segments: mergedSegs,
@@ -456,7 +463,7 @@ export async function processOnce() {
       });
 
       const elapsed = (Date.now() - t0) / 1000;
-      console.log(`[worker] whisper-only done segs=${mergedSegs.length} patches=${mergedPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
+      console.log(`[worker] ${provider} done segs=${mergedSegs.length} patches=${mergedPatches.length} sentSec=${sentSec.toFixed(1)} elapsedSec=${elapsed.toFixed(1)}`);
 
       const quality = validateTranscriptCompleteness({ durationSec: targetDur, segments: mergedSegs });
       if (!quality.ok && (fullAccess || mergedSegs.length === 0)) {
