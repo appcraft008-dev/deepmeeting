@@ -53,6 +53,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   // NOTE: Paid users can download minutes DOCX indefinitely.
 
+  const partial = (meeting.minutes?.minutesJson as { partialTranscript?: boolean } | null)?.partialTranscript === true;
   const minutesText = meeting.minutes?.minutesText || "";
   const exportedAt = new Date();
 
@@ -62,7 +63,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   children.push(
     new Paragraph({
-      text: `${meeting.title} - Minutes`,
+      text: `${meeting.title} - ${partial ? "Minutes from partial transcript / 基于部分逐字稿的纪要" : "Minutes"}`,
       heading: HeadingLevel.TITLE,
       alignment: AlignmentType.CENTER,
     }),

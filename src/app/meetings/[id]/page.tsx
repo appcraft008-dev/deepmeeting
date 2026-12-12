@@ -7,6 +7,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { PageFrame, StatusPanel } from "../../PageFrame";
 import RecordingDownload from "../../RecordingDownload";
 import MeetingSave from "../../MeetingSave";
+import { partialMinutesFailure, partialMinutesProcessing, partialMinutesRequested } from "@/lib/partialTranscript";
 import { attendeesDisplayString } from "@/lib/attendees";
 import { useI18n } from "@/lib/i18n";
 import type { MinutesJson } from "@/lib/minutesModes";
@@ -20,6 +21,7 @@ import styles from "./result.module.css";
 type Meeting = MeetingMetadata & {
   id: string;
   status: string;
+  partialTranscript?: { lastEndSec: number; tailGapSec: number | null } | null;
   canSave: boolean;
   saved: boolean;
   signedIn: boolean;
@@ -118,12 +120,15 @@ export default function MeetingPage() {
   const expired = meeting?.previewExpired || meeting?.status === "PREVIEW_EXPIRED";
   const overLimit = meeting?.status === "PREVIEW_LIMIT";
   const failed = meeting?.status === "ERROR";
+  const partial = meeting?.partialTranscript;
+  const partialBusy = meeting?.status === partialMinutesRequested || meeting?.status === partialMinutesProcessing;
+  const partialAudioAvailable = Boolean(partial && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
   const previewReady = !fullAccess && meeting?.status === "PREVIEW_DONE" && !expired;
   const fullReady = fullAccess && meeting?.status === "DONE";
   const ready = previewReady || fullReady;
   const upgrading = fullAccess && meeting?.status === "PREVIEW_DONE";
   const pendingMail = meeting?.delivery?.status === "PENDING" || meeting?.delivery?.status === "SENDING";
-  const shouldPoll = !failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid));
+  const shouldPoll = partialBusy || (!failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid)));
   const audioAvailable = previewReady || Boolean(fullReady && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
   const segments = useMemo(() => {
     const transcript = meeting?.transcript;
@@ -313,7 +318,53 @@ export default function MeetingPage() {
           </section>
         )}
 
-        {failed && (
+        {partial ? (
+          <section className="dm-panel space-y-3" aria-labelledby="partial-results">
+            <h2 className="dm-section-title" id="partial-results">{tr("Partial transcript available", "已有部分逐字稿")}</h2>
+            <p className="text-sm text-dm-muted">{partial.tailGapSec !== null
+              ? tr(
+                `The transcript ends at ${formatTime(partial.lastEndSec)}. The remaining ${formatTime(partial.tailGapSec)} has no confirmed transcript.`,
+                `已转录到 ${formatTime(partial.lastEndSec)}，最后 ${formatTime(partial.tailGapSec)} 尚无可确认的逐字稿。`,
+              )
+              : tr("Some parts of the recording may be missing from the transcript.", "逐字稿可能遗漏录音中的部分内容。")}</p>
+            <details className={styles.disclosure}>
+              <summary>{tr("View available transcript", "查看已有逐字稿")}</summary>
+              <div className={styles.detailsBody}>
+                {partialAudioAvailable && <audio ref={audio} src={`${path}/audio`} controls preload="metadata" className="w-full" />}
+                {audioError && <p className="text-sm" role="status">{tr("Could not play audio.", "无法播放录音。")}</p>}
+                {segments.map((segment, index) => <div key={index} className="border-b border-dm-line py-2">
+                  <div className="flex flex-wrap gap-2 text-sm text-dm-muted">
+                    {partialAudioAvailable ? <button className="dm-link" type="button" onClick={() => listen(segment.startSec)}>{formatTime(segment.startSec)}</button>
+                      : <span>{formatTime(segment.startSec)}</span>}
+                    <span>{segment.nameEdited || segment.speakerEdited || segment.speakerRaw}</span>
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{segment.text}</p>
+                </div>)}
+              </div>
+            </details>
+            {meeting.minutes && (
+              <div className="space-y-2">
+                <h3 className="dm-section-title">{tr("Minutes from the partial transcript", "基于部分逐字稿的纪要")}</h3>
+                <p className="text-sm text-dm-muted">{tr("These minutes cover only what was transcribed.", "这份纪要只基于已转录的内容。")}</p>
+                <ResultMinutes text={meeting.minutes.minutesText} segments={segments} />
+              </div>
+            )}
+            {partialBusy && <p role="status" className="text-sm">{tr("Generating minutes from the partial transcript…", "正在用已有逐字稿生成纪要…")}</p>}
+            {!partialBusy && meeting.error?.includes(partialMinutesFailure) && <p role="alert" className="text-sm">{tr("Could not generate these minutes. Try again.", "纪要生成失败，可以再试一次。")}</p>}
+            <div className="flex flex-wrap gap-2">
+              {!meeting.minutes && <button type="button" className="dm-primary" disabled={partialBusy || Boolean(working)}
+                onClick={() => void runAction("partial-minutes", "partial-minutes", tr("Minutes request queued.", "已开始处理纪要。"), tr("Could not request minutes.", "无法请求生成纪要。"))}>
+                {tr("Generate minutes from available text", "用已有逐字稿生成纪要")}
+              </button>}
+              <a className="dm-button" href={`${path}/transcript.docx`}>{tr("Download partial transcript", "下载部分逐字稿")}</a>
+              {meeting.minutes && <a className="dm-button" href={`${path}/minutes.docx`}>{tr("Download these minutes", "下载这份纪要")}</a>}
+              <button type="button" className="dm-button" disabled={partialBusy || Boolean(working)}
+                onClick={() => void runAction("retry", "retry", tr("Processing restarted.", "已重新开始处理。"), tr("Couldn’t restart processing.", "无法重新开始处理。"))}>
+                {tr("Retry full transcription", "重试整段转录")}
+              </button>
+            </div>
+          </section>
+        ) : failed && (
           <section className="dm-panel space-y-3">
             <h2 className="dm-section-title">{tr("Processing stopped", "处理已停止")}</h2>
             {meeting.error && <p className="text-sm wrap-anywhere">{meeting.error}</p>}

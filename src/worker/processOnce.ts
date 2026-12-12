@@ -1,4 +1,5 @@
 import "../lib/env";
+import { getPartialTranscript, partialMinutesFailure, partialMinutesProcessing, partialMinutesRequested } from "../lib/partialTranscript";
 import { fullMeetingStatuses, hasFullResults } from "../lib/meetingPayments";
 import fs from "node:fs/promises";
 import { prisma } from "../lib/db";
@@ -105,6 +106,11 @@ export async function processOnce() {
       },
     });
 
+    await tx.meeting.updateMany({
+      where: { status: partialMinutesProcessing, updatedAt: { lt: staleBefore } },
+      data: { status: partialMinutesRequested },
+    });
+
     await tx.repairTask.updateMany({
       where: { status: "RUNNING", updatedAt: { lt: staleBefore } },
       data: { status: "PENDING", lastError: `stale task recovered after ${staleMin}m` },
@@ -128,7 +134,7 @@ export async function processOnce() {
     const next = await tx.meeting.findFirst({
       where: {
         OR: [
-          { status: { in: ["UPLOADED", "RETRANSCRIBE_REQUESTED"] } },
+          { status: { in: ["UPLOADED", "RETRANSCRIBE_REQUESTED", partialMinutesRequested] } },
           // After payment, a preview-only meeting must be eligible for full processing.
           { status: "PREVIEW_DONE", payStatus: { in: fullMeetingStatuses } },
         ],
@@ -142,7 +148,9 @@ export async function processOnce() {
 
     const res = await tx.meeting.updateMany({
       where: { id: next.id, status: next.status },
-      data: { status: "TRANSCRIBING", error: null },
+      data: next.status === partialMinutesRequested
+        ? { status: partialMinutesProcessing }
+        : { status: "TRANSCRIBING", error: null },
     });
 
     if (res.count !== 1) return null;
@@ -167,6 +175,11 @@ export async function processOnce() {
       console.error(`[worker] task error id=${taskId}`, msg);
       return true;
     }
+  }
+
+  if ("status" in claimed && claimed.status === partialMinutesRequested) {
+    await generatePartialMinutes(claimed.id);
+    return true;
   }
 
   const next = claimed as unknown as {
@@ -197,7 +210,8 @@ export async function processOnce() {
     const audioDurationSec = await getAudioDurationSec(filePath);
     const fullAccess = hasFullResults(next.payStatus);
     const hasPreviewMinutes = (next.minutes?.minutesJson as { preview?: boolean } | null)?.preview === true;
-    const needsMinutes = next.status !== "RETRANSCRIBE_REQUESTED" || !next.minutes || hasPreviewMinutes;
+    const hasPartialMinutes = (next.minutes?.minutesJson as { partialTranscript?: boolean } | null)?.partialTranscript === true;
+    const needsMinutes = next.status !== "RETRANSCRIBE_REQUESTED" || !next.minutes || hasPreviewMinutes || hasPartialMinutes;
     const useChunkedAsr = !fullAccess || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
       asrMode,
       durationSec: audioDurationSec,
@@ -484,7 +498,7 @@ export async function processOnce() {
           outputLang: detectedLang,
           minutesText,
           ...(!fullAccess ? { minutesJson: { preview: true } }
-            : hasPreviewMinutes ? { minutesJson: Prisma.DbNull } : {}),
+            : hasPreviewMinutes || hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}),
         };
         await prisma.minutes.upsert({
           where: { meetingId: next.id },
@@ -1027,7 +1041,7 @@ export async function processOnce() {
       await prisma.minutes.upsert({
         where: { meetingId: next.id },
         create: { meetingId: next.id, outputLang: "zh", minutesText },
-        update: { outputLang: "zh", minutesText },
+        update: { outputLang: "zh", minutesText, ...(hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}) },
       });
     }
 
@@ -1044,4 +1058,37 @@ export async function processOnce() {
 
 if (require.main === module) {
   processOnce().then(() => process.exit(0));
+}
+
+
+async function generatePartialMinutes(id: string) {
+  const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
+  if (!meeting || meeting.status !== partialMinutesProcessing) return;
+
+  const active = { id, status: partialMinutesProcessing };
+  const error = meeting.error?.replace(partialMinutesFailure, "") ?? null;
+  try {
+    if (!getPartialTranscript(meeting)) throw new Error("Partial transcript is unavailable");
+    const { composeTranscriptView } = await import("../lib/composeTranscriptView");
+    const { segments } = await composeTranscriptView(id);
+    if (!segments.length) throw new Error("Partial transcript is empty");
+    const { detectLangFromText } = await import("../lib/langDetect");
+    const { generateMinutes } = await import("../lib/minutesGenerate");
+    const outputLang = await detectLangFromText(segments.slice(0, 80).map(segment => segment.text).join(" ").slice(0, 2000));
+    const { minutesText } = await generateMinutes({
+      title: meeting.title,
+      meetingAtIso: meeting.meetingAt.toISOString(),
+      attendees: attendeesDisplayString(meeting.attendees),
+      location: meeting.location,
+      segments,
+      outputLang,
+    });
+    const data = { outputLang, minutesText, minutesJson: { partialTranscript: true }, sourceHash: null };
+    await prisma.$transaction([
+      prisma.meeting.update({ where: active, data: { status: "ERROR", error } }),
+      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: data }),
+    ]);
+  } catch {
+    await prisma.meeting.updateMany({ where: active, data: { status: "ERROR", error: (error || "transcript quality gate failed: partial transcript unavailable") + partialMinutesFailure } });
+  }
 }

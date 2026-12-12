@@ -1,3 +1,4 @@
+import { getPartialTranscript } from "@/lib/partialTranscript";
 import { hasFullResults } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (!hasFullResults(meeting.payStatus)) return NextResponse.json({ error: "payment required" }, { status: 402 });
 
-  // NOTE: Paid users can download transcript DOCX indefinitely.
+  const partial = getPartialTranscript(meeting);
 
   // Use composed view so it matches what user sees (userSegments + overlays).
   const { composeTranscriptView } = await import("@/lib/composeTranscriptView");
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   children.push(
     new Paragraph({
-      text: `${meeting.title} - Transcript`,
+      text: `${meeting.title} - ${partial ? "Partial transcript / 部分逐字稿" : "Transcript"}`,
       heading: HeadingLevel.TITLE,
       alignment: AlignmentType.CENTER,
     }),
