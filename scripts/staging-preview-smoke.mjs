@@ -12,13 +12,30 @@ process.env.DEEPGRAM_API_KEY = "fixture-only";
 const paymentsEnabled = process.env.DEEPMEETING_PAYMENTS_ENABLED === "true";
 process.env.DEEPMEETING_PAYMENTS_ENABLED = String(paymentsEnabled);
 process.env.PREVIEW_TRANSCRIPT_SEC = "0.75";
-process.env.ASR_MODE = "whisper";
+process.env.ASSEMBLYAI_API_KEY = "fixture-only";
+process.env.ASR_MODE = paymentsEnabled ? "whisper" : "assemblyai";
 process.env.NEXTAUTH_SECRET = "ci-fixture-only";
 process.env.NEXTAUTH_URL = origin;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(input);
   if (url.origin === origin) return realFetch(input, init);
+  if (url.hostname === "api.eu.assemblyai.com" && url.pathname === "/v2/upload") {
+    assert.equal(init?.method, "POST");
+    assert.ok(init.body instanceof Blob && init.body.size > 0);
+    return Response.json({ upload_url: "https://example.test/fixture" });
+  }
+  if (url.hostname === "api.eu.assemblyai.com" && url.pathname === "/v2/transcript") {
+    assert.deepEqual(JSON.parse(init.body), {
+      audio_url: "https://example.test/fixture", speech_models: ["assemblyai-stt-3-7"],
+      language_detection: true, speaker_labels: true,
+    });
+    const words = [
+      { start: 100, end: 600, speaker: "A", text: "测试会议" },
+      { start: 800, end: 1400, speaker: "B", text: "Buenos días." },
+    ];
+    return Response.json({ id: "fixture-job", status: "completed", speech_model_used: "assemblyai-stt-3-7", utterances: words, words });
+  }
   if (url.hostname === "api.deepgram.com" && url.pathname === "/v1/listen") {
     return Response.json({ results: { channels: [{ alternatives: [{ words: [] }] }] } });
   }
@@ -86,6 +103,9 @@ try {
     assert.equal(result.unlocked, true);
     assert.equal(result.transcript.rawJson.preview, false);
     assert.ok(result.transcript.rawJson.segments.some(segment => segment.endSec > 0.75));
+    assert.equal(result.transcript.rawJson.provider, "assemblyai-stt-3-7");
+    assert.equal(result.transcript.rawJson.segments[1].speakerRaw, "Speaker 2");
+    assert.equal(result.transcript.rawJson.wordPatches[0].words[1].start, 0.8);
     assert.match(result.minutes.minutesText, /Smoke-test minutes/);
     const checkout = await fetch(origin + "/checkout/start?meetingId=" + id, { headers: { cookie }, redirect: "manual" });
     assert.equal(checkout.status, 404);
