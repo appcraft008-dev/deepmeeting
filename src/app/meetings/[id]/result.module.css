@@ -138,3 +138,66 @@ button.timestamp:hover { text-decoration: underline; }
   border-radius: 0;
   transform: rotate(45deg);
 }
+
+.result .meetingTitle {
+  font-size: clamp(1.7rem, 5vw, 2.85rem);
+  line-height: 1.14;
+  letter-spacing: -.042em;
+  font-weight: 720;
+  text-wrap: pretty;
+}
+.result .heading { gap: .55rem; }
+.recovery {
+  display: grid;
+  gap: 1.1rem;
+  padding: clamp(1.1rem, 3.5vw, 1.9rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.recoveryHeader { display: grid; justify-items: start; gap: .45rem; }
+.recoveryHeader h2 { font-size: clamp(1.15rem, 3.5vw, 1.45rem); font-weight: 680; letter-spacing: -.022em; }
+.recoveryHeader p { color: var(--muted); line-height: 1.62; font-size: .9rem; }
+.recoveryBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: .42rem;
+  border-radius: .45rem;
+  padding: .2rem .52rem;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: .77rem;
+  font-weight: 650;
+}
+.recoveryBadge::before { content: ""; height: .42rem; width: .42rem; background: #ba8f56; border-radius: 50%; }
+.coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem 1.3rem;
+  padding: .65rem .82rem;
+  border-radius: .65rem;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: .8rem;
+}
+.coverage strong { margin-inline-start: .2rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.recoveryActions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.recovery :global(.dm-primary), .recovery :global(.dm-button) { min-height: 2.7rem; font-size: .87rem; }
+.recoveryTranscript, .recoveryMinutes { display: grid; gap: 1rem; }
+.recoveryTranscript audio { width: 100%; }
+.recovery [hidden] { display: none; }
+.resultContent, .resultTools { display: grid; align-content: start; gap: .75rem; min-width: 0; }
+.resultsGrid { display: grid; gap: 1rem; min-width: 0; }
+.resultTools .disclosure { padding-inline: .8rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--surface); }
+.resultTools .disclosure[open] { padding-bottom: .8rem; }
+.resultTools .disclosure summary { min-height: 2.75rem; padding-block: .72rem; }
+@media (min-width: 54rem) {
+  .result { width: min(100%, 61rem); }
+  .resultsGrid { grid-template-columns: minmax(0, 1fr) minmax(13rem, 15rem); gap: 1.15rem; }
+  .resultTools { padding-top: 3.5rem; }
+  .resultTools .actions { display: grid; }
+}
+@media (max-width: 420px) {
+  .recoveryActions > :global(.dm-primary) { flex: 1 1 100%; }
+}
+.minutesOptionAction { padding-top: .75rem; }

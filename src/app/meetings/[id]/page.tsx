@@ -85,6 +85,7 @@ export default function MeetingPage() {
 
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [showPartial, setShowPartial] = useState(false);
   const [view, setView] = useState<"minutes" | "transcript">("minutes");
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
@@ -262,6 +263,9 @@ export default function MeetingPage() {
   const composed = meeting.transcript?.editedJson?.meta?.composedHash;
   const minutesOutdated = Boolean(composed && meeting.minutes?.sourceHash && composed !== meeting.minutes.sourceHash);
   const minutesFocus = meeting.minutes?.minutesJson?.meta?.focus;
+  const updateMinutesButton = <button type="submit" className="dm-button" disabled={Boolean(working)}>
+    {working === "minutes" ? tr("Updating minutes…", "正在更新纪要…") : tr("Update minutes", "更新纪要")}
+  </button>;
   const previewLength = meeting.transcript?.rawJson?.previewSec;
   const elapsed = formatTime((now - new Date(meeting.createdAt).getTime()) / 1000);
 
@@ -274,7 +278,7 @@ export default function MeetingPage() {
             <time dateTime={meeting.meetingAt}>{new Date(meeting.meetingAt).toLocaleDateString(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric", year: "numeric" })}</time>
             {ready && <span className={styles.status}>{fullReady ? tr("Full results", "完整结果") : tr("Free preview", "免费预览")}</span>}
           </div>
-          <h1>{meeting.title}</h1>
+          <h1 className={styles.meetingTitle}>{meeting.title}</h1>
           {ready && meeting.canSave && (
             <div className="mt-4 grid justify-items-start gap-2">
               <MeetingSave key={meeting.id + String(meeting.signedIn)} meetingId={meeting.id} signedIn={meeting.signedIn}
@@ -319,31 +323,46 @@ export default function MeetingPage() {
         )}
 
         {partial ? (
-          <section className="dm-panel space-y-3" aria-labelledby="partial-results">
-            <h2 className="dm-section-title" id="partial-results">{tr("Partial transcript available", "已有部分逐字稿")}</h2>
-            <p className="text-sm text-dm-muted">{partial.tailGapSec !== null
-              ? tr(
-                `The transcript ends at ${formatTime(partial.lastEndSec)}. The remaining ${formatTime(partial.tailGapSec)} has no confirmed transcript.`,
-                `已转录到 ${formatTime(partial.lastEndSec)}，最后 ${formatTime(partial.tailGapSec)} 尚无可确认的逐字稿。`,
-              )
-              : tr("Some parts of the recording may be missing from the transcript.", "逐字稿可能遗漏录音中的部分内容。")}</p>
-            <details className={styles.disclosure}>
-              <summary>{tr("View available transcript", "查看已有逐字稿")}</summary>
-              <div className={styles.detailsBody}>
-                {partialAudioAvailable && <audio ref={audio} src={`${path}/audio`} controls preload="metadata" className="w-full" />}
-                {audioError && <p className="text-sm" role="status">{tr("Could not play audio.", "无法播放录音。")}</p>}
-                {segments.map((segment, index) => <div key={index} className="border-b border-dm-line py-2">
-                  <div className="flex flex-wrap gap-2 text-sm text-dm-muted">
-                    {partialAudioAvailable ? <button className="dm-link" type="button" onClick={() => listen(segment.startSec)}>{formatTime(segment.startSec)}</button>
-                      : <span>{formatTime(segment.startSec)}</span>}
-                    <span>{segment.nameEdited || segment.speakerEdited || segment.speakerRaw}</span>
-                  </div>
-                  <p className="mt-1 whitespace-pre-wrap break-words">{segment.text}</p>
-                </div>)}
+          <section className={styles.recovery} aria-labelledby="partial-results">
+            <div className={styles.recoveryHeader}>
+              <span className={styles.recoveryBadge}>{tr("Incomplete", "转录不完整")}</span>
+              <h2 id="partial-results">{tr("Review the available transcript", "先核对已有逐字稿")}</h2>
+              <p>{tr("Some content may be missing or inaccurate. Listen to the recording before using it.", "逐字稿可能有遗漏或错字。使用前，可以对照原录音核对。")}</p>
+            </div>
+
+            {partial.tailGapSec !== null && (
+              <div className={styles.coverage}>
+                <span>{tr("Transcript ends at", "逐字稿结束于")} <strong>{formatTime(partial.lastEndSec)}</strong></span>
+                <span>{tr("Unconfirmed audio", "末尾未确认")} <strong>{formatTime(partial.tailGapSec)}</strong></span>
               </div>
-            </details>
+            )}
+
+            <div className={styles.recoveryActions}>
+              <button type="button" className="dm-primary" aria-expanded={showPartial} aria-controls="available-transcript"
+                onClick={() => setShowPartial((open) => !open)}>
+                {showPartial ? tr("Hide available transcript", "收起已有逐字稿") : tr("View available transcript", "查看已有逐字稿")}
+              </button>
+              <a className="dm-button" href={`${path}/transcript.docx`}>{tr("Download transcript", "下载逐字稿")}</a>
+            </div>
+
+            <div id="available-transcript" hidden={!showPartial}>
+              {showPartial && <div className={styles.recoveryTranscript}>
+                {partialAudioAvailable && <audio ref={audio} src={`${path}/audio`} controls preload="metadata"
+                  aria-label={tr("Meeting recording", "会议录音")} onError={() => setAudioError(true)} />}
+                {audioError && <p className="text-sm" role="status">{tr("Could not play audio.", "无法播放录音。")}</p>}
+                <ol className={styles.transcriptList}>
+                  {segments.map((segment, index) => <li key={index}>
+                    {partialAudioAvailable
+                      ? <button className={styles.timestamp} type="button" onClick={() => listen(segment.startSec)}>{formatTime(segment.startSec)}</button>
+                      : <span className={styles.timestamp}>{formatTime(segment.startSec)}</span>}
+                    <div><h3>{segment.nameEdited || segment.speakerEdited || segment.speakerRaw}</h3><p>{segment.text}</p></div>
+                  </li>)}
+                </ol>
+              </div>}
+            </div>
+
             {meeting.minutes && (
-              <div className="space-y-2">
+              <div className={styles.recoveryMinutes}>
                 <h3 className="dm-section-title">{tr("Minutes from the partial transcript", "基于部分逐字稿的纪要")}</h3>
                 <p className="text-sm text-dm-muted">{tr("These minutes cover only what was transcribed.", "这份纪要只基于已转录的内容。")}</p>
                 <ResultMinutes text={meeting.minutes.minutesText} segments={segments} />
@@ -351,24 +370,34 @@ export default function MeetingPage() {
             )}
             {partialBusy && <p role="status" className="text-sm">{tr("Generating minutes from the partial transcript…", "正在用已有逐字稿生成纪要…")}</p>}
             {!partialBusy && meeting.error?.includes(partialMinutesFailure) && <p role="alert" className="text-sm">{tr("Could not generate these minutes. Try again.", "纪要生成失败，可以再试一次。")}</p>}
-            <div className="flex flex-wrap gap-2">
-              {!meeting.minutes && <button type="button" className="dm-primary" disabled={partialBusy || Boolean(working)}
-                onClick={() => void runAction("partial-minutes", "partial-minutes", tr("Minutes request queued.", "已开始处理纪要。"), tr("Could not request minutes.", "无法请求生成纪要。"))}>
-                {tr("Generate minutes from available text", "用已有逐字稿生成纪要")}
-              </button>}
-              <a className="dm-button" href={`${path}/transcript.docx`}>{tr("Download partial transcript", "下载部分逐字稿")}</a>
-              {meeting.minutes && <a className="dm-button" href={`${path}/minutes.docx`}>{tr("Download these minutes", "下载这份纪要")}</a>}
-              <button type="button" className="dm-button" disabled={partialBusy || Boolean(working)}
-                onClick={() => void runAction("retry", "retry", tr("Processing restarted.", "已重新开始处理。"), tr("Couldn’t restart processing.", "无法重新开始处理。"))}>
-                {tr("Retry full transcription", "重试整段转录")}
-              </button>
-            </div>
+            <details className={styles.disclosure}>
+              <summary>{tr("More actions", "更多操作")}</summary>
+              <div className={styles.recoveryActions}>
+                {!meeting.minutes && <button type="button" className="dm-button" disabled={partialBusy || Boolean(working)}
+                  onClick={() => void runAction("partial-minutes", "partial-minutes", tr("Minutes request queued.", "已开始处理纪要。"), tr("Could not request minutes.", "无法请求生成纪要。"))}>
+                  {tr("Generate minutes from available text", "用已有逐字稿生成纪要")}
+                </button>}
+                {meeting.minutes && <a className="dm-button" href={`${path}/minutes.docx`}>{tr("Download these minutes", "下载这份纪要")}</a>}
+                <button type="button" className="dm-button" disabled={partialBusy || Boolean(working)}
+                  onClick={() => void runAction("retry", "retry", tr("Processing restarted.", "已重新开始处理。"), tr("Couldn’t restart processing.", "无法重新开始处理。"))}>
+                  {tr("Retry full transcription", "重试整段转录")}
+                </button>
+              </div>
+            </details>
           </section>
         ) : failed && (
-          <section className="dm-panel space-y-3">
-            <h2 className="dm-section-title">{tr("Processing stopped", "处理已停止")}</h2>
-            {meeting.error && <p className="text-sm wrap-anywhere">{meeting.error}</p>}
-            <button type="button" className="dm-primary" disabled={Boolean(working)} onClick={() => runAction("retry", "retry", tr("Processing restarted.", "已重新开始处理。"), tr("Couldn’t restart processing.", "无法重新开始处理。"))}>{tr("Retry processing", "重试处理")}</button>
+          <section className={styles.recovery} aria-labelledby="failed-results">
+            <div className={styles.recoveryHeader}>
+              <h2 id="failed-results">{tr("Processing stopped", "处理已停止")}</h2>
+              <p>{tr("This recording could not be processed. You can try again.", "这段录音暂时无法处理，你可以重试。")}</p>
+            </div>
+            <div className={styles.recoveryActions}>
+              <button type="button" className="dm-primary" disabled={Boolean(working)} onClick={() => runAction("retry", "retry", tr("Processing restarted.", "已重新开始处理。"), tr("Couldn’t restart processing.", "无法重新开始处理。"))}>{tr("Retry processing", "重试处理")}</button>
+            </div>
+            {meeting.error && <details className={styles.disclosure}>
+              <summary>{tr("Technical details", "技术详情")}</summary>
+              <p className="text-sm text-dm-muted wrap-anywhere">{meeting.error}</p>
+            </details>}
           </section>
         )}
 
@@ -380,7 +409,8 @@ export default function MeetingPage() {
           </section>
         )}
 
-        {ready && <>
+        {ready && <div className={styles.resultsGrid}>
+          <div className={styles.resultContent}>
           <div className={styles.tabs} role="group" aria-label={tr("Meeting results", "会议结果")}>
             <button type="button" aria-pressed={view === "minutes"} aria-controls={view === "minutes" ? "meeting-minutes" : undefined} onClick={() => openView("minutes")}>{tr("Minutes", "会议纪要")}</button>
             <button type="button" aria-pressed={view === "transcript"} aria-controls={editing ? "editor-heading" : "meeting-transcript"} onClick={() => openView("transcript")}>{tr("Transcript", "转写稿")}</button>
@@ -397,32 +427,35 @@ export default function MeetingPage() {
               />
               {segments.length > 0 && (
                 <form className={styles.minutesActions} onSubmit={refreshMinutes} key={`${meeting.id}:${meeting.minutes?.sourceHash || ""}`}>
-                  {minutesOutdated && <p className="text-sm text-dm-muted">{tr("The transcript has changed since these minutes were written.", "自生成此纪要以来，转写稿已有修改。")}</p>}
-                  <button type="submit" className="dm-button" disabled={Boolean(working)}>
-                    {working === "minutes" ? tr("Updating minutes…", "正在更新纪要…") : tr("Update minutes from edited transcript", "根据修改后的转写稿更新纪要")}
-                  </button>
-                  {fullReady && (
+                  {minutesOutdated && <>
+                    <p className="text-sm text-dm-muted">{tr("The transcript has changed since these minutes were written.", "自生成此纪要以来，转写稿已有修改。")}</p>
+                    {updateMinutesButton}
+                  </>}
+                  {(!minutesOutdated || fullReady) && (
                     <details className={styles.disclosure}>
-                      <summary>{tr("Minutes settings", "纪要设置")}</summary>
-                      <div className={styles.settingsForm}>
-                        <label>{tr("Format", "格式")}
-                          <select className="dm-field" name="mode" defaultValue={meeting.minutes?.mode || "meeting"}>
-                            <option value="meeting">{tr("Meeting", "会议")}</option>
-                            <option value="keynote">{tr("Keynote", "演讲")}</option>
-                            <option value="interview">{tr("Interview", "访谈")}</option>
-                            <option value="panel">{tr("Panel", "小组讨论")}</option>
-                          </select>
-                        </label>
-                        <label>{tr("Detail", "详细程度")}
-                          <select className="dm-field" name="detailLevel" defaultValue={meeting.minutes?.detailLevel || "short"}>
-                            <option value="short">{tr("Short", "简短")}</option>
-                            <option value="detailed">{tr("Detailed", "详细")}</option>
-                          </select>
-                        </label>
-                        <label>{tr("Focus (optional)", "关注重点（选填）")}
-                          <input className="dm-field" name="focus" defaultValue={typeof minutesFocus === "string" ? minutesFocus : ""} maxLength={200} />
-                        </label>
-                      </div>
+                      <summary>{tr("Minutes options", "纪要选项")}</summary>
+                      {fullReady && (
+                        <div className={styles.settingsForm}>
+                          <label>{tr("Format", "格式")}
+                            <select className="dm-field" name="mode" defaultValue={meeting.minutes?.mode || "meeting"}>
+                              <option value="meeting">{tr("Meeting", "会议")}</option>
+                              <option value="keynote">{tr("Keynote", "演讲")}</option>
+                              <option value="interview">{tr("Interview", "访谈")}</option>
+                              <option value="panel">{tr("Panel", "小组讨论")}</option>
+                            </select>
+                          </label>
+                          <label>{tr("Detail", "详细程度")}
+                            <select className="dm-field" name="detailLevel" defaultValue={meeting.minutes?.detailLevel || "short"}>
+                              <option value="short">{tr("Short", "简短")}</option>
+                              <option value="detailed">{tr("Detailed", "详细")}</option>
+                            </select>
+                          </label>
+                          <label>{tr("Focus (optional)", "关注重点（选填）")}
+                            <input className="dm-field" name="focus" defaultValue={typeof minutesFocus === "string" ? minutesFocus : ""} maxLength={200} />
+                          </label>
+                        </div>
+                      )}
+                      {!minutesOutdated && <div className={styles.minutesOptionAction}>{updateMinutesButton}</div>}
                     </details>
                   )}
                 </form>
@@ -507,6 +540,8 @@ export default function MeetingPage() {
             </section>
           )}
 
+          </div>
+          <aside className={styles.resultTools}>
           <details className={styles.disclosure} open={pendingMail || meeting.delivery?.status === "FAILED" ? true : undefined}>
             <summary>{tr("Email results", "邮件发送结果")}</summary>
             <ResultDelivery meetingId={meeting.id} delivery={meeting.delivery} ready updatingMinutes={Boolean(working)} onUpdate={onDeliveryUpdated} />
@@ -522,7 +557,8 @@ export default function MeetingPage() {
               </div> : <p className="text-sm text-dm-muted">{t("meeting.downloadsExpired")}</p>}
             </div>
           </details>}
-        </>}
+          </aside>
+        </div>}
 
         {meeting.paymentsEnabled && (previewReady || (!fullAccess && meeting.status === "DONE")) && (
           <section className={styles.unlock}>
