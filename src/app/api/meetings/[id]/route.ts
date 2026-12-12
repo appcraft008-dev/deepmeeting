@@ -1,3 +1,4 @@
+import { getPartialTranscript } from "@/lib/partialTranscript";
 import { hasFullResults, meetingAudioExpiresAt, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -70,7 +71,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // During (re)transcribing/repairing, hide transcript to avoid editing stale content.
   // Unpaid users can see preview transcript when available.
   const canShowPreview = !unlocked && meeting.status === "PREVIEW_DONE";
-  let transcriptView = (unlocked && meeting.status === "DONE") || canShowPreview ? meeting.transcript : null;
+  const partialTranscript = getPartialTranscript(meeting);
+  let transcriptView = (unlocked && meeting.status === "DONE") || canShowPreview || partialTranscript ? meeting.transcript : null;
   if (transcriptView) {
     try {
       const { composeTranscriptView } = await import("@/lib/composeTranscriptView");
@@ -147,6 +149,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     saved: !!access.userId && access.userId === meeting.userId,
     signedIn: !!access.userId && !!access.email,
     unlocked,
+    partialTranscript,
     paymentsEnabled: meetingPaymentsEnabled(),
     canUpgradePreview: (meetingAudioExpiresAt({ ...meeting, payStatus: "FREE" })?.getTime() ?? 0) > Date.now(),
     previewExpired,
@@ -155,7 +158,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     minutesPreview: canShowPreview && !previewExpired && isPreviewMinutes ? meeting.minutes?.minutesText : "",
     delivery: meeting.resultEmail ? { email: meeting.resultEmail, status: meeting.deliveryStatus } : null,
     transcript: transcriptView,
-    minutes: unlocked && !isPreviewMinutes ? meeting.minutes : null,
+    minutes: unlocked && !isPreviewMinutes &&
+      (!partialTranscript || (meeting.minutes?.minutesJson as { partialTranscript?: boolean } | null)?.partialTranscript === true)
+      ? meeting.minutes : null,
     queueAheadPaid,
     queueConcurrency,
   };

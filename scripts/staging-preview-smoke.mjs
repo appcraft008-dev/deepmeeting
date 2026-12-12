@@ -105,7 +105,35 @@ try {
   const original = await fetch(origin + "/api/meetings/" + id + "/audio?download=1", { headers: { cookie } });
   assert.match(original.headers.get("content-disposition"), /^attachment/);
   assert.deepEqual(Buffer.from(await original.arrayBuffer()), audio);
-  if (!paymentsEnabled) await verifyMeetingRecovery({ origin, guestCookie: cookie, meetingId: id, messages: mailbox.messages, audio });
+  if (!paymentsEnabled) {
+    const { prisma } = require("../src/lib/db.ts");
+    const error = "transcript quality gate failed: transcript ends 206.0s before audio";
+    await prisma.meeting.update({ where: { id }, data: { status: "ERROR", error, minutes: { delete: true } } });
+    const partial = await meeting();
+    assert.equal(partial.partialTranscript.tailGapSec, 206);
+    assert.ok(partial.transcript.rawJson.segments.length);
+    assert.equal(partial.minutes, null);
+    const recoveryUrl = origin + "/api/meetings/" + id + "/partial-minutes";
+    assert.equal((await fetch(recoveryUrl, { method: "POST" })).status, 404);
+    await prisma.meeting.update({ where: { id }, data: { payStatus: "UNPAID" } });
+    assert.equal((await meeting()).partialTranscript, null);
+    assert.equal((await meeting()).transcript, null);
+    assert.equal((await fetch(recoveryUrl, { method: "POST", headers: { cookie } })).status, 409);
+    await prisma.meeting.update({ where: { id }, data: { payStatus: "FREE" } });
+    const partialDoc = await fetch(origin + "/api/meetings/" + id + "/transcript.docx", { headers: { cookie } });
+    assert.equal(partialDoc.status, 200);
+    assert.equal(Buffer.from(await partialDoc.arrayBuffer()).toString("ascii", 0, 2), "PK");
+    assert.equal((await fetch(recoveryUrl, { method: "POST", headers: { cookie } })).status, 202);
+    assert.equal((await fetch(recoveryUrl, { method: "POST", headers: { cookie } })).status, 409);
+    await processOnce();
+    const recovered = await meeting();
+    assert.equal(recovered.status, "ERROR");
+    assert.equal(recovered.error, error);
+    assert.equal(recovered.minutes.minutesJson.partialTranscript, true);
+    assert.match(recovered.minutes.minutesText, /Smoke-test minutes/);
+    console.log("PASS partial transcript access, export, and explicit partial minutes without marking transcription complete");
+    await verifyMeetingRecovery({ origin, guestCookie: cookie, meetingId: id, messages: mailbox.messages, audio });
+  }
   console.log(`PASS real upload and byte-identical download with ${paymentsEnabled ? "paid-mode preview" : "full free transcript and minutes with checkout disabled"} (isolated provider fixtures)`);
 } finally {
   server.kill();
