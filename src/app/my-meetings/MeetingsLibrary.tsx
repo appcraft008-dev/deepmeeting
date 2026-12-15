@@ -22,6 +22,8 @@ const labels = {
   en: {
     title: "My Meetings", signOut: "Sign out", newMeeting: "New meeting", loading: "Loading meetings…",
     signIn: "Sign in", browserMeetings: "Meetings on this browser", keepMeetings: "Sign in to find your saved meetings on other devices.",
+    syncMeetings: "These recordings were made as a guest. Sync them to find them on your other devices.",
+    emptyAccount: "No meetings in this account yet. To sync earlier guest recordings, open My Meetings in the browser you recorded with and sign in to this account.",
     savedMeetings: "Saved to your account",
     loadError: "Could not load your meetings.", retry: "Try again", empty: "Your meetings will appear here when you record or upload audio.",
     archived: "Archived", ready: "Ready", preview: "Preview ready", expired: "Preview expired", processing: "Processing", failed: "Needs attention",
@@ -30,6 +32,8 @@ const labels = {
   zh: {
     title: "我的会议", signOut: "退出登录", newMeeting: "新会议", loading: "正在加载会议…",
     signIn: "登录", browserMeetings: "此浏览器的会议", keepMeetings: "登录后，可在其他设备找回已保存的会议。",
+    syncMeetings: "这些录音是在访客模式下创建的。同步到账号后，其他设备也能看到。",
+    emptyAccount: "这个账号还没有会议。如果之前是以访客身份录音，请在录音用的浏览器打开「我的会议」，登录同一个账号后同步。",
     savedMeetings: "已保存到账号",
     loadError: "无法加载你的会议。", retry: "重试", empty: "录制或上传音频后，你的会议会显示在这里。",
     archived: "已归档", ready: "已完成", preview: "可查看预览", expired: "预览已过期", processing: "正在处理", failed: "处理失败",
@@ -67,9 +71,18 @@ export default function MeetingsLibrary({ email, signedIn, openSave }: { email?:
 
   useEffect(() => {
     const controller = new AbortController();
+    const refresh = () => {
+      if (!document.hidden) void load(controller.signal);
+    };
     void load(controller.signal);
-    return () => controller.abort();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [load]);
+
+  const guestCount = Array.isArray(rows) ? rows.filter(meeting => meeting.canSave).length : 0;
 
   return (
     <>
@@ -86,10 +99,10 @@ export default function MeetingsLibrary({ email, signedIn, openSave }: { email?:
         </div>
       </div>
 
-      {Array.isArray(rows) && rows.some(meeting => meeting.canSave) && (
-        <div className="grid justify-items-start gap-2">
-          <p className="text-sm text-dm-muted">{copy.keepMeetings}</p>
-          <MeetingSave signedIn={signedIn} openOnReturn={openSave} onSaved={() => { void load(); }} />
+      {guestCount > 0 && (
+        <div className="dm-panel grid justify-items-start gap-3">
+          <p className="text-sm text-dm-muted">{signedIn ? copy.syncMeetings : copy.keepMeetings}</p>
+          <MeetingSave signedIn={signedIn} guestCount={guestCount} openOnReturn={openSave} onSaved={() => { void load(); }} />
         </div>
       )}
 
@@ -99,7 +112,7 @@ export default function MeetingsLibrary({ email, signedIn, openSave }: { email?:
             <p>{copy.loadError}</p>
             <button className="dm-button" type="button" onClick={() => window.location.reload()}>{copy.retry}</button>
           </div>
-        ) : rows.length === 0 ? <p className="dm-panel text-dm-muted">{copy.empty}</p>
+        ) : rows.length === 0 ? <p className="dm-panel text-dm-muted">{signedIn ? copy.emptyAccount : copy.empty}</p>
           : (
             <ul className="divide-y divide-dm-line overflow-hidden rounded-xl border border-dm-line">
               {rows.map((meeting) => (
