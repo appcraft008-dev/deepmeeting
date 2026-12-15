@@ -4,10 +4,11 @@ import { useState, type FormEvent } from "react";
 import { useI18n } from "@/lib/i18n";
 
 export default function MeetingSave({
-  meetingId, signedIn, openOnReturn = false, onSaved,
+  meetingId, signedIn, guestCount, openOnReturn = false, onSaved,
 }: {
   meetingId?: string;
   signedIn: boolean;
+  guestCount?: number;
   openOnReturn?: boolean;
   onSaved: () => void;
 }) {
@@ -37,8 +38,7 @@ export default function MeetingSave({
     window.history.replaceState(window.history.state, "", next);
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save(scope: string) {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -46,7 +46,7 @@ export default function MeetingSave({
       const response = await fetch("/api/auth/claim-guest", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ scope: choice, ...(meetingId ? { meetingId } : {}) }),
+        body: JSON.stringify({ scope, ...(meetingId ? { meetingId } : {}) }),
       });
       if (!response.ok) throw new Error();
       close();
@@ -57,6 +57,21 @@ export default function MeetingSave({
       setBusy(false);
     }
   }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void save(choice);
+  }
+
+  if (guestCount !== undefined && signedIn) return (
+    <div className="grid gap-2">
+      <button type="button" className="dm-primary" disabled={busy} onClick={() => void save("all")}>
+        {busy ? (zh ? "正在同步…" : "Syncing…")
+          : zh ? `同步此浏览器的 ${guestCount} 条会议` : `Sync meetings from this browser (${guestCount})`}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
 
   if (!open) return <button type="button" className="dm-primary" onClick={openSave}>
     {meetingId ? (zh ? "保存到我的会议" : "Save to my meetings")
