@@ -7,11 +7,12 @@ import { useI18n } from "@/lib/i18n";
 import { Brand } from "./PageFrame";
 import RecordingDownload from "./RecordingDownload";
 import { toRecordingWav } from "@/lib/recordingWav";
+import { detectRecordingFileFormat } from "@/lib/recordingFileFormat";
 import styles from "./home.module.css";
 
 type CaptureState = "idle" | "requesting" | "recording" | "stopping" | "uploading";
 type AudioSubmission = { file: File; startedAt: Date; recording?: "wav" | "original" };
-type CaptureError = "emptyAudio" | "invalidAudio" | "uploadError" | "unsupported" | "micStopped" | "micDenied" | "micUnavailable";
+type CaptureError = "emptyAudio" | "invalidAudio" | "unreadableAudio" | "uploadError" | "unsupported" | "micStopped" | "micDenied" | "micUnavailable";
 
 const audioFileExtension = /\.(aac|aif|aiff|amr|caf|flac|m4a|m4b|mp3|mp4|oga|ogg|opus|wav|webm|wma|3gp)$/i;
 const waveHeights = [10, 15, 11, 24, 31, 23, 38, 51, 42, 64, 54, 38, 69, 82, 45, 59, 32, 54, 43, 21, 31, 18, 12, 15, 8];
@@ -27,6 +28,7 @@ const copy = {
     selectFile: "Browse for an audio file",
     fileLocation: "Find an existing recording in Files or Downloads.",
     invalidAudio: "Choose an audio file, such as MP3, WAV or M4A.",
+    unreadableAudio: "Couldn’t open this file. Select the saved recording from Files or Downloads.",
     formats: "MP3, WAV, M4A, WebM or OGG",
     microphoneLevel: "Microphone level",
     keepScreenOn: "Keep this page open and leave your screen on while recording.",
@@ -60,6 +62,7 @@ const copy = {
     selectFile: "浏览已有录音",
     fileLocation: "在「文件」或「下载」中找到已录好的音频。",
     invalidAudio: "请选择 MP3、WAV 或 M4A 等音频文件。",
+    unreadableAudio: "无法读取这个文件。请在「文件」或「下载」中选择已保存的录音。",
     formats: "MP3、WAV、M4A、WebM 或 OGG",
     microphoneLevel: "麦克风音量",
     keepScreenOn: "录音期间请保持屏幕点亮，并停留在此页面。",
@@ -238,13 +241,9 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
   async function submitAudio(submission: AudioSubmission) {
     if (captureRef.current !== "idle") return;
     const { file, startedAt, recording } = submission;
-    if (!recording && !file.type.startsWith("audio/") && !audioFileExtension.test(file.name)) {
-      setFailedUpload(null);
-      setUploadError("invalidAudio");
-      return;
-    }
     if (file.size === 0) {
       setUploadError("emptyAudio");
+      setFailedUpload(null);
       return;
     }
 
@@ -252,14 +251,32 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
     setFailedUpload(null);
     setCaptureState("uploading");
 
+    let uploadFile = file;
+    if (!recording && !audioFileExtension.test(file.name)) {
+      try {
+        const format = await detectRecordingFileFormat(file);
+        if (format) {
+          uploadFile = new File([file], `recording.${format.extension}`, { type: format.mime });
+        } else if (!file.type.startsWith("audio/")) {
+          setUploadError("invalidAudio");
+          setCaptureState("idle");
+          return;
+        }
+      } catch {
+        setUploadError("unreadableAudio");
+        setCaptureState("idle");
+        return;
+      }
+    }
+
     let id: string;
     try {
       const fd = new FormData();
-      const fileTitle = file.name.replace(/\.[^.]+$/, "").trim();
+      const fileTitle = uploadFile === file ? file.name.replace(/\.[^.]+$/, "").trim() : "";
       const date = startedAt.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", { dateStyle: "medium" });
       fd.append("title", recording ? `${t.recordingTitle} · ${date}` : fileTitle || t.uploadedTitle);
       fd.append("meetingAt", startedAt.toISOString());
-      fd.append("file", file);
+      fd.append("file", uploadFile);
       fd.append("asrOutputLang", "auto");
 
       const res = await fetch("/api/meetings", { method: "POST", body: fd });
