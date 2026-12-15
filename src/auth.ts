@@ -32,13 +32,14 @@ export const authOptions: NextAuthOptions = {
       allowDangerousEmailAccountLinking: true,
     }),
     EmailProvider({
-      server: process.env.EMAIL_SERVER,
-      from: process.env.EMAIL_FROM,
+      server: process.env.EMAIL_LOGIN_SERVER || process.env.EMAIL_SERVER,
+      from: process.env.EMAIL_LOGIN_FROM || process.env.EMAIL_FROM,
     }),
   ],
   secret: process.env.NEXTAUTH_SECRET,
   pages: {
     signIn: "/signin",
+    error: "/signin",
     verifyRequest: "/signin/verify",
   },
   callbacks: {
@@ -50,7 +51,16 @@ export const authOptions: NextAuthOptions = {
           !googleEmail || normalizeMeetingEmail(user.email) !== googleEmail) return false;
 
       const current = await auth();
-      return !current?.user || normalizeMeetingEmail(current.user.email) === googleEmail;
+      if (current?.user && normalizeMeetingEmail(current.user.email) !== googleEmail) return false;
+
+      // Google is authoritative for Gmail and Workspace. Other addresses need
+      // proof of mailbox control before they can be linked for the first time.
+      if (googleEmail.endsWith("@gmail.com") || ("hd" in profile && typeof profile.hd === "string" && profile.hd)) return true;
+      if (current?.user?.emailVerified) return true;
+      return Boolean(await prisma.account.findUnique({
+        where: { provider_providerAccountId: { provider: "google", providerAccountId: account.providerAccountId } },
+        select: { id: true },
+      }));
     },
     async session({ session, user }) {
       if (session.user) session.user = { ...session.user, id: user.id, emailVerified: !!user.emailVerified };

@@ -36,7 +36,7 @@ export async function startFixtureMailbox() {
   return { messages, close: () => server.close(), address: "smtp://127.0.0.1:" + server.address().port };
 }
 
-export async function verifyMeetingRecovery({ origin, guestCookie, meetingId, messages, audio }) {
+export async function verifyMeetingRecovery({ origin, guestCookie, meetingId, messages, audio, prisma }) {
   const json = (body, cookie) => ({
     method: "POST",
     headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
@@ -50,7 +50,7 @@ export async function verifyMeetingRecovery({ origin, guestCookie, meetingId, me
     assert.match(code, /^\d{6}$/);
     const verified = await fetch(origin + "/api/auth/otp/verify", json({ email, challenge, code }));
     assert.equal(verified.status, 200);
-    return verified.headers.get("set-cookie").split(";")[0];
+    return { cookie: verified.headers.get("set-cookie").split(";")[0], challenge };
   };
   const list = async cookie => {
     const response = await fetch(origin + "/api/meetings", { headers: { cookie } });
@@ -76,7 +76,8 @@ export async function verifyMeetingRecovery({ origin, guestCookie, meetingId, me
   assert.notEqual(otherId, meetingId);
   assert.equal((await claim({ scope: "current", meetingId }, guestCookie)).status, 401);
 
-  const firstLogin = await signIn("recovery-" + meetingId + "@example.test");
+  const email = "recovery-" + meetingId + "@example.test";
+  const { cookie: firstLogin, challenge: firstChallenge } = await signIn(email);
   const browserWithLogin = guestCookie + "; " + firstLogin;
   assert.ok((await list(browserWithLogin)).some(x => x.id === meetingId && x.saved === false), "Signing in does not claim anything");
   assert.ok(!(await list(firstLogin)).some(x => x.id === meetingId));
@@ -87,14 +88,26 @@ export async function verifyMeetingRecovery({ origin, guestCookie, meetingId, me
   assert.equal((await saved.json()).claimed, 1);
   assert.ok(!(await list(guestCookie)).some(x => x.id === meetingId));
 
-  // A fresh browser with the authenticated session has no guest history cookie.
-  const secondLogin = firstLogin;
+  // Sign in again without carrying over the original device's session or guest cookie.
+  const aged = await prisma.emailLoginCode.updateMany({
+    where: { challenge: firstChallenge }, data: { sentAt: new Date(Date.now() - 61_000) },
+  });
+  assert.equal(aged.count, 1);
+  const { cookie: secondLogin } = await signIn(email.toUpperCase());
+  assert.notEqual(secondLogin, firstLogin);
   assert.ok((await list(secondLogin)).some(x => x.id === meetingId && x.saved === true), "New cookie-less browser can recover saved meetings");
   assert.ok(!(await list(secondLogin)).some(x => x.id === otherId), "Only the selected meeting was claimed");
-  const wrongAccount = await signIn("unrelated-" + meetingId + "@example.test");
+  const { cookie: wrongAccount } = await signIn("unrelated-" + meetingId + "@example.test");
   assert.equal((await fetch(origin + "/api/meetings/" + meetingId, { headers:{cookie:wrongAccount} })).status, 404);
   const all = await claim({ scope:"all" }, browserWithLogin);
   assert.equal(all.status, 200);
   assert.ok((await list(secondLogin)).some(x => x.id === otherId && x.saved === true));
+  fields.set("title", "Signed-in recovery fixture");
+  fields.set("file", new File([audio, new Uint8Array([0, 0])], "signed-in-fixture.wav"));
+  const signedInUpload = await fetch(origin + "/api/meetings", { method:"POST", body:fields, headers:{ cookie:firstLogin } });
+  assert.equal(signedInUpload.status, 200);
+  const { id: signedInId } = await signedInUpload.json();
+  assert.ok((await list(secondLogin)).some(x => x.id === signedInId && x.saved === true));
+  assert.ok(!(await list(wrongAccount)).some(x => x.id === signedInId));
   console.log("PASS guest history, explicit single/all claim, actual OTP with isolated SMTP and recovery in another browser");
 }

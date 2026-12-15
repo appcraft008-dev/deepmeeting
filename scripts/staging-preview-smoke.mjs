@@ -49,8 +49,8 @@ globalThis.fetch = async (input, init) => {
 };
 
 const mailbox = await startFixtureMailbox();
-process.env.EMAIL_SERVER = mailbox.address;
-process.env.EMAIL_FROM = "DeepMeeting test <test@example.test>";
+process.env.EMAIL_LOGIN_SERVER = mailbox.address;
+process.env.EMAIL_LOGIN_FROM = "DeepMeeting test <test@example.test>";
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "4122"], { stdio: "inherit" });
 try {
@@ -152,7 +152,7 @@ try {
     assert.equal(recovered.minutes.minutesJson.partialTranscript, true);
     assert.match(recovered.minutes.minutesText, /Smoke-test minutes/);
     console.log("PASS partial transcript access, export, and explicit partial minutes without marking transcription complete");
-    await verifyMeetingRecovery({ origin, guestCookie: cookie, meetingId: id, messages: mailbox.messages, audio });
+    await verifyMeetingRecovery({ origin, guestCookie: cookie, meetingId: id, messages: mailbox.messages, audio, prisma });
   }
   console.log(`PASS real upload and byte-identical download with ${paymentsEnabled ? "paid-mode preview" : "full free transcript and minutes with checkout disabled"} (isolated provider fixtures)`);
 } finally {

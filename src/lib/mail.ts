@@ -1,9 +1,9 @@
 import "./env";
 import { createTransport } from "nodemailer";
 
-export async function sendDeepMeetingMail(message: { to: string; subject: string; text: string }) {
-  const server = process.env.EMAIL_SERVER;
-  const from = process.env.EMAIL_FROM;
+export async function sendDeepMeetingMail(message: { to: string; subject: string; text: string }, purpose: "meeting" | "login" = "meeting") {
+  const server = (purpose === "login" ? process.env.EMAIL_LOGIN_SERVER : undefined) || process.env.EMAIL_SERVER;
+  const from = (purpose === "login" ? process.env.EMAIL_LOGIN_FROM : undefined) || process.env.EMAIL_FROM;
   if (!server || !from) throw new Error("Email delivery is not configured.");
 
   const url = new URL(server);
