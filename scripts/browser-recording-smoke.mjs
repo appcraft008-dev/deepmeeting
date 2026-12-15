@@ -42,6 +42,7 @@ try {
       if (input === "/api/meetings" && init?.method === "POST") {
         const file = init.body.get("file");
         sessionStorage.setItem("fixture.upload", file.name);
+        sessionStorage.setItem("fixture.uploadMime", file.type);
         return Response.json({ error: "Simulated upload failure" }, { status: 503 });
       }
       return fetchOriginal(input, init);
@@ -52,12 +53,12 @@ try {
   await page.waitForSelector("#upload-audio");
   assert.equal(await page.$eval("#upload-audio", (input) => input.accept), "application/octet-stream",
     "The browser must open a general file browser instead of offering a new recording");
-  const choose = (name, type) => page.$eval("#upload-audio", (input, filename, mime) => {
+  const choose = (name, type, bytes) => page.$eval("#upload-audio", (input, filename, mime, content) => {
     const selection = new DataTransfer();
-    selection.items.add(new File(["fixture"], filename, { type: mime }));
+    selection.items.add(new File([content ? Uint8Array.from(content) : "fixture"], filename, { type: mime }));
     input.files = selection.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
-  }, name, type);
+  }, name, type, bytes ?? null);
   await choose("agenda.pdf", "application/pdf");
   await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent.includes("Choose an audio file"));
   assert.equal(await page.evaluate(() => sessionStorage.getItem("fixture.upload")), null);
@@ -106,7 +107,13 @@ try {
   }, Array.from(downloaded));
   assert.ok(duration > 0.3);
 
-  console.log("PASS a playable WAV copy is downloaded even when upload fails");
+  await page.locator("::-p-aria(Upload audio)").click();
+  await page.waitForSelector("#upload-audio");
+  await choose("msf:123456", "application/octet-stream", Array.from(downloaded));
+  await page.waitForFunction(() => sessionStorage.getItem("fixture.upload") === "recording.wav");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("fixture.uploadMime")), "audio/wav");
+
+  console.log("PASS a downloaded WAV can be uploaded again with an Android document ID and no audio MIME");
 } finally {
   try { await browser?.close(); }
   finally { await rm(directory, { recursive: true, force: true }); }
