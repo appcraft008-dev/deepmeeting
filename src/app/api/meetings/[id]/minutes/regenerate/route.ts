@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true, minutes: true } });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const raw = meeting.transcript?.rawJson as { preview?: boolean; previewSec?: number } | null;
+  const raw = meeting.transcript?.rawJson as { preview?: boolean; previewSec?: number; durationSec?: number } | null;
   const preview = meeting.payStatus === "UNPAID" && meeting.status === "PREVIEW_DONE" && raw?.preview === true
     && (meeting.resultEmail || meeting.userId || (meeting.previewExpiresAt && meeting.previewExpiresAt > new Date()));
   if (!preview && !hasFullResults(meeting.payStatus)) {
@@ -112,8 +112,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       ? {
           ...await generateMinutes({
             ...args,
+            words: view.wordPatches.flatMap((patch) => patch.words),
             outputLang: meeting.minutes?.outputLang || "auto",
-            durationSec: meeting.durationMinutes ? meeting.durationMinutes * 60 : undefined,
+            durationSec: raw?.durationSec ?? (meeting.durationMinutes ? meeting.durationMinutes * 60 : undefined),
           }),
           minutesJson: { version: 1, mode, detailLevel, sections: [] },
         }

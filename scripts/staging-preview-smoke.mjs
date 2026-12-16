@@ -52,7 +52,7 @@ globalThis.fetch = async (input, init) => {
         "## Background and opening", "- Smoke-test minutes.",
         "## Discussion by agenda item", "### Pilot", "- The team discussed the pilot.",
         "## Action items", "| Number | Action | Responsible party | Milestone |", "| --- | --- | --- | --- |",
-        "| 1 | Publish the report {{t:0.1}} | Team | Unconfirmed |",
+        "| 1 | Publish the report {{s:1}} | Team | Unconfirmed |",
       ].join("\n");
     }
     return Response.json({ choices: [{ message: { content } }] });
@@ -120,6 +120,7 @@ try {
     assert.equal(result.transcript.rawJson.wordPatches[0].words[1].start, 0.8);
     assert.match(result.minutes.minutesText, /Smoke-test minutes/);
     assert.match(result.minutes.minutesText, /## Action items\n\| Number \| Action \| Responsible party \| Milestone \|/);
+    assert.match(result.minutes.minutesText, /Publish the report \{\{t:0\.1\}\}/);
     const checkout = await fetch(origin + "/checkout/start?meetingId=" + id, { headers: { cookie }, redirect: "manual" });
     assert.equal(checkout.status, 404);
     const checkoutApi = await fetch(origin + "/api/stripe/checkout", { method: "POST" });

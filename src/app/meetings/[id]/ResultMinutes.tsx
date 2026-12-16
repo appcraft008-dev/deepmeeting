@@ -31,10 +31,10 @@ export default function ResultMinutes({
     function renderText(value: string) {
       return value.split(/\{\{t:(\d+(?:\.\d+)?)\}\}/).map((part, index) => {
         if (index % 2 === 0) return part;
-        const source = segments.find((segment) => Math.abs(segment.startSec - Number(part)) <= 0.051);
-        if (!source || !onListen) return null;
-        return <button key={index} type="button" className={styles.timestamp} onClick={() => onListen(source.startSec)}
-          aria-label={lang === "zh" ? `播放依据 ${formatTime(source.startSec)}` : `Play evidence at ${formatTime(source.startSec)}`}>{formatTime(source.startSec)}</button>;
+        const time = Number(part);
+        if (!onListen || !segments.some((segment) => time >= segment.startSec && time < segment.endSec)) return null;
+        return <button key={index} type="button" className={styles.timestamp} onClick={() => onListen(time)}
+          aria-label={lang === "zh" ? `播放依据 ${formatTime(time)}` : `Play evidence at ${formatTime(time)}`}>{formatTime(time)}</button>;
       });
     }
     return <div className={styles.minutesDocument}>

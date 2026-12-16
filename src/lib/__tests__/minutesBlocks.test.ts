@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { minutesExportText, parseMinutesBlocks } from "../minutesBlocks";
+import { minutesExportText, parseMinutesBlocks, resolveMinutesEvidence } from "../minutesBlocks";
 
 test("business minutes keep agenda subheadings and action-item tables", () => {
   const text = [
@@ -25,4 +25,8 @@ test("business minutes keep agenda subheadings and action-item tables", () => {
     { kind: "bullet", text: "两种预算口径待核对。" },
   ]);
   assert.match(minutesExportText(text), /\[1:02\]/);
+});
+
+test("evidence markers only resolve against the excerpts supplied to the model", () => {
+  assert.equal(resolveMinutesEvidence("依据 {{s:2}}，未知 {{s:3}}，自填 {{t:12.3}}", [0.2, 35.6]), "依据 {{t:35.6}}，未知 ，自填 ");
 });

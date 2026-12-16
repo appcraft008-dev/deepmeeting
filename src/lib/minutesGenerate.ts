@@ -1,4 +1,5 @@
 import { openaiChatComplete } from "./openai";
+import { resolveMinutesEvidence } from "./minutesBlocks";
 
 export type TranscriptSeg = {
   startSec: number;
@@ -9,19 +10,42 @@ export type TranscriptSeg = {
   text: string;
 };
 
-function formatTranscriptForPrompt(segments: TranscriptSeg[]) {
-  // Keep prompt size reasonable.
-  // We include timestamps for traceability.
-  const lines: string[] = [];
+type TimedWord = { start: number; end: number; word?: string; punctuated_word?: string };
+
+function comparableText(text: string) {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+function formatTranscriptForPrompt(segments: TranscriptSeg[], words: TimedWord[]) {
+  const excerpts: Array<{ start: number; speaker: string; text: string }> = [];
   for (const s of segments) {
     const who = s.nameEdited || s.speakerEdited || s.speakerRaw || "Speaker";
-    const start = Number.isFinite(s.startSec) ? s.startSec.toFixed(1) : "?";
-    const end = Number.isFinite(s.endSec) ? s.endSec.toFixed(1) : "?";
     const t = String(s.text || "").trim();
     if (!t) continue;
-    lines.push(`[${start}-${end}] ${who}: ${t}`);
+
+    const timed = s.endSec - s.startSec > 12
+      ? words.filter((word) => word.start >= s.startSec && word.start < s.endSec && (word.punctuated_word || word.word))
+      : [];
+    if (!timed.length || comparableText(timed.map((word) => word.punctuated_word || word.word).join("")) !== comparableText(t)) {
+      excerpts.push({ start: s.startSec, speaker: who, text: t });
+      continue;
+    }
+
+    let excerpt = { start: timed[0].start, speaker: who, text: "" };
+    for (const word of timed) {
+      if (word.start - excerpt.start >= 10) {
+        excerpts.push(excerpt);
+        excerpt = { start: word.start, speaker: who, text: "" };
+      }
+      const token = (word.punctuated_word || word.word || "").trim();
+      excerpt.text += excerpt.text ? " " + token : token;
+    }
+    if (excerpt.text) excerpts.push(excerpt);
   }
-  return lines.join("\n");
+  return {
+    transcript: excerpts.map((excerpt, index) => `[S${index + 1}] ${excerpt.speaker}: ${excerpt.text}`).join("\n"),
+    starts: excerpts.map((excerpt) => excerpt.start),
+  };
 }
 
 export async function generateMinutes(args: {
@@ -30,12 +54,13 @@ export async function generateMinutes(args: {
   attendees: string;
   location?: string | null;
   segments: TranscriptSeg[];
+  words?: TimedWord[];
   outputLang: string; // ISO-639-1 (en/zh/es/..), or "auto"
   durationSec?: number;
   detailLevel?: "short" | "detailed";
   focus?: string;
 }) {
-  const transcript = formatTranscriptForPrompt(args.segments);
+  const { transcript, starts } = formatTranscriptForPrompt(args.segments, args.words ?? []);
   const lang = String(args.outputLang || "auto").toLowerCase();
 
   const system =
@@ -43,15 +68,15 @@ export async function generateMinutes(args: {
 
   const user = `
 Write business meeting minutes in ${lang === "auto" ? "the dominant language of the transcript" : `the language code ${lang}`}. Keep original names.
-Use Markdown without code fences or a document title. Use ## for section headings, ### for subheadings, - for bullets, and standard pipe tables with a header and separator row. Localize all headings and column labels. Use these sections in order:
+Use Markdown without code fences or a document title. Use ## for section headings, ### for subheadings, - for bullets, and standard pipe tables with a header and separator row. Use only the output language in headings and column labels. For Chinese use the Chinese section names below verbatim. Use these sections in order:
 
-1. 会议基本信息 / Meeting information. A two-column field/value table with topic, meeting format, duration, participating organizations, key people and languages. Use the supplied duration when available, otherwise mark it unconfirmed. Identify people and roles only when supported by the transcript or metadata. Speaker numbers alone are not names.
+1. 会议基本信息 / Meeting information. A two-column field/value table with topic, meeting format, duration, participating organizations, key people and languages. If the meeting format is not explicitly stated, mark it unconfirmed. Use the supplied duration when available, otherwise mark it unconfirmed. Identify people and roles only when supported by the transcript or metadata. Speaker numbers alone are not names.
 2. 会议背景与开场 / Background and opening. Summarize the meeting purpose, prior progress and what participants wanted to align.
 3. 分议题纪要 / Discussion by agenda item. Use an individual ### heading for each topic in meeting order, with the key facts, views and conclusions. Distinguish proposals from decisions. Use tables when comparing metrics, markets, or outcomes and plans. Preserve figures, units and uncertainty.
-4. 行动项汇总 / Action items. One table with exactly four columns: number, action, responsible party, and deadline or milestone. List each agreed action once. No additional Follow-up section. If a deadline or owner was not stated, use the localized equivalent of 待确认. If there are no agreed actions, say so in this section.
+4. 行动项汇总 / Action items. One table with exactly four columns: number, action, responsible party, and deadline or milestone. For Chinese label them 编号, 行动项, 责任方, 时间／节点. List each agreed action once. No additional Follow-up section. If a deadline or owner was not stated, use the localized equivalent of 待确认. If there are no agreed actions, say so in this section.
 5. 待核实事项 / Items to verify. Include this section only if there are concrete uncertainties, such as conflicting figures, ambiguous names, or unconfirmed terminology. Describe the specific uncertainty and preserve the alternatives.
 
-Use only the supplied meeting information and transcript as evidence. Append a source marker like {{t:12.3}} to key figures, commitments and action descriptions, using an exact segment start from the transcript. Put the marker inside the relevant bullet or table cell. Do not invent timestamps. Use literal text for uncertain facts. Escape literal pipes inside table cells with a backslash.
+Use only the supplied meeting information and transcript as evidence. Cite the excerpt containing each key figure, commitment and action description by copying its identifier into a marker, using {{s:N}} with N replaced by the number in its [SN] label. Put the marker inside the relevant bullet or table cell. Do not output timestamps directly. Use literal text for uncertain facts. Escape literal pipes inside table cells with a backslash.
 
 MEETING META:
 - Title: ${args.title}
@@ -74,5 +99,5 @@ ${transcript}
     temperature: 0.2,
   });
 
-  return { minutesText };
+  return { minutesText: resolveMinutesEvidence(minutesText, starts) };
 }
