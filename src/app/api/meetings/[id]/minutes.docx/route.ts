@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { attendeesDisplayString } from "@/lib/attendees";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
-import { minutesExportText, parseMinutesBlocks } from "@/lib/minutesBlocks";
+import { minutesEmphasis, minutesExportText, parseMinutesBlocks } from "@/lib/minutesBlocks";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -33,6 +33,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const blocks = parseMinutesBlocks(minutesExportText(minutesText));
 
   const children: Array<Paragraph | Table> = [];
+  const runs = (text: string, header = false) => minutesEmphasis(text)
+    .map((part) => new TextRun({ text: part.text, bold: header || part.bold }));
 
   children.push(
     new Paragraph({
@@ -82,7 +84,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         rows: [b.headers, ...b.rows].map((row, index) => new TableRow({
           tableHeader: index === 0,
           children: row.map((text) => new TableCell({
-            children: [new Paragraph({ children: [new TextRun({ text, bold: index === 0 })] })],
+            children: [new Paragraph({ children: runs(text, index === 0) })],
           })),
         })),
       }));
@@ -91,7 +93,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (b.kind === "heading" || b.kind === "subheading") {
       children.push(
         new Paragraph({
-          text: b.text,
+          children: runs(b.text),
           heading: b.kind === "heading" ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
           spacing: { before: 120, after: 120 },
         }),
@@ -101,14 +103,18 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (b.kind === "bullet") {
       children.push(
         new Paragraph({
-          text: b.text,
-          bullet: { level: 0 },
+          children: runs(b.text),
+          bullet: { level: b.indent ?? 0 },
           spacing: { after: 60 },
         }),
       );
       continue;
     }
-    children.push(new Paragraph({ text: b.text, spacing: { after: 120 } }));
+    children.push(new Paragraph({
+      children: runs(b.text),
+      spacing: { after: 120 },
+      ...(b.kind === "quote" ? { indent: { left: 360 } } : {}),
+    }));
   }
 
   const doc = new Document({

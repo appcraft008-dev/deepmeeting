@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
-import { minutesExportText, parseMinutesBlocks } from "@/lib/minutesBlocks";
+import { minutesEmphasis, minutesExportText, parseMinutesBlocks } from "@/lib/minutesBlocks";
 import puppeteer, { type Browser } from "puppeteer-core";
 
 // (audio retention is separate; minutes PDF can be downloaded indefinitely)
@@ -19,6 +19,10 @@ function escapeHtml(s: string) {
     .replace(/>/g, "&gt;")
     .replace(/\"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function formatInline(text: string) {
+  return minutesEmphasis(text).map(({ text, bold }) => bold ? `<strong>${escapeHtml(text)}</strong>` : escapeHtml(text)).join("");
 }
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -40,12 +44,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const text = minutesExportText(minutesText);
   const content = /^#{1,4}\s/m.test(text) ? parseMinutesBlocks(text).map((block) => {
     if (block.kind === "table") {
-      const headers = block.headers.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("");
-      const rows = block.rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("");
+      const headers = block.headers.map((cell) => `<th>${formatInline(cell)}</th>`).join("");
+      const rows = block.rows.map((row) => `<tr>${row.map((cell) => `<td>${formatInline(cell)}</td>`).join("")}</tr>`).join("");
       return `<table><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`;
     }
-    const tag = block.kind === "heading" ? "h2" : block.kind === "subheading" ? "h3" : "p";
-    return `<${tag}>${block.kind === "bullet" ? "• " : ""}${escapeHtml(block.text)}</${tag}>`;
+    const tag = block.kind === "heading" ? "h2" : block.kind === "subheading" ? "h3" : block.kind === "quote" ? "blockquote" : "p";
+    const indent = block.kind === "bullet" && block.indent ? ` style="margin-inline-start:${block.indent}em"` : "";
+    return `<${tag}${indent}>${block.kind === "bullet" ? "• " : ""}${formatInline(block.text)}</${tag}>`;
   }).join("\n") : `<pre>${escapeHtml(text)}</pre>`;
 
   const html = `<!doctype html>
@@ -58,7 +63,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     h1 { font-size: 18px; margin: 0 0 8px; }
     .meta { color: #666; font-size: 11px; margin-bottom: 18px; }
     pre { white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
-    p, table { font-size: 12px; line-height: 1.5; }
+    p, table, blockquote { font-size: 12px; line-height: 1.5; }
+    blockquote { margin-inline: 0; padding-inline-start: 10px; border-inline-start: 2px solid #777; }
     h2 { font-size: 15px; }
     h3 { font-size: 13px; }
     table { border-collapse: collapse; width: 100%; }

@@ -486,7 +486,7 @@ export async function processOnce() {
         await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
 
         const { detectLangFromText } = await import("../lib/langDetect");
-        const { generateMinutes } = await import("../lib/minutesGenerate");
+        const { businessMinutesTemplateVersion, generateMinutes } = await import("../lib/minutesGenerate");
 
         let minutesSegments = mergedSegs;
         if (keepPreviewEdits) {
@@ -515,7 +515,7 @@ export async function processOnce() {
         const minutesData = {
           outputLang: detectedLang,
           minutesText,
-          ...(!fullAccess ? { minutesJson: { preview: true, businessTemplate: true } }
+          ...(!fullAccess ? { minutesJson: { preview: true, businessTemplateVersion } }
             : hasPreviewMinutes || hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}),
         };
         await prisma.minutes.upsert({

@@ -61,6 +61,7 @@
 .minutesDocument { display: grid; gap: .7rem; line-height: 1.55; }
 .minutesDocument h3 { margin-top: .65rem; font-size: 1.1rem; font-weight: 650; }
 .minutesDocument h4 { margin-top: .3rem; font-weight: 650; }
+.minutesCallout { padding: .5rem .85rem; border-inline-start: 2px solid var(--accent); background: var(--soft); }
 .minutesBullet { padding-inline-start: 1rem; }
 .minutesBullet::before { content: "•"; margin-inline-start: -1rem; margin-inline-end: .5rem; }
 .minutesTable { overflow-x: auto; min-width: 0; }
