@@ -4,7 +4,7 @@ type MinutesBlock =
 
 export function resolveMinutesEvidence(text: string, starts: number[]) {
   return text.replace(/\{\{(?:s|t):([^}]+)\}\}/g, (marker, reference: string) => {
-    const index = Number(reference) - 1;
+    const index = Number(reference.replace(/^S/i, "")) - 1;
     const start = starts[index];
     return marker.startsWith("{{s:") && Number.isInteger(index) && Number.isFinite(start) && start >= 0
       ? `{{t:${start}}}`

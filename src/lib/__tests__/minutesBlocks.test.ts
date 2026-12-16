@@ -28,5 +28,6 @@ test("business minutes keep agenda subheadings and action-item tables", () => {
 });
 
 test("evidence markers only resolve against the excerpts supplied to the model", () => {
-  assert.equal(resolveMinutesEvidence("依据 {{s:2}}，未知 {{s:3}}，自填 {{t:12.3}}", [0.2, 35.6]), "依据 {{t:35.6}}，未知 ，自填 ");
+  assert.equal(resolveMinutesEvidence("依据 {{s:S2}}，另一处 {{s:1}}，未知 {{s:S3}}，自填 {{t:12.3}}", [0.2, 35.6]),
+    "依据 {{t:35.6}}，另一处 {{t:0.2}}，未知 ，自填 ");
 });
