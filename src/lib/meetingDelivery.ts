@@ -3,8 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { sendDeepMeetingMail } from "@/lib/mail";
 import { createMeetingToken, meetingLinkAge, siteOrigin } from "@/lib/meetingLink";
-import { formatMinutesTime, minutesExportText } from "@/lib/minutesBlocks";
-
+import { buildMinutesWord, buildTranscriptWord } from "@/lib/meetingWord";
 import { composeTranscriptView } from "@/lib/composeTranscriptView";
 
 type Segment = Awaited<ReturnType<typeof composeTranscriptView>>["segments"][number];
@@ -50,31 +49,24 @@ export async function deliverNextMeetingEmail() {
       ? (raw.segments ?? []).filter((segment) => segment.startSec < previewSec)
           .map((segment) => ({ ...segment, endSec: Math.min(segment.endSec, previewSec) }))
       : (await composeTranscriptView(job.id)).segments;
-    const transcript = segments.filter((segment) => segment.text?.trim()).map((segment) => {
-      const speaker = segment.nameEdited || segment.speakerEdited || segment.speakerRaw;
-      return `[${formatMinutesTime(segment.startSec)}–${formatMinutesTime(segment.endSec)}] ${speaker}\n${segment.text.trim()}`;
-    }).join("\n\n");
-    if (!transcript) throw new Error("Transcript is empty.");
+    if (!segments.some((segment) => segment.text?.trim())) throw new Error("Transcript is empty.");
+    const attachments = await Promise.all([
+      buildMinutesWord(job, minutes, isPreview),
+      buildTranscriptWord(job, segments, { preview: isPreview }),
+    ]);
 
     const token = createMeetingToken(job.id, job.resultEmail, Date.now() + meetingLinkAge * 1000);
     const link = `${siteOrigin()}/meetings/${job.id}/open?token=${encodeURIComponent(token)}`;
     const isChinese = minutes.outputLang.startsWith("zh");
-    const heading = isChinese
-      ? isPreview ? "会议纪要预览（前 5 分钟）" : "会议纪要"
-      : isPreview ? "Meeting minutes preview (first 5 minutes)" : "Meeting minutes";
     const attached = isChinese
-      ? isPreview ? "逐字稿预览见附件。" : "完整逐字稿见附件。"
-      : isPreview ? "The transcript preview is attached." : "The full transcript is attached.";
-    const open = isChinese ? "查看会议与逐字稿" : "Open meeting and transcript";
+      ? isPreview ? "会议纪要和逐字稿的预览见 Word 附件。" : "会议纪要和逐字稿见 Word 附件。"
+      : isPreview ? "The minutes and transcript previews are attached as Word documents." : "The minutes and transcript are attached as Word documents.";
+    const open = isChinese ? "打开会议" : "Open meeting";
     await sendDeepMeetingMail({
       to: job.resultEmail,
       subject: `DeepMeeting · ${job.title.replace(/[\r\n]/g, " ")}`,
-      text: `${heading}\n\n${minutesExportText(minutes.minutesText)}\n\n${attached}\n${open}\n${link}`,
-      attachments: [{
-        filename: isPreview ? "transcript-preview.txt" : "transcript.txt",
-        content: Buffer.from(`${job.title}\n\n${transcript}\n`, "utf8"),
-        contentType: "text/plain; charset=utf-8",
-      }],
+      text: `${attached}\n\n${open}\n${link}`,
+      attachments,
     });
     await prisma.meeting.updateMany({
       where: stillClaimed,
