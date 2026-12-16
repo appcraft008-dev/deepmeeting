@@ -76,7 +76,7 @@ Use Markdown without code fences or a document title. Use ## for section heading
 4. 行动项汇总 / Action items. One table with exactly four columns: number, action, responsible party, and deadline or milestone. For Chinese label them 编号, 行动项, 责任方, 时间／节点. List each agreed action once. No additional Follow-up section. If a deadline or owner was not stated, use the localized equivalent of 待确认. If there are no agreed actions, say so in this section.
 5. 待核实事项 / Items to verify. Include this section only if there are concrete uncertainties, such as conflicting figures, ambiguous names, or unconfirmed terminology. Describe the specific uncertainty and preserve the alternatives.
 
-Use only the supplied meeting information and transcript as evidence. Cite the excerpt containing each key figure, commitment and action description by copying its identifier into a marker, using {{s:N}} with N replaced by the number in its [SN] label. Put the marker inside the relevant bullet or table cell. Do not output timestamps directly. Use literal text for uncertain facts. Escape literal pipes inside table cells with a backslash.
+Use only the supplied meeting information and transcript as evidence. Cite the excerpt containing each key figure, commitment and action description. Copy its exact source label into a marker, for example use {{s:S1}} for an excerpt labelled [S1]. Put the marker inside the relevant bullet or table cell. Do not output timestamps directly. Use literal text for uncertain facts. Escape literal pipes inside table cells with a backslash.
 
 MEETING META:
 - Title: ${args.title}

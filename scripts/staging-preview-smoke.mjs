@@ -52,7 +52,7 @@ globalThis.fetch = async (input, init) => {
         "## Background and opening", "- Smoke-test minutes.",
         "## Discussion by agenda item", "### Pilot", "- The team discussed the pilot.",
         "## Action items", "| Number | Action | Responsible party | Milestone |", "| --- | --- | --- | --- |",
-        "| 1 | Publish the report {{s:1}} | Team | Unconfirmed |",
+        "| 1 | Publish the report {{s:S1}} | Team | Unconfirmed |",
       ].join("\n");
     }
     return Response.json({ choices: [{ message: { content } }] });
