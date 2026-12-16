@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { minutesEmphasis, minutesExportText, parseMinutesBlocks, resolveMinutesEvidence } from "../minutesBlocks";
+import { finishChineseMinutes, minutesEmphasis, minutesExportText, parseMinutesBlocks, resolveMinutesEvidence } from "../minutesBlocks";
 
 test("business minutes keep agenda subheadings and action-item tables", () => {
   const text = [
@@ -45,4 +45,21 @@ test("the business template keeps callouts, nested bullets and inline emphasis",
     { text: "重点关切", bold: true },
     { text: "：按期完成。", bold: false },
   ]);
+});
+
+
+test("promotes a misplaced action table and keeps evidence and verification order", () => {
+  const table = "| # | 行动项 | 责任方 | 时间/节点 |\n|---|---|---|---|\n| 1 | 确认预算 {{s:S2}} | 项目组 | 周五 |";
+  const result = finishChineseMinutes([
+    "## 一、会议基本信息",
+    "## 二、会议背景与开场",
+    "## 三、议题一：交付\n- 讨论试点。",
+    "## 四、议题二：行动项确认\n\n### 行动项\n\n" + table,
+    "## 五、待核实事项\n- 两种口径待确认。",
+  ].join("\n\n"));
+  assert.match(result, /## 四、行动项汇总\n\n\| # \|/);
+  assert.match(result, /## 五、待核实事项/);
+  assert.ok(result.includes(table));
+  assert.doesNotMatch(result, /行动项确认/);
+  assert.equal(finishChineseMinutes(result), result);
 });
