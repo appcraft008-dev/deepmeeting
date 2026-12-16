@@ -82,7 +82,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
           },
         },
-        data: { minutesText, sourceHash, minutesJson: { preview: true, businessTemplateVersion, detailsHash } },
+        data: { minutesText, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
       });
       if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
       return NextResponse.json({ ok: true });

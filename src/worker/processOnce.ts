@@ -515,7 +515,7 @@ export async function processOnce() {
         const minutesData = {
           outputLang: detectedLang,
           minutesText,
-          ...(!fullAccess ? { minutesJson: { preview: true, businessTemplateVersion } }
+          ...(!fullAccess ? { minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion } }
             : hasPreviewMinutes || hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}),
         };
         await prisma.minutes.upsert({
