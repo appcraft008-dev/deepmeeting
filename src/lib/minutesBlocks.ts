@@ -52,6 +52,31 @@ export function parseMinutesBlocks(text: string): MinutesBlock[] {
   return blocks;
 }
 
+export function finishChineseMinutes(text: string) {
+  const sections = text.split(/(?=^## [^\r\n]+\r?$)/m).map((section) => section.trim()).filter(Boolean);
+  if (sections.some((section) => /^## (?:[一二三四五六七八九十\d]+、\s*)?行动项汇总\s*(?:\r?\n|$)/.test(section))) return text;
+
+  const table = /^\|[ \t]*(?:#|编号|序号)[ \t]*\|[ \t]*行动项[ \t]*\|[^\r\n]+(?:\r?\n\|[^\r\n]+){2,}/m;
+  const source = sections.findIndex((section) => table.test(section));
+  if (source < 0) return text;
+
+  const actionTable = table.exec(sections[source])?.[0];
+  if (!actionTable || !parseMinutesBlocks(actionTable).some((block) => block.kind === "table" && block.headers.length === 4)) return text;
+
+  const sourceText = sections[source].replace(actionTable, "").replace(/^### (?:行动项|行动项汇总)\s*$/m, "").trim();
+  sections.splice(source, 1, ...(/^## [^\r\n]+$/.test(sourceText) || !sourceText ? [] : [sourceText]));
+  const verification = sections.findIndex((section) => /^## (?:[一二三四五六七八九十\d]+、\s*)?待核实事项/.test(section));
+  sections.splice(verification < 0 ? sections.length : verification, 0, "## 行动项汇总\n\n" + actionTable);
+
+  const numbers = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+  let position = 0;
+  return sections.join("\n\n").replace(/^## (?:[一二三四五六七八九十\d]+、\s*)?(.+)$/gm, (_, heading: string) => {
+    position++;
+    const number = numbers[position] || (position < 20 ? "十" + numbers[position - 10] : String(position));
+    return `## ${number}、${heading}`;
+  });
+}
+
 export function minutesEmphasis(text: string) {
   return text.split(/\*\*([^*]+)\*\*/).map((part, index) => ({ text: part, bold: index % 2 === 1 }));
 }

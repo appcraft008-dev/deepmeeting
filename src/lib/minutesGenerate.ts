@@ -1,7 +1,7 @@
 import { openaiChatComplete } from "./openai";
-import { resolveMinutesEvidence } from "./minutesBlocks";
+import { finishChineseMinutes, resolveMinutesEvidence } from "./minutesBlocks";
 
-export const businessMinutesTemplateVersion = 2;
+export const businessMinutesTemplateVersion = 3;
 
 export type TranscriptSeg = {
   startSec: number;
@@ -78,9 +78,9 @@ Start with these sections:
    If there are identifiable people or entities that matter to the meeting, add a ### 人物与机构对照 subsection and a 姓名／名称 | 身份／机构 | 备注 table. Distinguish user-confirmed corrections, transcript-supported identities, and ambiguous names. Show a misrecognition alongside a corrected spelling only where the correction was explicitly supplied or clearly supported. A name in the attendee list and a speaker number alone do not link that name to a voice. Never invent mappings, roles or corrections.
 2. 会议背景与开场 (Background and opening). Summarize the purpose, relevant history, and what participants wanted to align, including handovers where relevant.
 
-Then give each substantive agenda topic its own numbered ## heading, in meeting order. Use specific topic titles and add a presenter name only when supported. Use ### subtopics for meaningful distinctions such as market, workstream or business area. Use tables for comparable metrics or results and plans, and concise bullets for views, decisions, risks and rationale. Preserve numbers, units, dates and qualifiers. Use a short Markdown blockquote (>), labelled 重点关切 (Key concern) or its localized equivalent, for a material concern or commitment when supported. Distinguish participants' opinions, proposals, targets, commitments and decisions.
+Then give each substantive agenda topic its own numbered ## heading, in meeting order. Use specific topic titles, keep distinct discussions as separate topics, and add a presenter name only when supported. Use ### subtopics for meaningful distinctions such as market, workstream or business area. Use tables for comparable metrics or results and plans, and concise bullets for views, decisions, risks and rationale. Preserve numbers, units, dates and qualifiers. Use a short Markdown blockquote (>), labelled 重点关切 (Key concern) or its localized equivalent, for a material concern or commitment when supported. Distinguish participants' opinions, proposals, targets, commitments and decisions.
 
-Finish with:
+Finish with standalone sections at the same ## heading level as the agenda topics. Never put the action list or action table inside an agenda topic. Before sending the minutes, check that there is exactly one standalone action section between the agenda topics and any verification section. For example, after two Chinese agenda topics the last headings are "## 五、行动项汇总" and, if needed, "## 六、待核实事项". Keep the heading 行动项汇总 even when there are no agreed actions.
 - 行动项汇总 (Action items). One table with exactly four columns: #, 行动项, 责任方, 时间/节点 (number, action, responsible party, deadline or milestone). List each agreed action once. This is the follow-up list. A proposal or discussed target belongs in the relevant agenda topic unless follow-up was agreed. Mark absent owners or dates as 待确认 (or its localized equivalent) and say when there are no agreed actions.
 - 待核实事项 (Items to verify), only for concrete issues such as conflicting figures, ambiguous names or unconfirmed terminology. Number the items. Preserve specific alternatives and mark what must be verified. Exclude items already explicitly verified, unless a separate ambiguity remains.
 
@@ -108,5 +108,6 @@ ${transcript}
     temperature: 0.2,
   });
 
-  return { minutesText: resolveMinutesEvidence(minutesText, starts) };
+  const formatted = lang === "zh" ? finishChineseMinutes(minutesText) : minutesText;
+  return { minutesText: resolveMinutesEvidence(formatted, starts) };
 }
