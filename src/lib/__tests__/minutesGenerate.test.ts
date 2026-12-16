@@ -15,15 +15,19 @@ test("detailed minutes use ordered evidence from the entire long transcript", as
   }));
   const evidenceCalls: string[] = [];
   let finalPrompt = "";
+  let reviewPrompt = "";
   t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
     const prompt = JSON.parse(String(init.body)).messages[1].content as string;
     let content;
     if (prompt.includes("TRANSCRIPT EXCERPTS:")) {
       evidenceCalls.push(prompt);
       content = prompt.match(/^\[S\d+\].+/gm)?.map((line) => line.split(" Support")[0]).join("\n");
+    } else if (prompt.includes("DRAFT:")) {
+      reviewPrompt = prompt;
+      content = "## 1. Meeting information\n- First {{s:S1}}. Last {{s:S60}}.";
     } else {
       finalPrompt = prompt;
-      content = "## 1. Meeting information\n- First {{s:S1}}. Last {{s:S60}}.";
+      content = "## 1. Meeting information\n- First {{s:S1}}.";
     }
     return Response.json({ choices: [{ message: { content } }] });
   });
@@ -33,5 +37,6 @@ test("detailed minutes use ordered evidence from the entire long transcript", as
     segments.map((_, i) => i + 1));
   assert.match(finalPrompt, /- Detail: detailed/);
   assert.match(finalPrompt, /\[S1\].*Fact 1[\s\S]+\[S60\].*Fact 60/);
+  assert.match(reviewPrompt, /DRAFT:[\s\S]*First \{\{s:S1\}\}[\s\S]*last one/);
   assert.match(result.minutesText, /First \{\{t:0\}\}.*Last \{\{t:590\}\}/);
 });
