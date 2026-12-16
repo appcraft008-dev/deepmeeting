@@ -87,7 +87,7 @@ export default function ResultDelivery({
           <div className={styles.deliveryInput}>
             <input id="meeting-result-email" className="dm-field" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
             <button type="submit" className="dm-primary" disabled={busy}>
-              {busy ? tr("Requesting…", "请求中…") : ready ? tr("Email my results", "发送结果邮件") : tr("Email me when ready", "生成后发邮件给我")}
+              {busy ? tr("Requesting…", "请求中…") : ready ? tr("Send minutes and transcript", "发送纪要和逐字稿") : tr("Email both when ready", "生成后发送纪要和逐字稿")}
             </button>
           </div>
           <label className={styles.remember}>

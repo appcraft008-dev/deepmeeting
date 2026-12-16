@@ -445,7 +445,7 @@ export default function MeetingPage() {
                             </select>
                           </label>
                           <label>{tr("Detail", "详细程度")}
-                            <select className="dm-field" name="detailLevel" defaultValue={meeting.minutes?.detailLevel || "short"}>
+                            <select className="dm-field" name="detailLevel" defaultValue={meeting.minutes?.detailLevel || "detailed"}>
                               <option value="short">{tr("Short", "简短")}</option>
                               <option value="detailed">{tr("Detailed", "详细")}</option>
                             </select>
@@ -542,8 +542,8 @@ export default function MeetingPage() {
 
           </div>
           <aside className={styles.resultTools}>
-          <details className={styles.disclosure} open={pendingMail || meeting.delivery?.status === "FAILED" ? true : undefined}>
-            <summary>{tr("Email results", "邮件发送结果")}</summary>
+          <details className={styles.disclosure} open={!meeting.delivery || pendingMail || meeting.delivery.status === "FAILED" ? true : undefined}>
+            <summary>{tr("Email minutes and transcript", "邮件发送纪要和逐字稿")}</summary>
             <ResultDelivery meetingId={meeting.id} delivery={meeting.delivery} ready updatingMinutes={Boolean(working)} onUpdate={onDeliveryUpdated} />
           </details>
 
