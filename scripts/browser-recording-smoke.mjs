@@ -43,6 +43,8 @@ try {
         const file = init.body.get("file");
         sessionStorage.setItem("fixture.upload", file.name);
         sessionStorage.setItem("fixture.uploadMime", file.type);
+        sessionStorage.setItem("fixture.attendees", init.body.get("attendees") ?? "");
+        sessionStorage.setItem("fixture.terms", init.body.get("recognitionTerms") ?? "");
         return Response.json({ error: "Simulated upload failure" }, { status: 503 });
       }
       return fetchOriginal(input, init);
@@ -62,8 +64,13 @@ try {
   await choose("agenda.pdf", "application/pdf");
   await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent.includes("Choose an audio file"));
   assert.equal(await page.evaluate(() => sessionStorage.getItem("fixture.upload")), null);
+  await page.locator("details summary").click();
+  await page.locator('details textarea[maxlength="2000"]').fill("李明\nAna López");
+  await page.locator('details textarea[maxlength="500"]').fill("Aster Labs\nDCI/DCA");
   await choose("meeting.m4a", "application/octet-stream");
   await page.waitForFunction(() => sessionStorage.getItem("fixture.upload") === "meeting.m4a");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("fixture.attendees")), "李明\nAna López");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("fixture.terms")), "Aster Labs\nDCI/DCA");
 
   await page.locator("::-p-aria(Back to home)").click();
   assert.equal(await page.evaluate(() => window.recordingWakeLock.requests), 0);

@@ -22,34 +22,15 @@ function collapseWhitespace(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
-/**
- * Normalize an attendee name for stable comparisons.
- * Rules:
- * - trim
- * - collapse whitespace
- * - lowercase (latin unaffected for CJK etc.)
- */
 export function normalizeAttendeeName(display: string): string {
-  return collapseWhitespace(display).toLowerCase();
+  return collapseWhitespace(display).normalize("NFC").toLowerCase();
 }
 
-/**
- * Parse a free-form attendee string into a list of {display, norm}.
- * Supports common separators in English + Chinese:
- * - comma: , ，
- * - dunhao: 、
- * - semicolon: ; ；
- * - pipe: |
- * - newlines
- *
- * Drops empty items and deduplicates by norm (keeps first occurrence).
- */
-export function parseAttendees(input: string): Attendee[] {
-  const raw = (input ?? "").trim();
-  if (!raw) return [];
+const listPrefix = /^[ \t]*(?:[-*+] +|[•●▪◦·]|[0-9０-９]+[.．][ \t]+|[0-9０-９一二三四五六七八九十]+[、)）]|[（(][0-9０-９一二三四五六七八九十]+[）)])[ \t]*/gm;
 
-  // Split on the supported separators (one-or-more).
-  const parts = raw.split(/[\n\r,，、;；|]+/g);
+/** Parse pasted names or terms while preserving spaces within each entry. */
+export function parseAttendees(input: string): Attendee[] {
+  const parts = (input ?? "").replace(listPrefix, "").split(/[\r\n,，、;；|｜]+/);
 
   const out: Attendee[] = [];
   const seen = new Set<string>();

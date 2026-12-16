@@ -28,7 +28,7 @@ globalThis.fetch = async (input, init) => {
   if (url.hostname === "api.eu.assemblyai.com" && url.pathname === "/v2/transcript") {
     assert.deepEqual(JSON.parse(init.body), {
       audio_url: "https://example.test/fixture", speech_models: ["assemblyai-stt-3-7"],
-      language_detection: true, speaker_labels: true, keyterms_prompt: ["Aster Labs", "Ana López"],
+      language_detection: true, speaker_labels: true, keyterms_prompt: ["Aster Labs", "DCI/DCA", "Ana López", "李明"],
     });
     const words = [
       { start: 100, end: 600, speaker: "A", text: "测试会议" },
@@ -84,8 +84,8 @@ try {
   fields.set("asrOutputLang", "auto");
   fields.set("location", "Madrid");
   fields.set("meetingBackground", "Pilot planning for the Madrid office");
-  fields.set("recognitionTerms", "Aster Labs");
-  fields.set("attendees", "Ana López");
+  fields.set("recognitionTerms", "1. Aster Labs\n• DCI/DCA");
+  fields.set("attendees", "- Ana López\n2、李明，ana lópez");
   fields.set("file", new File([audio], "fixture.wav", { type: "audio/wav" }));
   const upload = await fetch(origin + "/api/meetings", { method: "POST", body: fields });
   assert.equal(upload.status, 200);
@@ -103,6 +103,7 @@ try {
   const queued = await meeting();
   assert.equal(queued.status, "UPLOADED");
   assert.equal(queued.location, "Madrid");
+  assert.deepEqual(queued.attendees.map(({ display }) => display), ["Ana López", "李明"]);
   assert.equal(queued.meetingBackground, "Pilot planning for the Madrid office");
   const duplicate = await fetch(origin + "/api/meetings", { method: "POST", headers: { cookie }, body: fields });
   assert.equal(duplicate.status, 200);
