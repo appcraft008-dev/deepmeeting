@@ -28,7 +28,7 @@ globalThis.fetch = async (input, init) => {
   if (url.hostname === "api.eu.assemblyai.com" && url.pathname === "/v2/transcript") {
     assert.deepEqual(JSON.parse(init.body), {
       audio_url: "https://example.test/fixture", speech_models: ["assemblyai-stt-3-7"],
-      language_detection: true, speaker_labels: true,
+      language_detection: true, speaker_labels: true, keyterms_prompt: ["Aster Labs", "Ana López"],
     });
     const words = [
       { start: 100, end: 600, speaker: "A", text: "测试会议" },
@@ -46,6 +46,7 @@ globalThis.fetch = async (input, init) => {
     const message = JSON.parse(init.body).messages[1].content;
     let content = "Smoke-test minutes.";
     if (message.includes("Write business meeting minutes")) {
+      assert.match(message, /User-provided background: "Pilot planning for the Madrid office"/);
       assert.match(message, /会议基本信息[\s\S]*会议背景与开场[\s\S]*分议题纪要[\s\S]*行动项汇总[\s\S]*待核实事项/);
       content = [
         "## Meeting information", "| Field | Value |", "| --- | --- |", "| Topic | Fixture |",
@@ -80,6 +81,10 @@ try {
   fields.set("title", "Smoke-test recording");
   fields.set("meetingAt", new Date().toISOString());
   fields.set("asrOutputLang", "auto");
+  fields.set("location", "Madrid");
+  fields.set("meetingBackground", "Pilot planning for the Madrid office");
+  fields.set("recognitionTerms", "Aster Labs");
+  fields.set("attendees", "Ana López");
   fields.set("file", new File([audio], "fixture.wav", { type: "audio/wav" }));
   const upload = await fetch(origin + "/api/meetings", { method: "POST", body: fields });
   assert.equal(upload.status, 200);
@@ -94,7 +99,13 @@ try {
   const mp3Url = origin + "/api/meetings/" + id + "/audio?format=mp3";
   assert.equal((await fetch(mp3Url)).status, 404);
   assert.equal((await fetch(mp3Url, { headers: { cookie } })).status, paymentsEnabled ? 403 : 409);
-  assert.equal((await meeting()).status, "UPLOADED");
+  const queued = await meeting();
+  assert.equal(queued.status, "UPLOADED");
+  assert.equal(queued.location, "Madrid");
+  assert.equal(queued.meetingBackground, "Pilot planning for the Madrid office");
+  const duplicate = await fetch(origin + "/api/meetings", { method: "POST", headers: { cookie }, body: fields });
+  assert.equal(duplicate.status, 200);
+  assert.equal((await duplicate.json()).id, id);
   const { processOnce } = require("../src/worker/processOnce.ts");
   await processOnce();
   const result = await meeting();

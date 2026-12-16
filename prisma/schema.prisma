@@ -22,6 +22,8 @@ model Meeting {
   location  String?  // blank, manual fill later
   attendees Json
   attendeesRaw String?
+  meetingBackground String?
+  recognitionTerms   String?
 
   audioObjectKey String
   audioFilename  String

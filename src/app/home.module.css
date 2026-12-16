@@ -56,6 +56,12 @@
 .actions { display: grid; gap: .55rem; margin-top: .95rem; }
 .actions > * { min-height: 2.8rem; }
 .actions [aria-disabled="true"] { opacity: .5; cursor: default; }
+.captureDetails { border-top: 1px solid var(--line); margin-top: .9rem; }
+.captureDetails summary { cursor: pointer; color: var(--accent); font-size: .9rem; font-weight: 650; padding-block: .7rem; }
+.captureDetails fieldset { display: grid; gap: .75rem; min-width: 0; padding-bottom: .35rem; }
+.captureDetails label { display: grid; gap: .3rem; min-width: 0; font-size: .88rem; }
+.captureDetails :is(input, textarea) { width: 100%; min-width: 0; }
+.captureDetails small { color: var(--muted); line-height: 1.5; }
 .recordMark, .stopMark { width: .62rem; height: .62rem; background: currentColor; }
 .recordMark { border-radius: 50%; }
 .stopMark { border-radius: .1rem; }
