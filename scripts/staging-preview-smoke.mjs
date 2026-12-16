@@ -170,20 +170,33 @@ try {
   assert.equal((await meeting()).delivery.status, "SENT");
   const mail = mailbox.messages.at(-1);
   assert.match(mail, /To: results@example.test/);
-  assert.match(mail, /Smoke-test minutes/);
-  const attachmentName = paymentsEnabled ? "transcript-preview.txt" : "transcript.txt";
-  assert.ok(mail.includes("filename=" + attachmentName));
-  const attachment = mail.match(/Content-Disposition: attachment;[^\n]*\n\n([a-z0-9+/=\n]+)\n--/i)?.[1];
-  assert.ok(attachment, "Expected a MIME transcript attachment");
-  const transcript = Buffer.from(attachment, "base64").toString("utf8");
-  assert.match(transcript, /测试会议/);
-  if (paymentsEnabled) {
-    assert.doesNotMatch(transcript, /PRIVATE FULL TRANSCRIPT TAIL|Buenos días/);
-  } else {
-    assert.match(transcript, /Buenos días/);
+  assert.doesNotMatch(mail, /Smoke-test minutes/);
+  const attachments = mail.split(/^--[^\n]*$/m).flatMap((part) => {
+    const attachment = part.match(/Content-Disposition: attachment;\s*filename="([^"]+)"[^\n]*\n\n([a-z0-9+/=\n]+)/i);
+    return attachment ? [[attachment[1].replace(/\n(?=[ \t])/g, ""), Buffer.from(attachment[2], "base64")]] : [];
+  });
+  assert.equal(attachments.length, 2, "Expected two Word attachments");
+  const JSZip = require("jszip");
+  const wordBody = async (archive) => (await JSZip.loadAsync(archive)).file("word/document.xml").async("string");
+  const normalizeExportTime = (xml) => xml.replace(/(Exported at: [\s\S]*?)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/, "$1<export-time>");
+  for (const [kind, [filename, buffer]] of [["minutes", attachments[0]], ["transcript", attachments[1]]]) {
+    assert.equal(filename, `Smoke-test recording.${kind}${paymentsEnabled ? ".preview" : ""}.docx`);
+    const xml = await wordBody(buffer);
+    assert.match(xml, kind === "minutes" ? /Smoke-test minutes/ : /测试会议/);
+    const download = await fetch(origin + "/api/meetings/" + id + "/" + kind + ".docx", { headers: { cookie } });
+    if (paymentsEnabled) {
+      assert.match(xml, /预览/);
+      assert.doesNotMatch(xml, /PRIVATE FULL TRANSCRIPT TAIL|Buenos días/);
+      assert.equal(download.status, 402);
+    } else {
+      assert.equal(download.status, 200);
+      assert.ok(download.headers.get("content-disposition").endsWith(encodeURIComponent(filename)));
+      const downloaded = await wordBody(Buffer.from(await download.arrayBuffer()));
+      assert.equal(normalizeExportTime(xml), normalizeExportTime(downloaded));
+    }
   }
   await prisma.meeting.update({ where: { id }, data: { resultEmail: null, deliveryStatus: null, deliveryNextAt: null } });
-  console.log("PASS SMTP delivery includes minutes and only the permitted transcript");
+  console.log("PASS SMTP includes both Word files with shared download formatting and preview access");
 
   const original = await fetch(origin + "/api/meetings/" + id + "/audio?download=1", { headers: { cookie } });
   assert.match(original.headers.get("content-disposition"), /^attachment/);
