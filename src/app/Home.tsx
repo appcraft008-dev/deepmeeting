@@ -55,7 +55,7 @@ const copy = {
     details: "Meeting details (optional)",
     detailFields: { title: "Title", meetingAt: "Date and time", attendees: "Attendees", location: "Location", meetingBackground: "Meeting background", recognitionTerms: "Names and terms" },
     contextHelp: "A sentence about the purpose of the meeting helps organize the minutes.",
-    termsHelp: "Separate names, company names or technical terms with commas. These spellings can help transcription.",
+    termsHelp: "Add names or terms to help transcription. You can paste a list.",
   },
   zh: {
     myMeetings: "我的会议",
@@ -93,7 +93,7 @@ const copy = {
     details: "会议详情（选填）",
     detailFields: { title: "标题", meetingAt: "日期和时间", attendees: "参会人", location: "地点", meetingBackground: "会议背景", recognitionTerms: "专有名词" },
     contextHelp: "简单写一句会议目的，有助于整理纪要。",
-    termsHelp: "填写人名、公司名或术语的准确拼写，用逗号分隔，供转录参考。",
+    termsHelp: "可直接粘贴人名、公司名或术语，供转录参考。",
   },
 };
 
@@ -437,9 +437,9 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
         onChange={(event) => setDetails({ ...details, title: event.target.value })} /></label>
       <label>{t.detailFields.meetingBackground}<textarea className="dm-field" rows={3} maxLength={1200} value={details.meetingBackground}
         onChange={(event) => setDetails({ ...details, meetingBackground: event.target.value })} /><small>{t.contextHelp}</small></label>
-      <label>{t.detailFields.recognitionTerms}<input className="dm-field" maxLength={500} value={details.recognitionTerms}
+      <label>{t.detailFields.recognitionTerms}<textarea className="dm-field" rows={2} maxLength={500} value={details.recognitionTerms}
         onChange={(event) => setDetails({ ...details, recognitionTerms: event.target.value })} /><small>{t.termsHelp}</small></label>
-      <label>{t.detailFields.attendees}<input className="dm-field" maxLength={2000} value={details.attendees}
+      <label>{t.detailFields.attendees}<textarea className="dm-field" rows={2} maxLength={2000} value={details.attendees}
         onChange={(event) => setDetails({ ...details, attendees: event.target.value })} /></label>
       <label>{t.detailFields.meetingAt}<input className="dm-field" type="datetime-local" value={details.meetingAt}
         onChange={(event) => setDetails({ ...details, meetingAt: event.target.value })} /></label>

@@ -68,14 +68,14 @@ export default function MeetingDetails({
         <form className={styles.settingsForm} onSubmit={save}>
           <label>{tr("Title", "标题")}<input className="dm-field" name="title" defaultValue={meeting.title} required maxLength={200} /></label>
           <label>{tr("Date and time", "日期和时间")}<input className="dm-field" name="meetingAt" type="datetime-local" defaultValue={localDateTime(meeting.meetingAt)} required /></label>
-          <label>{tr("Attendees (optional)", "参会人（选填）")}<input className="dm-field" name="attendees" defaultValue={attendees} maxLength={2000} /></label>
+          <label>{tr("Attendees (optional)", "参会人（选填）")}<textarea className="dm-field" name="attendees" rows={2} defaultValue={attendees} maxLength={2000} /></label>
           <label>{tr("Location (optional)", "地点（选填）")}<input className="dm-field" name="location" defaultValue={meeting.location ?? ""} maxLength={250} /></label>
           <label>{tr("Meeting background (optional)", "会议背景（选填）")}
             <textarea className="dm-field" name="meetingBackground" defaultValue={meeting.meetingBackground ?? ""} rows={3} maxLength={1200} />
             <small>{tr("Save and update the minutes to use this background.", "保存后可点击「更新纪要」，让新背景生效。")}</small>
           </label>
           <label>{tr("Names and terms (optional)", "专有名词（选填）")}
-            <input className="dm-field" name="recognitionTerms" defaultValue={meeting.recognitionTerms ?? ""} maxLength={500} />
+            <textarea className="dm-field" name="recognitionTerms" rows={2} defaultValue={meeting.recognitionTerms ?? ""} maxLength={500} />
             <small>{tr("Used as hints when audio is transcribed again.", "重新转写音频时用作术语提示。")}</small>
           </label>
           <div className={styles.actions}>
