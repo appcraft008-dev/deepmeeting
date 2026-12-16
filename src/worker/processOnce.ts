@@ -7,7 +7,7 @@ import path from "node:path";
 import { Prisma } from "../generated/prisma/client";
 import type { DeepgramWord } from "../lib/deepgram";
 import type { RepairReport, WordPatch } from "../lib/transcriptRepair";
-import { attendeesDisplayString } from "../lib/attendees";
+import { attendeesDisplayString, parseAttendees } from "../lib/attendees";
 import { shouldUseChunkedAsr, validateTranscriptCompleteness } from "../lib/transcriptQualityGate";
 import { deliverNextMeetingEmail } from "../lib/meetingDelivery";
 import { assemblyAiModel, transcribeWithAssemblyAi } from "../lib/assemblyAi";
@@ -197,7 +197,9 @@ export async function processOnce() {
     createdAt: Date;
     meetingAt: Date;
     location: string | null;
-    attendees: string;
+    attendees: unknown;
+    meetingBackground: string | null;
+    recognitionTerms: string | null;
     title: string;
     minutes?: { minutesJson: unknown } | null;
   };
@@ -292,7 +294,11 @@ export async function processOnce() {
       let sentSec = 0;
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
       if (useAssemblyAi) {
-        const transcription = await transcribeWithAssemblyAi(filePath, targetDur);
+        const keyterms = parseAttendees([next.recognitionTerms, attendeesDisplayString(next.attendees)].join(","))
+          .map(({ display }) => display)
+          .filter((term) => term.length <= 50 && term.split(/\s+/).length <= 6)
+          .slice(0, 30);
+        const transcription = await transcribeWithAssemblyAi(filePath, targetDur, keyterms);
         diarized = transcription.diarized;
         sentSec = targetDur;
         outSegs.push(...transcription.segments);
@@ -499,6 +505,7 @@ export async function processOnce() {
           meetingAtIso: next.meetingAt.toISOString(),
           attendees: attendeesDisplayString(next.attendees),
           location: next.location,
+          background: next.meetingBackground,
           segments: minutesSegments,
           words: mergedPatches.flatMap((patch) => patch.words),
           outputLang: detectedLang,
@@ -1045,6 +1052,7 @@ export async function processOnce() {
         meetingAtIso: next.meetingAt.toISOString(),
         attendees: attendeesDisplayString(next.attendees),
         location: next.location,
+        background: next.meetingBackground,
         segments: Array.isArray(segs) ? (segs as unknown as Parameters<typeof generateMinutes>[0]["segments"]) : [],
         outputLang: detectedLang,
         durationSec: audioDurationSec,
@@ -1092,6 +1100,7 @@ async function generatePartialMinutes(id: string) {
       meetingAtIso: meeting.meetingAt.toISOString(),
       attendees: attendeesDisplayString(meeting.attendees),
       location: meeting.location,
+      background: meeting.meetingBackground,
       segments,
       outputLang,
     });

@@ -11,7 +11,8 @@ import { detectRecordingFileFormat } from "@/lib/recordingFileFormat";
 import styles from "./home.module.css";
 
 type CaptureState = "idle" | "requesting" | "recording" | "stopping" | "uploading";
-type AudioSubmission = { file: File; startedAt: Date; recording?: "wav" | "original" };
+const emptyDetails = { title: "", meetingAt: "", attendees: "", location: "", meetingBackground: "", recognitionTerms: "" };
+type AudioSubmission = { file: File; startedAt: Date; details: typeof emptyDetails; recording?: "wav" | "original" };
 type CaptureError = "emptyAudio" | "invalidAudio" | "unreadableAudio" | "uploadError" | "unsupported" | "micStopped" | "micDenied" | "micUnavailable";
 
 const audioFileExtension = /\.(aac|aif|aiff|amr|caf|flac|m4a|m4b|mp3|mp4|oga|ogg|opus|wav|webm|wma|3gp)$/i;
@@ -51,6 +52,10 @@ const copy = {
     micUnavailable: "Couldn’t start recording. Check that a microphone is available or upload an audio file.",
     recordingTitle: "Meeting recording",
     uploadedTitle: "Uploaded recording",
+    details: "Meeting details (optional)",
+    detailFields: { title: "Title", meetingAt: "Date and time", attendees: "Attendees", location: "Location", meetingBackground: "Meeting background", recognitionTerms: "Names and terms" },
+    contextHelp: "A sentence about the purpose of the meeting helps organize the minutes.",
+    termsHelp: "Separate names, company names or technical terms with commas. These spellings can help transcription.",
   },
   zh: {
     myMeetings: "我的会议",
@@ -85,6 +90,10 @@ const copy = {
     micUnavailable: "无法开始录音。请检查麦克风是否可用，或直接上传音频文件。",
     recordingTitle: "会议录音",
     uploadedTitle: "上传的录音",
+    details: "会议详情（选填）",
+    detailFields: { title: "标题", meetingAt: "日期和时间", attendees: "参会人", location: "地点", meetingBackground: "会议背景", recognitionTerms: "专有名词" },
+    contextHelp: "简单写一句会议目的，有助于整理纪要。",
+    termsHelp: "填写人名、公司名或术语的准确拼写，用逗号分隔，供转录参考。",
   },
 };
 
@@ -100,6 +109,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
   const [localRecording, setLocalRecording] = useState<{ filename: string; href: string } | null>(null);
   const [lastMeeting, setLastMeeting] = useState<{ id: string; title: string } | null>(null);
   const [uploadView, setUploadView] = useState(false);
+  const [details, setDetails] = useState(emptyDetails);
   const [level, setLevel] = useState(0);
   const [screenAwake, setScreenAwake] = useState(false);
   const [recordingInterrupted, setRecordingInterrupted] = useState(false);
@@ -240,7 +250,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
 
   async function submitAudio(submission: AudioSubmission) {
     if (captureRef.current !== "idle") return;
-    const { file, startedAt, recording } = submission;
+    const { file, startedAt, recording, details } = submission;
     if (file.size === 0) {
       setUploadError("emptyAudio");
       setFailedUpload(null);
@@ -274,8 +284,14 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
       const fd = new FormData();
       const fileTitle = uploadFile === file ? file.name.replace(/\.[^.]+$/, "").trim() : "";
       const date = startedAt.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", { dateStyle: "medium" });
-      fd.append("title", recording ? `${t.recordingTitle} · ${date}` : fileTitle || t.uploadedTitle);
-      fd.append("meetingAt", startedAt.toISOString());
+      const meetingAt = details.meetingAt ? new Date(details.meetingAt) : startedAt;
+      fd.append("title", details.title.trim() || (recording ? `${t.recordingTitle} · ${date}` : fileTitle || t.uploadedTitle));
+      fd.append("meetingAt", meetingAt.toISOString());
+      if (details.title.trim()) fd.append("customTitle", "1");
+      if (details.meetingAt) fd.append("customDate", "1");
+      for (const field of ["attendees", "location", "meetingBackground", "recognitionTerms"] as const) {
+        if (details[field].trim()) fd.append(field, details[field].trim());
+      }
       fd.append("file", uploadFile);
       fd.append("asrOutputLang", "auto");
 
@@ -360,7 +376,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
           }
         }
         setCaptureState("idle");
-        void submitAudio({ file, startedAt, recording });
+        void submitAudio({ file, startedAt, recording, details });
       };
       recorder.start();
       recorderRef.current = recorder;
@@ -414,6 +430,24 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
     {localRecording && <div className={styles.recordingDownload}><RecordingDownload {...localRecording} /></div>}
   </>;
 
+  const meetingDetails = <details className={styles.captureDetails}>
+    <summary>{t.details}</summary>
+    <fieldset disabled={capture !== "idle"}>
+      <label>{t.detailFields.title}<input className="dm-field" maxLength={200} value={details.title}
+        onChange={(event) => setDetails({ ...details, title: event.target.value })} /></label>
+      <label>{t.detailFields.meetingBackground}<textarea className="dm-field" rows={3} maxLength={1200} value={details.meetingBackground}
+        onChange={(event) => setDetails({ ...details, meetingBackground: event.target.value })} /><small>{t.contextHelp}</small></label>
+      <label>{t.detailFields.recognitionTerms}<input className="dm-field" maxLength={500} value={details.recognitionTerms}
+        onChange={(event) => setDetails({ ...details, recognitionTerms: event.target.value })} /><small>{t.termsHelp}</small></label>
+      <label>{t.detailFields.attendees}<input className="dm-field" maxLength={2000} value={details.attendees}
+        onChange={(event) => setDetails({ ...details, attendees: event.target.value })} /></label>
+      <label>{t.detailFields.meetingAt}<input className="dm-field" type="datetime-local" value={details.meetingAt}
+        onChange={(event) => setDetails({ ...details, meetingAt: event.target.value })} /></label>
+      <label>{t.detailFields.location}<input className="dm-field" maxLength={250} value={details.location}
+        onChange={(event) => setDetails({ ...details, location: event.target.value })} /></label>
+    </fieldset>
+  </details>;
+
   return (
     <div className={styles.page} lang={lang}>
       <header className={styles.header}>
@@ -434,16 +468,17 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
             <label className={styles.drop} htmlFor="upload-audio" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
               event.preventDefault();
               const file = event.dataTransfer.files[0];
-              if (file) void submitAudio({ file, startedAt: new Date() });
+              if (file) void submitAudio({ file, startedAt: new Date(), details });
             }}>
               {t.selectFile}<small>{t.fileLocation}</small><small>{t.formats}</small>
               <input id="upload-audio" className="sr-only" type="file" accept={uploadAccept}
                 aria-label={t.selectFile} disabled={capture !== "idle"} onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = "";
-                  if (file) void submitAudio({ file, startedAt: new Date() });
+                  if (file) void submitAudio({ file, startedAt: new Date(), details });
                 }} />
             </label>
+            {meetingDetails}
             {feedback}
           </section>
         </main>
@@ -480,6 +515,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
               <a className="dm-button" href="#upload" aria-disabled={capture !== "idle"}
                 onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{t.upload}</a>
             </div>
+            {meetingDetails}
             {feedback}
             {lastMeeting && capture === "idle" && <div className={styles.recent}>
               <Link className="dm-link" href={`/meetings/${lastMeeting.id}`}>{t.lastMeeting}</Link>

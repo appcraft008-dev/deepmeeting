@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { hasFullResults } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -52,8 +53,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       .map((segment) => ({ ...segment, endSec: Math.min(segment.endSec, previewSec) }));
     if (!segments.length) return NextResponse.json({ error: "no transcript segments" }, { status: 409 });
     const sourceHash = computeMinutesSourceHash(segments);
-    const previewMeta = meeting.minutes.minutesJson as { businessTemplate?: boolean } | null;
-    if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplate) return NextResponse.json({ ok: true });
+    const detailsHash = createHash("sha256").update(JSON.stringify([
+      meeting.title, meeting.meetingAt, meeting.attendees, meeting.location, meeting.meetingBackground,
+    ])).digest("hex");
+    const previewMeta = meeting.minutes.minutesJson as { businessTemplate?: boolean; detailsHash?: string } | null;
+    if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplate && previewMeta.detailsHash === detailsHash) {
+      return NextResponse.json({ ok: true });
+    }
 
     try {
       const { minutesText } = await generateMinutes({
@@ -61,6 +67,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         meetingAtIso: meeting.meetingAt.toISOString(),
         attendees: attendeesDisplayString(meeting.attendees),
         location: meeting.location,
+        background: meeting.meetingBackground,
         segments,
         outputLang: meeting.minutes.outputLang,
         durationSec: previewSec,
@@ -74,7 +81,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
           },
         },
-        data: { minutesText, sourceHash, minutesJson: { preview: true, businessTemplate: true } },
+        data: { minutesText, sourceHash, minutesJson: { preview: true, businessTemplate: true, detailsHash } },
       });
       if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
       return NextResponse.json({ ok: true });
@@ -103,6 +110,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       meetingAtIso: meeting.meetingAt.toISOString(),
       attendees: attendeesDisplayString(meeting.attendees),
       location: meeting.location,
+      background: meeting.meetingBackground,
       segments: segs,
       mode,
       detailLevel,

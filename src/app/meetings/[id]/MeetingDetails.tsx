@@ -8,6 +8,8 @@ export type MeetingMetadata = {
   meetingAt: string;
   attendees: unknown;
   location?: string | null;
+  meetingBackground?: string | null;
+  recognitionTerms?: string | null;
 };
 
 function localDateTime(value: string) {
@@ -44,6 +46,8 @@ export default function MeetingDetails({
           meetingAt: inputDate === localDateTime(meeting.meetingAt) ? meeting.meetingAt : new Date(inputDate).toISOString(),
           attendees: fields.get("attendees"),
           location: fields.get("location"),
+          meetingBackground: fields.get("meetingBackground"),
+          recognitionTerms: fields.get("recognitionTerms"),
         }),
       });
       const data = await response.json();
@@ -66,6 +70,14 @@ export default function MeetingDetails({
           <label>{tr("Date and time", "日期和时间")}<input className="dm-field" name="meetingAt" type="datetime-local" defaultValue={localDateTime(meeting.meetingAt)} required /></label>
           <label>{tr("Attendees (optional)", "参会人（选填）")}<input className="dm-field" name="attendees" defaultValue={attendees} maxLength={2000} /></label>
           <label>{tr("Location (optional)", "地点（选填）")}<input className="dm-field" name="location" defaultValue={meeting.location ?? ""} maxLength={250} /></label>
+          <label>{tr("Meeting background (optional)", "会议背景（选填）")}
+            <textarea className="dm-field" name="meetingBackground" defaultValue={meeting.meetingBackground ?? ""} rows={3} maxLength={1200} />
+            <small>{tr("Save and update the minutes to use this background.", "保存后可点击「更新纪要」，让新背景生效。")}</small>
+          </label>
+          <label>{tr("Names and terms (optional)", "专有名词（选填）")}
+            <input className="dm-field" name="recognitionTerms" defaultValue={meeting.recognitionTerms ?? ""} maxLength={500} />
+            <small>{tr("Used as hints when audio is transcribed again.", "重新转写音频时用作术语提示。")}</small>
+          </label>
           <div className={styles.actions}>
             <button type="submit" className="dm-primary" disabled={saving}>{saving ? tr("Saving…", "保存中…") : tr("Save details", "保存详情")}</button>
             <button type="button" className="dm-button" disabled={saving} onClick={() => { setError(""); setEditing(false); }}>{tr("Cancel", "取消")}</button>
@@ -78,6 +90,8 @@ export default function MeetingDetails({
             <div><dt>{tr("When", "时间")}</dt><dd>{new Date(meeting.meetingAt).toLocaleString(lang === "zh" ? "zh-CN" : "en")}</dd></div>
             {attendees && <div><dt>{tr("Attendees", "参会人")}</dt><dd>{attendees}</dd></div>}
             {meeting.location && <div><dt>{tr("Location", "地点")}</dt><dd>{meeting.location}</dd></div>}
+            {meeting.meetingBackground && <div><dt>{tr("Meeting background", "会议背景")}</dt><dd>{meeting.meetingBackground}</dd></div>}
+            {meeting.recognitionTerms && <div><dt>{tr("Names and terms", "专有名词")}</dt><dd>{meeting.recognitionTerms}</dd></div>}
             <div><dt>{tr("Recording", "录音")}</dt><dd>{meeting.audioFilename}</dd></div>
           </dl>
           <button type="button" className="dm-button" onClick={() => setEditing(true)}>{tr("Edit details", "编辑详情")}</button>

@@ -36,7 +36,10 @@ export async function POST(req: NextRequest) {
   const resultEmail = normalizeMeetingEmail(rawEmail);
   if (rawEmail && !resultEmail) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
   const attendeesRawInput = String(form.get("attendees") || "").trim();
-  const meetingAt = String(form.get("meetingAt") || "").trim();
+  const location = String(form.get("location") || "").trim() || null;
+  const meetingBackground = String(form.get("meetingBackground") || "").trim() || null;
+  const recognitionTerms = String(form.get("recognitionTerms") || "").trim() || null;
+  const meetingAt = new Date(String(form.get("meetingAt") || "").trim());
 
   const durationMinutesRaw = String(form.get("durationMinutes") || "").trim();
   const durationMinutes = durationMinutesRaw ? Number.parseInt(durationMinutesRaw, 10) : null;
@@ -46,6 +49,10 @@ export async function POST(req: NextRequest) {
   if (asrOutputLang !== "en" && asrOutputLang !== "auto") asrOutputLang = "en";
 
   if (!title) return NextResponse.json({ error: "title required" }, { status: 400 });
+  if ([title.length > 200, attendeesRawInput.length > 2000, (location?.length ?? 0) > 250,
+    (meetingBackground?.length ?? 0) > 1200, (recognitionTerms?.length ?? 0) > 500].some(Boolean)) {
+    return NextResponse.json({ error: "Meeting details are too long." }, { status: 400 });
+  }
 
   let attendees: Attendee[] = [];
   const attendeesJson = form.get("attendeesJson");
@@ -86,7 +93,7 @@ export async function POST(req: NextRequest) {
     attendees = parseAttendees(attendeesRawInput);
   }
 
-  if (!meetingAt) return NextResponse.json({ error: "meetingAt required" }, { status: 400 });
+  if (!Number.isFinite(meetingAt.getTime())) return NextResponse.json({ error: "A valid meeting date is required." }, { status: 400 });
 
   if (durationMinutes !== null) {
     if (!Number.isFinite(durationMinutes) || !Number.isInteger(durationMinutes)) {
@@ -112,6 +119,13 @@ export async function POST(req: NextRequest) {
   const existing = await prisma.meeting.findFirst({
     where: {
       audioHash,
+      asrOutputLang,
+      meetingBackground,
+      recognitionTerms,
+      location,
+      attendees: { equals: attendees },
+      ...(form.get("customTitle") === "1" ? { title } : {}),
+      ...(form.get("customDate") === "1" ? { meetingAt } : {}),
       createdAt: { gte: since },
       OR: [
         { status: { in: ["UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
@@ -141,7 +155,10 @@ export async function POST(req: NextRequest) {
       title,
       attendees,
       attendeesRaw: attendeesRawInput,
-      meetingAt: new Date(meetingAt),
+      location,
+      meetingBackground,
+      recognitionTerms,
+      meetingAt,
       durationMinutes,
       audioObjectKey: objectKey,
       audioFilename: file.name,
