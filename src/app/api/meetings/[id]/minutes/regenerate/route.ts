@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import type { Prisma } from "@/generated/prisma/client";
-import { generateMinutes, type TranscriptSeg } from "@/lib/minutesGenerate";
+import { businessMinutesTemplateVersion, generateMinutes, type TranscriptSeg } from "@/lib/minutesGenerate";
 import { composeTranscriptView } from "@/lib/composeTranscriptView";
 import { detectMinutesModeLLM, generateMinutesJsonLLM, computeMinutesSourceHash } from "@/lib/minutesLLM";
 import { attendeesDisplayString } from "@/lib/attendees";
@@ -56,8 +56,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const detailsHash = createHash("sha256").update(JSON.stringify([
       meeting.title, meeting.meetingAt, meeting.attendees, meeting.location, meeting.meetingBackground,
     ])).digest("hex");
-    const previewMeta = meeting.minutes.minutesJson as { businessTemplate?: boolean; detailsHash?: string } | null;
-    if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplate && previewMeta.detailsHash === detailsHash) {
+    const previewMeta = meeting.minutes.minutesJson as { businessTemplateVersion?: number; detailsHash?: string } | null;
+    if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplateVersion === businessMinutesTemplateVersion
+      && previewMeta.detailsHash === detailsHash) {
       return NextResponse.json({ ok: true });
     }
 
@@ -81,7 +82,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
           },
         },
-        data: { minutesText, sourceHash, minutesJson: { preview: true, businessTemplate: true, detailsHash } },
+        data: { minutesText, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
       });
       if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
       return NextResponse.json({ ok: true });
@@ -101,7 +102,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const allowed: MinutesMode[] = ["meeting", "keynote", "interview", "panel"];
     const overrideMode = body?.mode ? (String(body.mode).toLowerCase() as MinutesMode) : null;
     const detected = await detectMinutesModeLLM(segs);
-    const mode = overrideMode && allowed.includes(overrideMode) ? overrideMode : detected.mode;
+    const mode = overrideMode && allowed.includes(overrideMode) ? overrideMode : "meeting";
 
     const sourceHash = computeMinutesSourceHash(segs);
 

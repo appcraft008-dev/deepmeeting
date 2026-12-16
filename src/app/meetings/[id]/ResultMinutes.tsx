@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { buildSentenceRefs, type MinutesJson } from "@/lib/minutesModes";
-import { parseMinutesBlocks } from "@/lib/minutesBlocks";
+import { minutesEmphasis, parseMinutesBlocks } from "@/lib/minutesBlocks";
 import type { EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import styles from "./result.module.css";
 
@@ -30,7 +30,8 @@ export default function ResultMinutes({
     if (!/^#{1,4}\s/m.test(text)) return <div className={styles.minutesText}>{text}</div>;
     function renderText(value: string) {
       return value.split(/\{\{t:(\d+(?:\.\d+)?)\}\}/).map((part, index) => {
-        if (index % 2 === 0) return part;
+        if (index % 2 === 0) return minutesEmphasis(part).map(({ text, bold }, offset) =>
+          bold ? <strong key={`${index}:${offset}`}>{text}</strong> : text);
         const time = Number(part);
         if (!onListen || !segments.some((segment) => time >= segment.startSec && time < segment.endSec)) return null;
         return <button key={index} type="button" className={styles.timestamp} onClick={() => onListen(time)}
@@ -49,7 +50,11 @@ export default function ResultMinutes({
         }
         if (block.kind === "heading") return <h3 key={index}>{renderText(block.text)}</h3>;
         if (block.kind === "subheading") return <h4 key={index}>{renderText(block.text)}</h4>;
-        return <p key={index} className={block.kind === "bullet" ? styles.minutesBullet : undefined}>{renderText(block.text)}</p>;
+        if (block.kind === "quote") return <blockquote key={index} className={styles.minutesCallout}>{renderText(block.text)}</blockquote>;
+        if (block.kind === "bullet") {
+          return <p key={index} className={styles.minutesBullet} style={{ marginInlineStart: `${block.indent ?? 0}rem` }}>{renderText(block.text)}</p>;
+        }
+        return <p key={index}>{renderText(block.text)}</p>;
       })}
     </div>;
   }
