@@ -46,6 +46,7 @@ globalThis.fetch = async (input, init) => {
     const message = JSON.parse(init.body).messages[1].content;
     let content = "Smoke-test minutes.";
     if (message.includes("Write business meeting minutes")) {
+      assert.match(message, /- Detail: detailed/);
       assert.match(message, /User-provided background: "Pilot planning for the Madrid office"/);
       assert.match(message, /会议基本信息[\s\S]*人物与机构对照[\s\S]*会议背景与开场[\s\S]*重点关切[\s\S]*行动项汇总[\s\S]*待核实事项/);
       content = [
@@ -65,6 +66,8 @@ globalThis.fetch = async (input, init) => {
 const mailbox = await startFixtureMailbox();
 process.env.EMAIL_LOGIN_SERVER = mailbox.address;
 process.env.EMAIL_LOGIN_FROM = "DeepMeeting test <test@example.test>";
+delete process.env.EMAIL_SERVER;
+delete process.env.EMAIL_FROM;
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "4122"], { stdio: "inherit" });
 try {
@@ -149,11 +152,43 @@ try {
     });
     assert.equal(codec.trim(), "mp3");
   }
+  const { prisma } = require("../src/lib/db.ts");
+  if (paymentsEnabled) {
+    const raw = result.transcript.rawJson;
+    // Confirm an out-of-range segment can never enter a preview email.
+    await prisma.transcript.update({ where: { meetingId: id }, data: { rawJson: {
+      ...raw, segments: [...raw.segments, { startSec: 1, endSec: 1.4, text: "PRIVATE FULL TRANSCRIPT TAIL" }],
+    } } });
+  }
+  const deliveryUrl = origin + "/api/meetings/" + id + "/delivery";
+  const requestEmail = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "results@example.test" }) };
+  assert.equal((await fetch(deliveryUrl, requestEmail)).status, 404);
+  const queuedDelivery = await fetch(deliveryUrl, { ...requestEmail, headers: { ...requestEmail.headers, cookie } });
+  assert.equal(queuedDelivery.status, 200);
+  assert.equal((await queuedDelivery.json()).delivery.status, "PENDING");
+  await processOnce();
+  assert.equal((await meeting()).delivery.status, "SENT");
+  const mail = mailbox.messages.at(-1);
+  assert.match(mail, /To: results@example.test/);
+  assert.match(mail, /Smoke-test minutes/);
+  const attachmentName = paymentsEnabled ? "transcript-preview.txt" : "transcript.txt";
+  assert.ok(mail.includes("filename=" + attachmentName));
+  const attachment = mail.match(/Content-Disposition: attachment;[^\n]*\n\n([a-z0-9+/=\n]+)\n--/i)?.[1];
+  assert.ok(attachment, "Expected a MIME transcript attachment");
+  const transcript = Buffer.from(attachment, "base64").toString("utf8");
+  assert.match(transcript, /测试会议/);
+  if (paymentsEnabled) {
+    assert.doesNotMatch(transcript, /PRIVATE FULL TRANSCRIPT TAIL|Buenos días/);
+  } else {
+    assert.match(transcript, /Buenos días/);
+  }
+  await prisma.meeting.update({ where: { id }, data: { resultEmail: null, deliveryStatus: null, deliveryNextAt: null } });
+  console.log("PASS SMTP delivery includes minutes and only the permitted transcript");
+
   const original = await fetch(origin + "/api/meetings/" + id + "/audio?download=1", { headers: { cookie } });
   assert.match(original.headers.get("content-disposition"), /^attachment/);
   assert.deepEqual(Buffer.from(await original.arrayBuffer()), audio);
   if (!paymentsEnabled) {
-    const { prisma } = require("../src/lib/db.ts");
     const error = "transcript quality gate failed: transcript ends 206.0s before audio";
     await prisma.meeting.update({ where: { id }, data: { status: "ERROR", error, minutes: { delete: true } } });
     const partial = await meeting();

@@ -36,7 +36,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   // Request may include overrides.
   const body = (await req.json().catch(() => null)) as null | { mode?: string; detailLevel?: string; focus?: string };
-  const detailLevel = (String(body?.detailLevel || "short").toLowerCase() as MinutesDetailLevel) || "short";
+  const detailLevel: MinutesDetailLevel = String(body?.detailLevel).toLowerCase() === "short" ? "short" : "detailed";
   const focus = typeof body?.focus === "string" ? body.focus.trim().slice(0, 200) : "";
 
   // Always use composed view for strong consistency.
