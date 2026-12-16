@@ -31,6 +31,9 @@ export async function generateMinutes(args: {
   location?: string | null;
   segments: TranscriptSeg[];
   outputLang: string; // ISO-639-1 (en/zh/es/..), or "auto"
+  durationSec?: number;
+  detailLevel?: "short" | "detailed";
+  focus?: string;
 }) {
   const transcript = formatTranscriptForPrompt(args.segments);
   const lang = String(args.outputLang || "auto").toLowerCase();
@@ -38,34 +41,26 @@ export async function generateMinutes(args: {
   const system =
     "You are a professional meeting minutes assistant. Produce clear, structured minutes that can be sent to attendees.";
 
-  const isZh = lang.startsWith("zh");
-  const sec1 = isZh ? "会议主要议题和内容" : "Main topics & discussion";
-  const sec2 = isZh ? "会议结论" : "Conclusions";
-  const sec3 = isZh ? "遗留问题和下一步计划" : "Open issues & next steps";
-
   const user = `
-Generate high-quality meeting minutes from the transcript.
+Write business meeting minutes in ${lang === "auto" ? "the dominant language of the transcript" : `the language code ${lang}`}. Keep original names.
+Use Markdown without code fences or a document title. Use ## for section headings, ### for subheadings, - for bullets, and standard pipe tables with a header and separator row. Localize all headings and column labels. Use these sections in order:
 
-LANGUAGE REQUIREMENT:
-- Write the minutes in ${lang === "auto" ? "the same language as the transcript" : `the language code: ${lang}`}.
-- Do NOT translate names.
+1. 会议基本信息 / Meeting information. A two-column field/value table with topic, meeting format, duration, participating organizations, key people and languages. Use the supplied duration when available, otherwise mark it unconfirmed. Identify people and roles only when supported by the transcript or metadata. Speaker numbers alone are not names.
+2. 会议背景与开场 / Background and opening. Summarize the meeting purpose, prior progress and what participants wanted to align.
+3. 分议题纪要 / Discussion by agenda item. Use an individual ### heading for each topic in meeting order, with the key facts, views and conclusions. Distinguish proposals from decisions. Use tables when comparing metrics, markets, or outcomes and plans. Preserve figures, units and uncertainty.
+4. 行动项汇总 / Action items. One table with exactly four columns: number, action, responsible party, and deadline or milestone. List each agreed action once. No additional Follow-up section. If a deadline or owner was not stated, use the localized equivalent of 待确认. If there are no agreed actions, say so in this section.
+5. 待核实事项 / Items to verify. Include this section only if there are concrete uncertainties, such as conflicting figures, ambiguous names, or unconfirmed terminology. Describe the specific uncertainty and preserve the alternatives.
 
-OUTPUT FORMAT (STRICT):
-- Use exactly these 3 sections, in this order.
-- Each section should have 3-8 bullet points.
-- Bullets must start with "- ".
-- Do NOT fabricate; if unknown, write "(TBD)".
+Use only the supplied meeting information and transcript as evidence. Append a source marker like {{t:12.3}} to key figures, commitments and action descriptions, using an exact segment start from the transcript. Put the marker inside the relevant bullet or table cell. Do not invent timestamps. Use literal text for uncertain facts. Escape literal pipes inside table cells with a backslash.
 
-SECTIONS:
-1) ${sec1}
-2) ${sec2}
-3) ${sec3}
-
-MEETING META (do not repeat as a section):
+MEETING META:
 - Title: ${args.title}
 - Time: ${args.meetingAtIso}
 - Location: ${args.location || "(unspecified)"}
 - Attendees: ${args.attendees}
+- Audio duration in seconds: ${args.durationSec ?? "(unavailable)"}
+- Detail: ${args.detailLevel ?? "short"}
+- Requested focus: ${args.focus || "(none)"}
 
 TRANSCRIPT:
 ${transcript}

@@ -43,7 +43,19 @@ globalThis.fetch = async (input, init) => {
     return Response.json({ text: "测试会议", segments: [{ start: 0, end: 1.4, text: "测试会议" }] });
   }
   if (url.hostname === "api.openai.com" && url.pathname === "/v1/chat/completions") {
-    return Response.json({ choices: [{ message: { content: "Smoke-test minutes." } }] });
+    const message = JSON.parse(init.body).messages[1].content;
+    let content = "Smoke-test minutes.";
+    if (message.includes("Write business meeting minutes")) {
+      assert.match(message, /会议基本信息[\s\S]*会议背景与开场[\s\S]*分议题纪要[\s\S]*行动项汇总[\s\S]*待核实事项/);
+      content = [
+        "## Meeting information", "| Field | Value |", "| --- | --- |", "| Topic | Fixture |",
+        "## Background and opening", "- Smoke-test minutes.",
+        "## Discussion by agenda item", "### Pilot", "- The team discussed the pilot.",
+        "## Action items", "| Number | Action | Responsible party | Milestone |", "| --- | --- | --- | --- |",
+        "| 1 | Publish the report {{t:0.1}} | Team | Unconfirmed |",
+      ].join("\n");
+    }
+    return Response.json({ choices: [{ message: { content } }] });
   }
   throw new Error("Unexpected network request in staging fixture.");
 };
@@ -107,6 +119,7 @@ try {
     assert.equal(result.transcript.rawJson.segments[1].speakerRaw, "Speaker 2");
     assert.equal(result.transcript.rawJson.wordPatches[0].words[1].start, 0.8);
     assert.match(result.minutes.minutesText, /Smoke-test minutes/);
+    assert.match(result.minutes.minutesText, /## Action items\n\| Number \| Action \| Responsible party \| Milestone \|/);
     const checkout = await fetch(origin + "/checkout/start?meetingId=" + id, { headers: { cookie }, redirect: "manual" });
     assert.equal(checkout.status, 404);
     const checkoutApi = await fetch(origin + "/api/stripe/checkout", { method: "POST" });

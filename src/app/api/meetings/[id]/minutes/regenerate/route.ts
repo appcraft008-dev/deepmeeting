@@ -52,7 +52,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       .map((segment) => ({ ...segment, endSec: Math.min(segment.endSec, previewSec) }));
     if (!segments.length) return NextResponse.json({ error: "no transcript segments" }, { status: 409 });
     const sourceHash = computeMinutesSourceHash(segments);
-    if (sourceHash === meeting.minutes.sourceHash) return NextResponse.json({ ok: true });
+    const previewMeta = meeting.minutes.minutesJson as { businessTemplate?: boolean } | null;
+    if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplate) return NextResponse.json({ ok: true });
 
     try {
       const { minutesText } = await generateMinutes({
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         location: meeting.location,
         segments,
         outputLang: meeting.minutes.outputLang,
+        durationSec: previewSec,
       });
       const saved = await prisma.minutes.updateMany({
         where: {
@@ -72,7 +74,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
           },
         },
-        data: { minutesText, sourceHash },
+        data: { minutesText, sourceHash, minutesJson: { preview: true, businessTemplate: true } },
       });
       if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
       return NextResponse.json({ ok: true });
@@ -96,7 +98,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
     const sourceHash = computeMinutesSourceHash(segs);
 
-    const { minutesJson, minutesText } = await generateMinutesJsonLLM({
+    const args = {
       title: meeting.title,
       meetingAtIso: meeting.meetingAt.toISOString(),
       attendees: attendeesDisplayString(meeting.attendees),
@@ -105,7 +107,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       mode,
       detailLevel,
       focus: focus || undefined,
-    });
+    };
+    const { minutesJson, minutesText } = mode === "meeting"
+      ? {
+          ...await generateMinutes({
+            ...args,
+            outputLang: meeting.minutes?.outputLang || "auto",
+            durationSec: meeting.durationMinutes ? meeting.durationMinutes * 60 : undefined,
+          }),
+          minutesJson: { version: 1, mode, detailLevel, sections: [] },
+        }
+      : await generateMinutesJsonLLM(args);
 
     const prevText = meeting.minutes?.minutesText || "";
     const prevJson = (meeting.minutes?.minutesJson || null) as Record<string, unknown> | null;

@@ -499,12 +499,13 @@ export async function processOnce() {
           location: next.location,
           segments: minutesSegments,
           outputLang: detectedLang,
+          durationSec: targetDur,
         });
 
         const minutesData = {
           outputLang: detectedLang,
           minutesText,
-          ...(!fullAccess ? { minutesJson: { preview: true } }
+          ...(!fullAccess ? { minutesJson: { preview: true, businessTemplate: true } }
             : hasPreviewMinutes || hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}),
         };
         await prisma.minutes.upsert({
@@ -1043,12 +1044,13 @@ export async function processOnce() {
         location: next.location,
         segments: Array.isArray(segs) ? (segs as unknown as Parameters<typeof generateMinutes>[0]["segments"]) : [],
         outputLang: detectedLang,
+        durationSec: audioDurationSec,
       });
 
       await prisma.minutes.upsert({
         where: { meetingId: next.id },
-        create: { meetingId: next.id, outputLang: "zh", minutesText },
-        update: { outputLang: "zh", minutesText, ...(hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}) },
+        create: { meetingId: next.id, outputLang: detectedLang, minutesText },
+        update: { outputLang: detectedLang, minutesText, ...(hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}) },
       });
     }
 

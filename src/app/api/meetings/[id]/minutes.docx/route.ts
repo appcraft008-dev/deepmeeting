@@ -7,35 +7,8 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/db";
 import { attendeesDisplayString } from "@/lib/attendees";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
-
-function parseMinutesToBlocks(txt: string): Array<{ kind: "h2" | "bullet" | "p"; text: string }> {
-  const out: Array<{ kind: "h2" | "bullet" | "p"; text: string }> = [];
-  const lines = String(txt || "")
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .map((l) => l.trim());
-
-  for (const line of lines) {
-    if (!line) continue;
-    if (/^#+\s+/.test(line)) {
-      out.push({ kind: "h2", text: line.replace(/^#+\s+/, "").trim() });
-      continue;
-    }
-    if (line.startsWith("- ") || line.startsWith("• ") || line.startsWith("· ")) {
-      out.push({ kind: "bullet", text: line.replace(/^[-•·]\s+/, "").trim() });
-      continue;
-    }
-    // Heading heuristic: a short line ending with ':' or '：'
-    if ((/[:：]$/.test(line) && line.length <= 40) || /^(会议主要议题和内容|会议结论|遗留问题和下一步计划)$/.test(line)) {
-      out.push({ kind: "h2", text: line.replace(/[:：]$/, "").trim() });
-      continue;
-    }
-    out.push({ kind: "p", text: line });
-  }
-
-  return out;
-}
+import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
+import { minutesExportText, parseMinutesBlocks } from "@/lib/minutesBlocks";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -57,9 +30,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const minutesText = meeting.minutes?.minutesText || "";
   const exportedAt = new Date();
 
-  const blocks = parseMinutesToBlocks(minutesText);
+  const blocks = parseMinutesBlocks(minutesExportText(minutesText));
 
-  const children: Paragraph[] = [];
+  const children: Array<Paragraph | Table> = [];
 
   children.push(
     new Paragraph({
@@ -69,44 +42,57 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     }),
   );
 
-  // Header block (document meta)
-  children.push(
-    new Paragraph({
-      spacing: { after: 120 },
-      children: [new TextRun({ text: "Meeting info", bold: true })],
-    }),
-  );
-
-  const headerLines: Array<[string, string]> = [
-    ["Meeting ID", meeting.id],
-    ["Meeting time", meeting.meetingAt.toISOString()],
-    ["Duration", meeting.durationMinutes ? `${meeting.durationMinutes} min` : ""],
-    ["Location", meeting.location || "(unspecified)"],
-    ["Attendees", attendeesDisplayString(meeting.attendees)],
-    ["Exported at", exportedAt.toISOString()],
-    ["Minutes language", meeting.minutes?.outputLang ? String(meeting.minutes.outputLang) : ""],
-  ].filter(([, v]) => String(v || "").trim().length > 0) as Array<[string, string]>;
-
-  for (const [k, v] of headerLines) {
+  if (!blocks.some((block) => block.kind === "table")) {
     children.push(
       new Paragraph({
-        spacing: { after: 60 },
-        children: [
-          new TextRun({ text: `${k}: `, bold: true }),
-          new TextRun({ text: v, color: "444444" }),
-        ],
+        spacing: { after: 120 },
+        children: [new TextRun({ text: "Meeting info", bold: true })],
       }),
     );
+
+    const headerLines: Array<[string, string]> = [
+      ["Meeting ID", meeting.id],
+      ["Meeting time", meeting.meetingAt.toISOString()],
+      ["Duration", meeting.durationMinutes ? `${meeting.durationMinutes} min` : ""],
+      ["Location", meeting.location || "(unspecified)"],
+      ["Attendees", attendeesDisplayString(meeting.attendees)],
+      ["Exported at", exportedAt.toISOString()],
+      ["Minutes language", meeting.minutes?.outputLang ? String(meeting.minutes.outputLang) : ""],
+    ].filter(([, v]) => String(v || "").trim().length > 0) as Array<[string, string]>;
+
+    for (const [k, v] of headerLines) {
+      children.push(
+        new Paragraph({
+          spacing: { after: 60 },
+          children: [
+            new TextRun({ text: `${k}: `, bold: true }),
+            new TextRun({ text: v, color: "444444" }),
+          ],
+        }),
+      );
+    }
+
+    children.push(new Paragraph({ text: "" }));
   }
 
-  children.push(new Paragraph({ text: "" }));
-
   for (const b of blocks) {
-    if (b.kind === "h2") {
+    if (b.kind === "table") {
+      children.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [b.headers, ...b.rows].map((row, index) => new TableRow({
+          tableHeader: index === 0,
+          children: row.map((text) => new TableCell({
+            children: [new Paragraph({ children: [new TextRun({ text, bold: index === 0 })] })],
+          })),
+        })),
+      }));
+      continue;
+    }
+    if (b.kind === "heading" || b.kind === "subheading") {
       children.push(
         new Paragraph({
           text: b.text,
-          heading: HeadingLevel.HEADING_2,
+          heading: b.kind === "heading" ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
           spacing: { before: 120, after: 120 },
         }),
       );

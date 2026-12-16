@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { buildSentenceRefs, type MinutesJson } from "@/lib/minutesModes";
+import { parseMinutesBlocks } from "@/lib/minutesBlocks";
 import type { EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import styles from "./result.module.css";
 
@@ -25,7 +26,32 @@ export default function ResultMinutes({
   ), [segments]);
 
   if (!Array.isArray(minutes?.sections) || !minutes.sections.length) {
-    return <div className={styles.minutesText}>{text || (lang === "zh" ? "暂无会议纪要。" : "Minutes aren’t available yet.")}</div>;
+    if (!text) return <div className={styles.minutesText}>{lang === "zh" ? "暂无会议纪要。" : "Minutes aren’t available yet."}</div>;
+    if (!/^#{1,4}\s/m.test(text)) return <div className={styles.minutesText}>{text}</div>;
+    function renderText(value: string) {
+      return value.split(/\{\{t:(\d+(?:\.\d+)?)\}\}/).map((part, index) => {
+        if (index % 2 === 0) return part;
+        const source = segments.find((segment) => Math.abs(segment.startSec - Number(part)) <= 0.051);
+        if (!source || !onListen) return null;
+        return <button key={index} type="button" className={styles.timestamp} onClick={() => onListen(source.startSec)}
+          aria-label={lang === "zh" ? `播放依据 ${formatTime(source.startSec)}` : `Play evidence at ${formatTime(source.startSec)}`}>{formatTime(source.startSec)}</button>;
+      });
+    }
+    return <div className={styles.minutesDocument}>
+      {parseMinutesBlocks(text).map((block, index) => {
+        if (block.kind === "table") {
+          return <div key={index} className={styles.minutesTable}>
+            <table>
+              <thead><tr>{block.headers.map((header, i) => <th key={i} scope="col">{renderText(header)}</th>)}</tr></thead>
+              <tbody>{block.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderText(cell)}</td>)}</tr>)}</tbody>
+            </table>
+          </div>;
+        }
+        if (block.kind === "heading") return <h3 key={index}>{renderText(block.text)}</h3>;
+        if (block.kind === "subheading") return <h4 key={index}>{renderText(block.text)}</h4>;
+        return <p key={index} className={block.kind === "bullet" ? styles.minutesBullet : undefined}>{renderText(block.text)}</p>;
+      })}
+    </div>;
   }
 
   return (
