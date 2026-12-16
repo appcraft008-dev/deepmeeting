@@ -438,6 +438,7 @@ export async function processOnce() {
             diarized,
             preview: !fullAccess,
             previewSec: !fullAccess ? targetDur : null,
+            durationSec: targetDur,
             segments: mergedSegs,
             segmentsFine: mergedSegs,
             wordPatches: mergedPatches,
@@ -453,6 +454,7 @@ export async function processOnce() {
             diarized,
             preview: !fullAccess,
             previewSec: !fullAccess ? targetDur : null,
+            durationSec: targetDur,
             segments: mergedSegs,
             segmentsFine: mergedSegs,
             wordPatches: mergedPatches,
@@ -498,6 +500,7 @@ export async function processOnce() {
           attendees: attendeesDisplayString(next.attendees),
           location: next.location,
           segments: minutesSegments,
+          words: mergedPatches.flatMap((patch) => patch.words),
           outputLang: detectedLang,
           durationSec: targetDur,
         });
