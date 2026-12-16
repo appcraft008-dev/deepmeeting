@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { sendDeepMeetingMail } from "@/lib/mail";
 import { createMeetingToken, meetingLinkAge, siteOrigin } from "@/lib/meetingLink";
+import { minutesExportText } from "@/lib/minutesBlocks";
 
 export async function deliverNextMeetingEmail() {
   const now = new Date();
@@ -47,7 +48,7 @@ export async function deliverNextMeetingEmail() {
     await sendDeepMeetingMail({
       to: job.resultEmail,
       subject: `DeepMeeting · ${job.title.replace(/[\r\n]/g, " ")}`,
-      text: `${heading}\n\n${minutes.minutesText}\n\n${open}\n${link}`,
+      text: `${heading}\n\n${minutesExportText(minutes.minutesText)}\n\n${open}\n${link}`,
     });
     await prisma.meeting.updateMany({
       where: stillClaimed,

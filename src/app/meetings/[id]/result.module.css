@@ -58,6 +58,15 @@
 .minutesSections h3, .transcriptList h3 { font-weight: 650; }
 .minutesSections ul { display: grid; gap: .85rem; padding-left: 1.15rem; list-style: disc; margin-top: .65rem; }
 .minutesSections li { line-height: 1.6; }
+.minutesDocument { display: grid; gap: .7rem; line-height: 1.55; }
+.minutesDocument h3 { margin-top: .65rem; font-size: 1.1rem; font-weight: 650; }
+.minutesDocument h4 { margin-top: .3rem; font-weight: 650; }
+.minutesBullet { padding-inline-start: 1rem; }
+.minutesBullet::before { content: "•"; margin-inline-start: -1rem; margin-inline-end: .5rem; }
+.minutesTable { overflow-x: auto; min-width: 0; }
+.minutesTable table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.minutesTable th, .minutesTable td { border: 1px solid var(--line); padding: .5rem; text-align: start; vertical-align: top; }
+.minutesTable th { background: var(--soft); font-weight: 650; }
 .evidence { margin-top: .4rem; font-size: .835rem; }
 .quotes { display: grid; gap: .5rem; border-left: 2px solid var(--line); margin-top: .65rem; padding-left: .75rem; font-size: .875rem; }
 .quotes strong { color: var(--muted); }

@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/db";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
+import { minutesExportText, parseMinutesBlocks } from "@/lib/minutesBlocks";
 import puppeteer, { type Browser } from "puppeteer-core";
 
 // (audio retention is separate; minutes PDF can be downloaded indefinitely)
@@ -36,6 +37,16 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // NOTE: Paid users can download minutes indefinitely.
 
   const minutesText = meeting.minutes?.minutesText || "(minutes not ready)";
+  const text = minutesExportText(minutesText);
+  const content = /^#{1,4}\s/m.test(text) ? parseMinutesBlocks(text).map((block) => {
+    if (block.kind === "table") {
+      const headers = block.headers.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("");
+      const rows = block.rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("");
+      return `<table><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    const tag = block.kind === "heading" ? "h2" : block.kind === "subheading" ? "h3" : "p";
+    return `<${tag}>${block.kind === "bullet" ? "• " : ""}${escapeHtml(block.text)}</${tag}>`;
+  }).join("\n") : `<pre>${escapeHtml(text)}</pre>`;
 
   const html = `<!doctype html>
 <html>
@@ -47,12 +58,19 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     h1 { font-size: 18px; margin: 0 0 8px; }
     .meta { color: #666; font-size: 11px; margin-bottom: 18px; }
     pre { white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
+    p, table { font-size: 12px; line-height: 1.5; }
+    h2 { font-size: 15px; }
+    h3 { font-size: 13px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ccc; padding: 5px; text-align: left; vertical-align: top; }
+    th { background: #f2f2f2; }
+    tr { break-inside: avoid; }
   </style>
 </head>
 <body>
   <h1>${escapeHtml(meeting.title || "DeepMeeting")}</h1>
   <div class="meta">Meeting ID: ${escapeHtml(meeting.id)}<br/>Meeting date: ${escapeHtml(meeting.meetingAt.toISOString())}</div>
-  <pre>${escapeHtml(minutesText)}</pre>
+  ${content}
 </body>
 </html>`;
 
