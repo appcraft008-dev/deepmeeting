@@ -52,6 +52,7 @@ globalThis.fetch = async (input, init) => {
     let content = "Smoke-test minutes.";
     if (message.includes("Write business meeting minutes")) {
       assert.match(message, /- Detail: detailed/);
+      assert.match(message, /the language code zh/);
       assert.match(message, /User-provided background: "Pilot planning for the Madrid office"/);
       assert.match(message, /会议基本信息[\s\S]*人物与机构对照[\s\S]*会议背景与开场[\s\S]*重点关切[\s\S]*行动项汇总[\s\S]*待核实事项/);
       content = [
@@ -120,6 +121,7 @@ try {
   await processOnce();
   const result = await meeting();
   assert.equal(result.paymentsEnabled, paymentsEnabled);
+  assert.equal(result.minutesOutputLang, "zh");
   assert.equal(result.paidAt, null);
   const homepage = await fetch(origin).then(response => response.text());
   assert.equal(homepage.includes("€3.99"), paymentsEnabled);

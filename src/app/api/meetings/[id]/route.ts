@@ -155,6 +155,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     previewExpired,
     previewExpiresAt: meeting.previewExpiresAt ? new Date(meeting.previewExpiresAt).toISOString() : null,
     expiresAt: expiresAt ? expiresAt.toISOString() : null,
+    minutesOutputLang: (unlocked || (canShowPreview && !previewExpired && isPreviewMinutes)) ? meeting.minutes?.outputLang : undefined,
     minutesPreview: canShowPreview && !previewExpired && isPreviewMinutes ? meeting.minutes?.minutesText : "",
     delivery: meeting.resultEmail ? { email: meeting.resultEmail, status: meeting.deliveryStatus } : null,
     transcript: transcriptView,

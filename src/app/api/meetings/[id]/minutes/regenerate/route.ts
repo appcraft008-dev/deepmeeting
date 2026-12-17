@@ -13,7 +13,7 @@ import { composeTranscriptView } from "@/lib/composeTranscriptView";
 import { detectMinutesModeLLM, generateMinutesJsonLLM, computeMinutesSourceHash } from "@/lib/minutesLLM";
 import { minutesModel } from "@/lib/openai";
 import { attendeesDisplayString } from "@/lib/attendees";
-import type { MinutesDetailLevel, MinutesMode } from "@/lib/minutesModes";
+import { defaultMinutesLanguage, isMinutesLanguage, type MinutesDetailLevel, type MinutesMode } from "@/lib/minutesModes";
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -36,9 +36,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!meeting.transcript) return NextResponse.json({ error: "no transcript" }, { status: 409 });
 
   // Request may include overrides.
-  const body = (await req.json().catch(() => null)) as null | { mode?: string; detailLevel?: string; focus?: string };
+  const body = (await req.json().catch(() => null)) as null | { mode?: string; detailLevel?: string; focus?: string; outputLang?: unknown };
   const detailLevel: MinutesDetailLevel = String(body?.detailLevel).toLowerCase() === "short" ? "short" : "detailed";
   const focus = typeof body?.focus === "string" ? body.focus.trim().slice(0, 200) : "";
+
+  const requestedLanguage = body?.outputLang;
+  if (requestedLanguage !== undefined && !isMinutesLanguage(requestedLanguage)) {
+    return NextResponse.json({ error: "Unsupported minutes language" }, { status: 400 });
+  }
+  const outputLang = requestedLanguage || meeting.minutes?.outputLang || defaultMinutesLanguage;
 
   // Always use composed view for strong consistency.
   const view = await composeTranscriptView(id);
@@ -55,7 +61,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (!segments.length) return NextResponse.json({ error: "no transcript segments" }, { status: 409 });
     const sourceHash = computeMinutesSourceHash(segments);
     const detailsHash = createHash("sha256").update(JSON.stringify([
-      meeting.title, meeting.meetingAt, meeting.attendees, meeting.location, meeting.meetingBackground, minutesModel(),
+      meeting.title, meeting.meetingAt, meeting.attendees, meeting.location, meeting.meetingBackground, minutesModel(), outputLang,
     ])).digest("hex");
     const previewMeta = meeting.minutes.minutesJson as { businessTemplateVersion?: number; detailsHash?: string } | null;
     if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplateVersion === businessMinutesTemplateVersion
@@ -71,7 +77,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         location: meeting.location,
         background: meeting.meetingBackground,
         segments,
-        outputLang: meeting.minutes.outputLang,
+        outputLang,
         durationSec: previewSec,
       });
       const saved = await prisma.minutes.updateMany({
@@ -83,7 +89,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
           },
         },
-        data: { minutesText, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
+        data: { minutesText, outputLang, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
       });
       if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
       return NextResponse.json({ ok: true });
@@ -116,6 +122,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       segments: segs,
       mode,
       detailLevel,
+      outputLang,
       focus: focus || undefined,
     };
     const { minutesJson, minutesText } = mode === "meeting"
@@ -123,7 +130,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
           ...await generateMinutes({
             ...args,
             words: view.wordPatches.flatMap((patch) => patch.words),
-            outputLang: meeting.minutes?.outputLang || "auto",
             durationSec: raw?.durationSec ?? (meeting.durationMinutes ? meeting.durationMinutes * 60 : undefined),
           }),
           minutesJson: { version: 1, mode, detailLevel, sections: [] },
@@ -149,7 +155,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       },
     } as Prisma.InputJsonValue;
     const data = {
-      outputLang: meeting.minutes?.outputLang || "auto",
+      outputLang,
       minutesText,
       minutesJson: nextJson,
       mode,

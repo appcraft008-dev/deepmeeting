@@ -11,6 +11,7 @@ import { attendeesDisplayString, parseAttendees } from "../lib/attendees";
 import { shouldUseChunkedAsr, validateTranscriptCompleteness } from "../lib/transcriptQualityGate";
 import { deliverNextMeetingEmail } from "../lib/meetingDelivery";
 import { assemblyAiModel, transcribeWithAssemblyAi } from "../lib/assemblyAi";
+import { defaultMinutesLanguage } from "../lib/minutesModes";
 
 const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
@@ -142,7 +143,7 @@ export async function processOnce() {
       },
       // Prioritize paid meetings (commercial path). Unpaid backlog must not block paid users.
       orderBy: [{ paidAt: "desc" }, { createdAt: "asc" }],
-      include: { minutes: { select: { minutesJson: true } } },
+      include: { minutes: { select: { minutesJson: true, outputLang: true } } },
     });
 
     if (!next) return null;
@@ -201,7 +202,7 @@ export async function processOnce() {
     meetingBackground: string | null;
     recognitionTerms: string | null;
     title: string;
-    minutes?: { minutesJson: unknown } | null;
+    minutes?: { minutesJson: unknown; outputLang: string } | null;
   };
 
   try {
@@ -485,7 +486,6 @@ export async function processOnce() {
         await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
         await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
 
-        const { detectLangFromText } = await import("../lib/langDetect");
         const { businessMinutesTemplateVersion, generateMinutes } = await import("../lib/minutesGenerate");
 
         let minutesSegments = mergedSegs;
@@ -493,12 +493,7 @@ export async function processOnce() {
           const { composeTranscriptView } = await import("../lib/composeTranscriptView");
           minutesSegments = (await composeTranscriptView(next.id)).segments;
         }
-        const sampleText = minutesSegments
-          .slice(0, 80)
-          .map((s) => s.text)
-          .join(" \n")
-          .slice(0, 2000);
-        const detectedLang = await detectLangFromText(sampleText);
+        const minutesLanguage = next.minutes?.outputLang || defaultMinutesLanguage;
 
         const { minutesText } = await generateMinutes({
           title: next.title,
@@ -508,12 +503,12 @@ export async function processOnce() {
           background: next.meetingBackground,
           segments: minutesSegments,
           words: mergedPatches.flatMap((patch) => patch.words),
-          outputLang: detectedLang,
+          outputLang: minutesLanguage,
           durationSec: targetDur,
         });
 
         const minutesData = {
-          outputLang: detectedLang,
+          outputLang: minutesLanguage,
           minutesText,
           ...(!fullAccess ? { minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion } }
             : hasPreviewMinutes || hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}),
@@ -1030,22 +1025,15 @@ export async function processOnce() {
 
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
 
-      // Generate Chinese minutes via LLM (OpenAI). We keep raw transcript in DB for later review.
+      // Generate minutes from the stored transcript.
       const transcriptRow = await prisma.transcript.findUnique({ where: { meetingId: next.id } });
       const segs =
         (transcriptRow?.editedJson as unknown as { segments?: unknown })?.segments ||
         (transcriptRow?.rawJson as unknown as { segments?: unknown })?.segments ||
         [];
 
-      const { detectLangFromText } = await import("../lib/langDetect");
       const { generateMinutes } = await import("../lib/minutesGenerate");
-
-      const sampleText = (Array.isArray(segs) ? (segs as Array<{ text?: string }>) : [])
-        .slice(0, 80)
-        .map((s) => String(s.text || ""))
-        .join(" \n")
-        .slice(0, 2000);
-      const detectedLang = await detectLangFromText(sampleText);
+      const minutesLanguage = next.minutes?.outputLang || defaultMinutesLanguage;
 
       const { minutesText } = await generateMinutes({
         title: next.title,
@@ -1054,14 +1042,14 @@ export async function processOnce() {
         location: next.location,
         background: next.meetingBackground,
         segments: Array.isArray(segs) ? (segs as unknown as Parameters<typeof generateMinutes>[0]["segments"]) : [],
-        outputLang: detectedLang,
+        outputLang: minutesLanguage,
         durationSec: audioDurationSec,
       });
 
       await prisma.minutes.upsert({
         where: { meetingId: next.id },
-        create: { meetingId: next.id, outputLang: detectedLang, minutesText },
-        update: { outputLang: detectedLang, minutesText, ...(hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}) },
+        create: { meetingId: next.id, outputLang: minutesLanguage, minutesText },
+        update: { outputLang: minutesLanguage, minutesText, ...(hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}) },
       });
     }
 
@@ -1082,7 +1070,7 @@ if (require.main === module) {
 
 
 async function generatePartialMinutes(id: string) {
-  const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
+  const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true, minutes: { select: { outputLang: true } } } });
   if (!meeting || meeting.status !== partialMinutesProcessing) return;
 
   const active = { id, status: partialMinutesProcessing };
@@ -1092,9 +1080,8 @@ async function generatePartialMinutes(id: string) {
     const { composeTranscriptView } = await import("../lib/composeTranscriptView");
     const { segments } = await composeTranscriptView(id);
     if (!segments.length) throw new Error("Partial transcript is empty");
-    const { detectLangFromText } = await import("../lib/langDetect");
     const { generateMinutes } = await import("../lib/minutesGenerate");
-    const outputLang = await detectLangFromText(segments.slice(0, 80).map(segment => segment.text).join(" ").slice(0, 2000));
+    const outputLang = meeting.minutes?.outputLang || defaultMinutesLanguage;
     const { minutesText } = await generateMinutes({
       title: meeting.title,
       meetingAtIso: meeting.meetingAt.toISOString(),

@@ -263,7 +263,7 @@ function sectionTitles(mode: MinutesMode) {
 
 export function normalizeMinutesJsonForMode(
   minutesJson: MinutesJson,
-  opts: { mode: MinutesMode; detailLevel: MinutesDetailLevel },
+  opts: { mode: MinutesMode; detailLevel: MinutesDetailLevel; outputLang?: string },
 ): MinutesJson {
   const sections = sectionTitles(opts.mode);
   const inputSections = Array.isArray(minutesJson.sections) ? minutesJson.sections : [];
@@ -278,7 +278,7 @@ export function normalizeMinutesJsonForMode(
       const itemsUnknown = (found as unknown as { items?: unknown }).items;
       return {
         key: s.key,
-        title: s.title,
+        title: opts.outputLang && opts.outputLang !== "en" && found.title?.trim() ? found.title.trim() : s.title,
         items: Array.isArray(itemsUnknown)
           ? (itemsUnknown as MinutesJson["sections"][number]["items"])
           : ([] as MinutesJson["sections"][number]["items"]),
@@ -304,6 +304,7 @@ export async function generateMinutesJsonLLM(args: {
   mode: MinutesMode;
   detailLevel: MinutesDetailLevel;
   focus?: string;
+  outputLang?: string;
 }): Promise<{ minutesJson: MinutesJson; minutesText: string }> {
   let minutesJson: MinutesJson;
 
@@ -338,7 +339,7 @@ export async function generateMinutesJsonLLM(args: {
       "You write accurate minutes from transcripts. You MUST cite evidence using sentence keys provided.";
 
     const user = `
-Generate minutes in ENGLISH.
+Generate minutes in ${args.outputLang && args.outputLang !== "auto" ? `the language code ${args.outputLang}` : "English"}. Translate section titles and all item text into the requested language. Keep section keys and citation keys unchanged.
 
 MODE: ${args.mode}
 DETAIL: ${args.detailLevel}
@@ -399,7 +400,7 @@ ${lines.join("\n")}
     minutesJson = JSON.parse(jsonText) as MinutesJson;
   }
 
-  minutesJson = normalizeMinutesJsonForMode(minutesJson, { mode: args.mode, detailLevel: args.detailLevel });
+  minutesJson = normalizeMinutesJsonForMode(minutesJson, { mode: args.mode, detailLevel: args.detailLevel, outputLang: args.outputLang });
 
   // Render to text for export.
   const parts: string[] = [];

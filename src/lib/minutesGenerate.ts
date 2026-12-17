@@ -1,4 +1,5 @@
 import { minutesChatComplete } from "./openai";
+import { detectLangFromText } from "./langDetect";
 import { finishChineseMinutes, resolveMinutesEvidence } from "./minutesBlocks";
 
 export const businessMinutesTemplateVersion = 5;
@@ -93,7 +94,10 @@ export async function generateMinutes(args: {
   focus?: string;
 }) {
   const { transcript, starts } = formatTranscriptForPrompt(args.segments, args.words ?? []);
-  const lang = String(args.outputLang || "auto").toLowerCase();
+  const preference = args.outputLang.toLowerCase();
+  const lang = preference === "auto"
+    ? await detectLangFromText(args.segments.slice(0, 80).map((segment) => segment.text).join(" ").slice(0, 2000))
+    : preference;
   const language = lang === "auto" ? "the dominant language of the transcript" : `the language code ${lang}`;
   const detail = args.detailLevel ?? "detailed";
   const evidence = detail === "detailed" ? await collectMinutesEvidence(transcript, language) : transcript;

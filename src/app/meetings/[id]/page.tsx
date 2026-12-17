@@ -10,7 +10,7 @@ import MeetingSave from "../../MeetingSave";
 import { partialMinutesFailure, partialMinutesProcessing, partialMinutesRequested } from "@/lib/partialTranscript";
 import { attendeesDisplayString } from "@/lib/attendees";
 import { useI18n } from "@/lib/i18n";
-import type { MinutesJson } from "@/lib/minutesModes";
+import { defaultMinutesLanguage, isMinutesLanguage, minutesLanguages, type MinutesJson } from "@/lib/minutesModes";
 import type { EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import MeetingDetails, { type MeetingMetadata } from "./MeetingDetails";
 import ResultDelivery, { type Delivery } from "./ResultDelivery";
@@ -32,6 +32,7 @@ type Meeting = MeetingMetadata & {
   expiresAt?: string | null;
   previewExpired?: boolean;
   minutesPreview?: string;
+  minutesOutputLang?: string;
   audioFilename: string;
   transcript?: {
     id?: string;
@@ -426,38 +427,41 @@ export default function MeetingPage() {
                 onListen={audioAvailable ? (time) => listen(time, true) : undefined}
               />
               {segments.length > 0 && (
-                <form className={styles.minutesActions} onSubmit={refreshMinutes} key={`${meeting.id}:${meeting.minutes?.sourceHash || ""}`}>
+                <form className={styles.minutesActions} onSubmit={refreshMinutes} key={`${meeting.id}:${meeting.minutes?.sourceHash || ""}:${meeting.minutesOutputLang || ""}`}>
                   {minutesOutdated && <>
                     <p className="text-sm text-dm-muted">{tr("The transcript has changed since these minutes were written.", "自生成此纪要以来，转写稿已有修改。")}</p>
                     {updateMinutesButton}
                   </>}
-                  {(!minutesOutdated || fullReady) && (
-                    <details className={styles.disclosure}>
-                      <summary>{tr("Minutes options", "纪要选项")}</summary>
-                      {fullReady && (
-                        <div className={styles.settingsForm}>
-                          <label>{tr("Format", "格式")}
-                            <select className="dm-field" name="mode" defaultValue={meeting.minutes?.mode || "meeting"}>
-                              <option value="meeting">{tr("Meeting", "会议")}</option>
-                              <option value="keynote">{tr("Keynote", "演讲")}</option>
-                              <option value="interview">{tr("Interview", "访谈")}</option>
-                              <option value="panel">{tr("Panel", "小组讨论")}</option>
-                            </select>
-                          </label>
-                          <label>{tr("Detail", "详细程度")}
-                            <select className="dm-field" name="detailLevel" defaultValue={meeting.minutes?.detailLevel || "detailed"}>
-                              <option value="short">{tr("Short", "简短")}</option>
-                              <option value="detailed">{tr("Detailed", "详细")}</option>
-                            </select>
-                          </label>
-                          <label>{tr("Focus (optional)", "关注重点（选填）")}
-                            <input className="dm-field" name="focus" defaultValue={typeof minutesFocus === "string" ? minutesFocus : ""} maxLength={200} />
-                          </label>
-                        </div>
-                      )}
-                      {!minutesOutdated && <div className={styles.minutesOptionAction}>{updateMinutesButton}</div>}
-                    </details>
-                  )}
+                  <details className={styles.disclosure}>
+                    <summary>{tr("Minutes options", "纪要选项")}</summary>
+                    <div className={styles.settingsForm}>
+                      <label>{tr("Minutes language", "纪要语言")}
+                        <select className="dm-field" name="outputLang" defaultValue={isMinutesLanguage(meeting.minutesOutputLang) ? meeting.minutesOutputLang : defaultMinutesLanguage}>
+                          {Object.entries(minutesLanguages).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                        </select>
+                      </label>
+                      {fullReady && <>
+                        <label>{tr("Format", "格式")}
+                          <select className="dm-field" name="mode" defaultValue={meeting.minutes?.mode || "meeting"}>
+                            <option value="meeting">{tr("Meeting", "会议")}</option>
+                            <option value="keynote">{tr("Keynote", "演讲")}</option>
+                            <option value="interview">{tr("Interview", "访谈")}</option>
+                            <option value="panel">{tr("Panel", "小组讨论")}</option>
+                          </select>
+                        </label>
+                        <label>{tr("Detail", "详细程度")}
+                          <select className="dm-field" name="detailLevel" defaultValue={meeting.minutes?.detailLevel || "detailed"}>
+                            <option value="short">{tr("Short", "简短")}</option>
+                            <option value="detailed">{tr("Detailed", "详细")}</option>
+                          </select>
+                        </label>
+                        <label>{tr("Focus (optional)", "关注重点（选填）")}
+                          <input className="dm-field" name="focus" defaultValue={typeof minutesFocus === "string" ? minutesFocus : ""} maxLength={200} />
+                        </label>
+                      </>}
+                    </div>
+                    {!minutesOutdated && <div className={styles.minutesOptionAction}>{updateMinutesButton}</div>}
+                  </details>
                 </form>
               )}
             </section>
