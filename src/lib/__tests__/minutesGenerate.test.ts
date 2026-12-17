@@ -45,7 +45,7 @@ test("detailed minutes use ordered evidence from the entire long transcript", as
     segments.map((_, i) => i + 1));
   assert.match(finalPrompt, /- Detail: detailed/);
   assert.match(finalPrompt, /\[S1\].*Fact 1[\s\S]+\[S60\].*Fact 60/);
-  assert.match(reviewPrompt, /DRAFT:[\s\S]*First \{\{s:S1\}\}[\s\S]*last one/);
+  assert.match(reviewPrompt, /DRAFT:[\s\S]*First \{\{s:S1\}\}[\s\S]*later amendments/);
   assert.match(result.minutesText, /First \{\{t:0\}\}.*Last \{\{t:590\}\}/);
 });
 
