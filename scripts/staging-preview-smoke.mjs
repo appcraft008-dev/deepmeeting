@@ -8,6 +8,8 @@ const require = createRequire(import.meta.url);
 const origin = "http://127.0.0.1:4122";
 assert.ok(["file:/app/data/smoke.db", "file:./data/smoke.db"].includes(process.env.DATABASE_URL), "Use only a disposable smoke database");
 process.env.OPENAI_API_KEY = "fixture-only";
+process.env.TOKENHUB_API_KEY = "fixture-only";
+process.env.TOKENHUB_REGION = "guangzhou";
 process.env.DEEPGRAM_API_KEY = "fixture-only";
 const paymentsEnabled = process.env.DEEPMEETING_PAYMENTS_ENABLED === "true";
 process.env.DEEPMEETING_PAYMENTS_ENABLED = String(paymentsEnabled);
@@ -42,8 +44,11 @@ globalThis.fetch = async (input, init) => {
   if (url.hostname === "api.openai.com" && url.pathname.startsWith("/v1/audio/")) {
     return Response.json({ text: "测试会议", segments: [{ start: 0, end: 1.4, text: "测试会议" }] });
   }
-  if (url.hostname === "api.openai.com" && url.pathname === "/v1/chat/completions") {
-    const message = JSON.parse(init.body).messages[1].content;
+  if (url.hostname === "tokenhub.tencentmaas.com" && url.pathname === "/v1/chat/completions") {
+    const payload = JSON.parse(init.body);
+    assert.equal(payload.model, "hy4-flash");
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-only");
+    const message = payload.messages[1].content;
     let content = "Smoke-test minutes.";
     if (message.includes("Write business meeting minutes")) {
       assert.match(message, /- Detail: detailed/);
