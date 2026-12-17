@@ -3,6 +3,13 @@ import type { TranscriptSeg } from "./minutesGenerate";
 export type MinutesMode = "meeting" | "keynote" | "interview" | "panel";
 export type MinutesDetailLevel = "short" | "detailed";
 
+export const defaultMinutesLanguage = "zh";
+export const minutesLanguages = { zh: "简体中文", en: "English", es: "Español" } as const;
+
+export function isMinutesLanguage(value: unknown): value is keyof typeof minutesLanguages {
+  return typeof value === "string" && Object.hasOwn(minutesLanguages, value);
+}
+
 export type SentenceRef = {
   key: string; // stable-ish key derived from segment time + sentence index
   segIndex: number;
