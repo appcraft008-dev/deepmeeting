@@ -1,4 +1,4 @@
-import { openaiChatComplete } from "@/lib/openai";
+import { minutesChatComplete } from "@/lib/openai";
 import { sha256Hex } from "@/lib/hash";
 import type { TranscriptSeg } from "@/lib/minutesGenerate";
 import {
@@ -8,10 +8,6 @@ import {
   type MinutesJson,
   type MinutesMode,
 } from "@/lib/minutesModes";
-
-function pickModel() {
-  return process.env.MINUTES_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini";
-}
 
 export function sanitizeJsonFromLLM(txt: string) {
   return String(txt || "")
@@ -115,8 +111,7 @@ EVIDENCE JSON:
 ${JSON.stringify(args.evidence)}
 `;
 
-  const txt = await openaiChatComplete({
-    model: pickModel(),
+  const txt = await minutesChatComplete({
     temperature: 0.1,
     messages: [
       { role: "system", content: system },
@@ -177,8 +172,7 @@ TRANSCRIPT SENTENCES (keyed):
 ${lines.join("\n")}
 `;
 
-  const txt = await openaiChatComplete({
-    model: pickModel(),
+  const txt = await minutesChatComplete({
     temperature: 0.0,
     messages: [
       { role: "system", content: system },
@@ -213,8 +207,7 @@ TRANSCRIPT SAMPLE:
 ${sample}
 `;
 
-  const txt = await openaiChatComplete({
-    model: pickModel(),
+  const txt = await minutesChatComplete({
     temperature: 0.0,
     messages: [
       { role: "system", content: system },
@@ -394,8 +387,7 @@ TRANSCRIPT SENTENCES (keyed):
 ${lines.join("\n")}
 `;
 
-    const txt = await openaiChatComplete({
-      model: pickModel(),
+    const txt = await minutesChatComplete({
       temperature: 0.1,
       messages: [
         { role: "system", content: system },

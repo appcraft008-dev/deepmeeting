@@ -37,6 +37,10 @@ PORT=4000 npm run dev
 - Web: http://localhost:4000
 - Worker: continuously processes meetings with `status=UPLOADED` (transcribe → minutes).
 
+## Minutes model
+
+Set `TOKENHUB_API_KEY` in the environment shared by the web and worker to use Tencent Hy4 Flash for meeting minutes. Set `TOKENHUB_REGION` to `singapore` for a key issued in Singapore or use the default `guangzhou` region. Hy4 Flash uses non-thinking mode for this pipeline. When the key is absent, minutes use the existing OpenAI configuration. Configure credentials separately per environment.
+
 ## Trial access and Stripe
 
 New meetings receive full results without payment by default. To restore the five-minute preview and Stripe checkout, set `DEEPMEETING_PAYMENTS_ENABLED=true` in the environment shared by the web and worker services and restart them through the release workflow. Meetings completed during the free trial retain full access.

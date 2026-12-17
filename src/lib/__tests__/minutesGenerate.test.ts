@@ -3,12 +3,15 @@ import { test } from "node:test";
 import { generateMinutes } from "../minutesGenerate";
 
 test("detailed minutes use ordered evidence from the entire long transcript", async (t) => {
-  const priorKey = process.env.OPENAI_API_KEY;
-  process.env.OPENAI_API_KEY = "minutes-test-fixture";
-  t.after(() => {
-    if (priorKey === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = priorKey;
-  });
+  const settings = { TOKENHUB_API_KEY: "minutes-test-fixture", TOKENHUB_REGION: "singapore" };
+  for (const [name, value] of Object.entries(settings)) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
   const segments = Array.from({ length: 60 }, (_, i) => ({
     startSec: i * 10, endSec: i * 10 + 5, speakerRaw: "Speaker 1",
     text: `Fact ${i + 1} ${"Support for the decision. ".repeat(24)}`,
@@ -16,8 +19,13 @@ test("detailed minutes use ordered evidence from the entire long transcript", as
   const evidenceCalls: string[] = [];
   let finalPrompt = "";
   let reviewPrompt = "";
-  t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
-    const prompt = JSON.parse(String(init.body)).messages[1].content as string;
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    assert.equal(input, "https://tokenhub-intl.tencentmaas.com/v1/chat/completions");
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer minutes-test-fixture");
+    const payload = JSON.parse(String(init.body));
+    assert.equal(payload.model, "hy4-flash");
+    assert.deepEqual(payload.thinking, { type: "disabled" });
+    const prompt = payload.messages[1].content as string;
     let content;
     if (prompt.includes("TRANSCRIPT EXCERPTS:")) {
       evidenceCalls.push(prompt);
@@ -39,4 +47,28 @@ test("detailed minutes use ordered evidence from the entire long transcript", as
   assert.match(finalPrompt, /\[S1\].*Fact 1[\s\S]+\[S60\].*Fact 60/);
   assert.match(reviewPrompt, /DRAFT:[\s\S]*First \{\{s:S1\}\}[\s\S]*last one/);
   assert.match(result.minutesText, /First \{\{t:0\}\}.*Last \{\{t:590\}\}/);
+});
+
+test("minutes continue using OpenAI when TokenHub is not configured", async (t) => {
+  const settings = { TOKENHUB_API_KEY: "", OPENAI_API_KEY: "openai-test-fixture", MINUTES_MODEL: "fixture-model" };
+  for (const [name, value] of Object.entries(settings)) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    assert.equal(input, "https://api.openai.com/v1/chat/completions");
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer openai-test-fixture");
+    const payload = JSON.parse(String(init.body));
+    assert.equal(payload.model, "fixture-model");
+    assert.equal(payload.thinking, undefined);
+    return Response.json({ choices: [{ message: { content: "Meeting information" } }] });
+  });
+  const result = await generateMinutes({
+    title: "Test", meetingAtIso: "2026-01-01", attendees: "", segments: [], outputLang: "en", detailLevel: "short",
+  });
+  assert.equal(result.minutesText, "Meeting information");
 });

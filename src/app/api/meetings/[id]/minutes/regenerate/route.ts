@@ -11,6 +11,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { businessMinutesTemplateVersion, generateMinutes, type TranscriptSeg } from "@/lib/minutesGenerate";
 import { composeTranscriptView } from "@/lib/composeTranscriptView";
 import { detectMinutesModeLLM, generateMinutesJsonLLM, computeMinutesSourceHash } from "@/lib/minutesLLM";
+import { minutesModel } from "@/lib/openai";
 import { attendeesDisplayString } from "@/lib/attendees";
 import type { MinutesDetailLevel, MinutesMode } from "@/lib/minutesModes";
 
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (!segments.length) return NextResponse.json({ error: "no transcript segments" }, { status: 409 });
     const sourceHash = computeMinutesSourceHash(segments);
     const detailsHash = createHash("sha256").update(JSON.stringify([
-      meeting.title, meeting.meetingAt, meeting.attendees, meeting.location, meeting.meetingBackground,
+      meeting.title, meeting.meetingAt, meeting.attendees, meeting.location, meeting.meetingBackground, minutesModel(),
     ])).digest("hex");
     const previewMeta = meeting.minutes.minutesJson as { businessTemplateVersion?: number; detailsHash?: string } | null;
     if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplateVersion === businessMinutesTemplateVersion
