@@ -476,7 +476,12 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
     </fieldset>
   </details>;
 
-  if (authStatus === "loading" && capture === "idle") return <div aria-busy="true"><Brand /></div>;
+  if (authStatus === "loading" && capture === "idle") {
+    return <div className="dm-centered" aria-busy="true">
+      <Brand />
+      {paymentsEnabled && <p className={styles.price}>{t.price}</p>}
+    </div>;
+  }
   if (user && !inCapture) {
     return <Workspace key={user.id} user={user} uploadAccept={uploadAccept} uploadView={uploadView}
       busy={capture !== "idle"} uploading={isUploading} progress={progress} filename={filename}
