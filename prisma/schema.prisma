@@ -61,6 +61,7 @@ model Meeting {
   stripeSessionId String?
   paidAt          DateTime?
 
+  shares MeetingShare[]
   privateNotes PrivateNote[]
   transcript Transcript?
   minutes   Minutes?
@@ -70,6 +71,22 @@ model Meeting {
   @@unique([userId, uploadId])
   @@index([resultEmail])
   @@index([deliveryStatus, deliveryNextAt])
+}
+
+model MeetingShare {
+  id        String    @id @default(uuid())
+  meetingId String
+  meeting   Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  ownerId   String
+  recipient String
+  kind      String
+  title     String
+  content   String
+  revision  Int       @default(1)
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([meetingId])
 }
 
 model PrivateNote {

@@ -237,3 +237,38 @@ button.timestamp:hover { text-decoration: underline; }
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+
+.export { position: relative; display: inline-flex; }
+.export > :first-child { border-radius: 10px 0 0 10px; }
+.export > button:last-of-type { min-width: 44px; border-radius: 0 10px 10px 0; border-left: none; }
+.export > div {
+  position: absolute;
+  top: calc(100% + .35rem);
+  z-index: 4;
+  display: grid;
+  padding: .3rem;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.export > div a { padding: .7rem; font-size: .9rem; }
+.export > div a:hover, .export > div a:focus-visible { background: var(--soft); }
+
+.share {
+  margin: auto;
+  width: min(38rem, calc(100vw - 1.5rem));
+  max-height: 88dvh;
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  color: var(--ink);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.share::backdrop { background: rgb(10 18 34 / .45); }
+.share[open] { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; }
+.share section { border-top: 1px solid var(--line); padding-top: 1rem; }
+.share button { min-height: 44px; }
+.share section p { color: var(--muted); font-size: .85rem; margin-block: .4rem; }

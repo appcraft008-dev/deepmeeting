@@ -30,7 +30,7 @@ function wordDocument(children: Array<Paragraph | Table>) {
       default: {
         document: {
           run: {
-            font: "Arial",
+            font: { ascii: "Arial", hAnsi: "Arial", eastAsia: "Microsoft YaHei" },
             size: 22, // 11pt
           },
           paragraph: {
@@ -44,7 +44,7 @@ function wordDocument(children: Array<Paragraph | Table>) {
 
 }
 
-async function wordAttachment(meeting: MeetingDetails, kind: "minutes" | "transcript", preview: boolean, children: Array<Paragraph | Table>) {
+async function wordAttachment(meeting: MeetingDetails, kind: "minutes" | "transcript" | "summary", preview: boolean, children: Array<Paragraph | Table>) {
   return {
     filename: `${meeting.title || kind}.${kind}${preview ? ".preview" : ""}.docx`,
     content: await Packer.toBuffer(wordDocument(children)),
@@ -56,6 +56,7 @@ export async function buildMinutesWord(
   meeting: MeetingDetails,
   minutes: { minutesText: string; outputLang: string; minutesJson: unknown } | null,
   preview = false,
+  summary = false,
 ) {
   const partial = (minutes?.minutesJson as { partialTranscript?: boolean } | null)?.partialTranscript === true;
   const minutesText = minutes?.minutesText || "";
@@ -69,13 +70,13 @@ export async function buildMinutesWord(
 
   children.push(
     new Paragraph({
-      text: `${meeting.title} - ${preview ? "Minutes preview / 纪要预览" : partial ? "Minutes from partial transcript / 基于部分逐字稿的纪要" : "Minutes"}`,
+      text: `${meeting.title} - ${summary ? "Summary / 会议总结" : preview ? "Minutes preview / 纪要预览" : partial ? "Minutes from partial transcript / 基于部分逐字稿的纪要" : "Minutes"}`,
       heading: HeadingLevel.TITLE,
       alignment: AlignmentType.CENTER,
     }),
   );
 
-  if (!blocks.some((block) => block.kind === "table")) {
+  if (!summary && !blocks.some((block) => block.kind === "table")) {
     children.push(
       new Paragraph({
         spacing: { after: 120 },
@@ -114,6 +115,7 @@ export async function buildMinutesWord(
         width: { size: 100, type: WidthType.PERCENTAGE },
         rows: [b.headers, ...b.rows].map((row, index) => new TableRow({
           tableHeader: index === 0,
+          cantSplit: true,
           children: row.map((text) => new TableCell({
             children: [new Paragraph({ children: runs(text, index === 0) })],
           })),
@@ -125,6 +127,7 @@ export async function buildMinutesWord(
       children.push(
         new Paragraph({
           children: runs(b.text),
+          keepNext: true,
           heading: b.kind === "heading" ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
           spacing: { before: 120, after: 120 },
         }),
@@ -148,7 +151,7 @@ export async function buildMinutesWord(
     }));
   }
 
-  return wordAttachment(meeting, "minutes", preview, children);
+  return wordAttachment(meeting, summary ? "summary" : "minutes", preview, children);
 }
 
 export async function buildTranscriptWord(

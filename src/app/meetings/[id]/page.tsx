@@ -20,6 +20,8 @@ import { minutesExportText } from "@/lib/minutesBlocks";
 import type { SpeakerReview } from "@/lib/speakerReview";
 import SpeakerReviewPanel from "./SpeakerReviewPanel";
 import PrivateNotes from "./PrivateNotes";
+import ShareDialog from "./ShareDialog";
+import WordExport from "./WordExport";
 import MinutesEditor from "./MinutesEditor";
 import TranscriptEditor from "./TranscriptEditor";
 import styles from "./result.module.css";
@@ -118,6 +120,7 @@ export default function MeetingPage() {
   const audio = useRef<HTMLAudioElement>(null);
   const transcriptHeading = useRef<HTMLHeadingElement>(null);
   const editorHeading = useRef<HTMLHeadingElement>(null);
+  const [transcriptDirty, setTranscriptDirty] = useState(false);
   const dirty = useRef(false);
   const latestLoad = useRef(0);
 
@@ -192,6 +195,7 @@ export default function MeetingPage() {
     if (editing && next !== "transcript") {
       if (dirty.current && !window.confirm(tr("Discard unsaved transcript edits?", "放弃未保存的转写稿修改？"))) return;
       dirty.current = false;
+      setTranscriptDirty(false);
       setEditing(false);
     }
     if (next === "notes") setNotesOpened(true);
@@ -213,6 +217,7 @@ export default function MeetingPage() {
   function changeEditing(next: boolean, speaker?: string) {
     if (!next && dirty.current && !window.confirm(tr("Discard unsaved transcript edits?", "放弃未保存的转写稿修改？"))) return;
     dirty.current = false;
+    setTranscriptDirty(false);
     audio.current?.pause();
     setInitialSpeaker(speaker);
     setEditing(next);
@@ -317,6 +322,13 @@ export default function MeetingPage() {
             {ready && <span className={styles.status}>{fullReady ? tr("Full results", "完整结果") : tr("Free preview", "免费预览")}</span>}
           </div>
           <h1 className={styles.meetingTitle}>{meeting.title}</h1>
+          {fullReady && view !== "notes" && <div className={styles.actions}>
+            {meeting.saved && meeting.minutes?.minutesText && <ShareDialog path={path} title={meeting.title}
+              minutes={meeting.minutes.minutesText} brief={meeting.briefText}
+              initial={view === "brief" ? "brief" : "minutes"} disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
+            <WordExport path={path} view={view} hasBrief={!!meeting.briefText}
+              disabled={minutesDirty || transcriptDirty || Boolean(working)} />
+          </div>}
           {ready && meeting.canSave && (
             <div className="mt-4 grid justify-items-start gap-2">
               <MeetingSave key={meeting.id + String(meeting.signedIn)} meetingId={meeting.id} signedIn={meeting.signedIn}
@@ -613,7 +625,7 @@ export default function MeetingPage() {
                 meeting={{ id: meeting.id, attendees: attendeesDisplayString(meeting.attendees), transcript: meeting.transcript ?? undefined }}
                 audioSrc={audioAvailable ? `${path}/audio` : ""}
                 onSaved={() => { void refresh(); }}
-                onDirtyChange={(isDirty) => { dirty.current = isDirty; }}
+                onDirtyChange={(isDirty) => { dirty.current = isDirty; setTranscriptDirty(isDirty); }}
               />
               <details className={styles.disclosure} onToggle={(event) => {
                 if (event.currentTarget.open && quality === null) void scanQuality();
@@ -642,16 +654,9 @@ export default function MeetingPage() {
             <ResultDelivery meetingId={meeting.id} delivery={meeting.delivery} ready updatingMinutes={Boolean(working)} onUpdate={onDeliveryUpdated} />
           </details>
 
-          {fullReady && <details className={styles.disclosure}>
-            <summary>{t("meeting.downloads")}</summary>
-            <div className={styles.detailsBody}>
-              {audioAvailable ? <div className={styles.actions}>
-                <a className="dm-button" href={`${path}/audio?format=mp3`} download>{tr("Audio (MP3)", "音频（MP3）")}</a>
-                <a className="dm-button" href={`${path}/minutes.docx`} target="_blank" rel="noreferrer">{tr("Minutes (Word)", "纪要（Word）")}</a>
-                <a className="dm-button" href={`${path}/transcript.docx`} target="_blank" rel="noreferrer">{tr("Transcript (Word)", "转写稿（Word）")}</a>
-              </div> : <p className="text-sm text-dm-muted">{t("meeting.downloadsExpired")}</p>}
-            </div>
-          </details>}
+          {fullReady && audioAvailable && <a className="dm-button" href={path + "/audio?format=mp3"} download>
+            {tr("Audio (MP3)", "音频（MP3）")}
+          </a>}
           </aside>
         </div>}
 

@@ -1,10 +1,14 @@
 // Use a dedicated migrated SQLite database and a local Next server. No worker required.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { copyFileSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import Database from "better-sqlite3";
 
+const folder = mkdtempSync(join(tmpdir(),"dm-reader-"));
 const base = "http://127.0.0.1:4192";
 assert.match(process.env.DATABASE_URL, /^file:\/private\/tmp\/dmv2-[\w-]+\.db$/);
 const db = new Database(process.env.DATABASE_URL.slice(5), { fileMustExist: true });
@@ -25,7 +29,7 @@ const segments = ["Review Alpha with Ada.", "Beta is ready.", "Confirm Alpha."].
 db.prepare("INSERT INTO Transcript (id,meetingId,provider,diarized,rawJson,editedJson) VALUES (?,?,'fixture',1,?,?)")
   .run(id,id,JSON.stringify({segments}),JSON.stringify({segments, speakerNameMap:{"Speaker 1":"Ada"}}));
 db.prepare("INSERT INTO Minutes (id,meetingId,outputLang,minutesText,briefText,minutesJson) VALUES (?,?,'en',?,?,?)")
-  .run(id,id,"## Decisions\nApproved. {{t:2}}","Summary {{t:2}}",JSON.stringify({meta:{previousText:"Earlier version"}}));
+  .run(id,id,"## 一、会议基本信息\n产品会议\n## 二、会议背景\n目标\n## 三、关键议题\n进度\n## 四、关键决策\nApproved. {{t:2}}\n## 五、行动事项和责任人\n| 行动 | 负责人 |\n| --- | --- |\n| 上线 | 王丽 |\n","Summary {{t:2}}",JSON.stringify({meta:{previousText:"Earlier version"}}));
 const api = (suffix, body, who = owner) => fetch(path+suffix, {
   method: body ? "PATCH" : "GET", headers: { Cookie: "next-auth.session-token="+who, "Content-Type":"application/json" },
   body: JSON.stringify(body),
@@ -45,10 +49,31 @@ const click = async selector => { await wait(selector); await page.click(selecto
 const saved = suffix => page.waitForResponse(r => r.url() === path+suffix && r.request().method() === "PATCH" && r.ok(), { timeout:8000 });
 const tab = n => click('[role=group] > button[aria-pressed]:nth-child('+n+')');
 try {
+  const session = await page.createCDPSession();
+  await session.send("Page.setDownloadBehavior",{behavior:"allow",downloadPath:folder});
   await browser.setCookie({ name:"next-auth.session-token",value:owner,url:base });
   await page.goto(base+"/meetings/"+id);
   await wait("#brief-heading");
   await tab(2);
+  await click('header a[download][href$="/minutes.docx"]');
+  const doc = join(folder,"Reader QA.minutes.docx");
+  for (let i=0; i<80 && !existsSync(doc); i++) await delay(100);
+  assert.ok(existsSync(doc));
+  const xml = execFileSync("unzip",["-p",doc,"word/document.xml"],{encoding:"utf8"});
+  assert.equal((xml.match(/w:val="Heading2"/g)||[]).length,5);
+  assert.match(xml,/王丽/);
+  assert.match(execFileSync("unzip",["-p",doc,"word/styles.xml"],{encoding:"utf8"}),/Microsoft YaHei/);
+  if (process.platform === "darwin") {
+    const text = execFileSync("textutil",["-convert","txt","-stdout",doc],{encoding:"utf8"});
+    assert.match(text,/会议基本信息/);
+    assert.match(text,/王丽/);
+  }
+  await click('button[aria-label="Choose export content"]');
+  await wait('a[href$="transcript.docx"]');
+  await page.keyboard.press("Escape");
+  const summary = await word("/minutes.docx?content=summary");
+  assert.ok(summary.includes("Summary") && !summary.includes("王丽"));
+  console.log("PASS direct Word download, five chapters, Chinese font, table and isolated summary");
   await click("#meeting-minutes details summary");
   assert.equal(await page.$eval("#meeting-minutes details", el => el.open),false);
   await click("#meeting-minutes button.dm-button");
@@ -164,4 +189,5 @@ try {
 } finally {
   await browser.close();
   db.close();
+  rmSync(folder,{recursive:true,force:true});
 }
