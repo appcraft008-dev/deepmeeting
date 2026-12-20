@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { languages, systemLanguage, type Language } from "@/lib/workspaceLanguage";
 import copy from "./workspaceCopy.json";
+import { sampleRate } from "@/lib/localRecording";
+import { clock, useRecorder } from "./LocalRecorder";
 import s from "./workspace.module.css";
 
 type Item = { id: string; createdAt: string; title: string; status: string; durationMinutes: number | null };
@@ -15,7 +17,7 @@ type Props = {
   busy: boolean; uploading: boolean; uploadView: boolean; uploadAccept: string;
   progress: number; filename: string; error: string | null; price: string | null;
   details: (labels: typeof copy.en) => ReactNode; feedback: ReactNode;
-  selectFile: (file: File) => void; startRecording: () => void;
+  selectFile: (file: File) => void; recordingDetails: Record<string, string>;
   cancel: () => void; retry: (() => void) | null;
 };
 
@@ -39,7 +41,9 @@ function statusText(item: Item, t: typeof copy.en) {
 }
 
 export default function Workspace(props: Props) {
-  const { user, uploadView, busy, uploading } = props;
+  const { user, uploadView, uploading } = props;
+  const recorder = useRecorder();
+  const busy = props.busy || recorder.busy;
   const { setLang } = useI18n();
   const [language, setLanguage] = useState(user.uiLanguage || "system");
   const [device, setDevice] = useState(() => systemLanguage(navigator.language));
@@ -52,9 +56,18 @@ export default function Workspace(props: Props) {
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
+  const local = recorder.items.filter(item => !item.meetingId && item.id !== recorder.activeId &&
+    item.details.title.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)));
   const hideKey = "dm.sample.hidden." + user.id;
   const [hidden, setHidden] = useState(() => localStorage.getItem(hideKey) === "1");
   const [panel, setPanel] = useState<"menu" | "account" | "settings" | "sample" | "rules" | "create">();
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    if (panel !== "settings" || !navigator.mediaDevices) return;
+    void navigator.mediaDevices.enumerateDevices().then(list => {
+      setDevices(list.filter(d => d.kind === "audioinput" && d.label && d.deviceId && !["default", "communications"].includes(d.deviceId)));
+    }).catch(() => setDevices([]));
+  }, [panel]);
   const modal = useRef<HTMLDialogElement>(null);
   const upload = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -162,7 +175,7 @@ export default function Workspace(props: Props) {
     {account}
   </>;
   const actions = <div className={s.cards}>
-    <button disabled={busy} onClick={() => { setPanel(undefined); props.startRecording(); }}>
+    <button disabled={busy} onClick={() => { setPanel(undefined); recorder.start(props.recordingDetails, locale); }}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
       <strong>{t["common.record"]}</strong><small>{t["common.onsite"]}</small>
     </button>
@@ -186,6 +199,14 @@ export default function Workspace(props: Props) {
       {props.feedback}
       {props.price && <small>{props.price}</small>}
       <header className={s.recent}><h2>{t["common.recent"]}</h2><Link className={s.link} href="/my-meetings">{t["common.all"]} →</Link></header>
+      {local.map(item =>
+        <button key={item.id} className={s.item} style={{ width: "100%", textAlign: "left" }} disabled={busy}
+          data-recording={item.state} onClick={() => recorder.open(item, locale)}>
+          <strong>{item.details.title || t["share.audio"] + " · " + new Date(item.started).toLocaleDateString(locale)}</strong>
+          <span>{item.state === "failed" ? t["capture.failed"] : item.state === "interrupted" ? t.interrupted + " · " + t.local : t[item.state]}</span>
+          <small>{clock(item.frames / sampleRate)}</small>
+          <time>{new Date(item.started).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time>
+        </button>)}
       {loadError && <p role="alert">{t.unavailable} <button className={s.link} onClick={() => setReload(reload + 1)}>{t["capture.retry"]}</button></p>}
       {!items && !loadError && <p role="status">…</p>}
       {matches?.slice(0, 10).map(item => <Link className={s.item} href={"/meetings/" + item.id} key={item.id}>
@@ -200,7 +221,7 @@ export default function Workspace(props: Props) {
         <button onClick={() => { setPanel("sample"); listen(0); }}>▷ {t["library.listen"]}</button>
         <button onClick={() => { localStorage.setItem(hideKey, "1"); setHidden(true); }}>{t["library.hide"]}</button>
       </section>}
-      {!loadError && !example && matches?.length === 0 && <p>{search.trim() ? t["common.empty"] : t["library.empty"]}</p>}
+      {!loadError && !example && !local.length && matches?.length === 0 && <p>{search.trim() ? t["common.empty"] : t["library.empty"]}</p>}
     </main>
     <dialog ref={upload} aria-label={t["common.upload"]} onCancel={e => { if (uploading) e.preventDefault(); }}
       onClose={() => { if (location.hash === "#upload") location.hash = ""; }}>
@@ -238,6 +259,13 @@ export default function Workspace(props: Props) {
         <label>{t["common.appearance"]}<select value={theme} onChange={e => { localStorage.setItem("theme", e.target.value); setTheme(e.target.value); }}>
           <option value="system">{t["common.system"]}</option><option value="light">{t["common.light"]}</option><option value="dark">{t["common.dark"]}</option>
         </select></label>
+        {panel === "settings" && devices.length > 0 && <label>{t.backup}
+          <select key={devices.length} defaultValue={localStorage.getItem("dm.backup." + user.id) || ""}
+            onChange={event => localStorage.setItem("dm.backup." + user.id, event.target.value)}>
+            <option value="">{t.off}</option>
+            {devices.map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
+          </select>
+        </label>}
         {panel === "account" && <nav>
           <button onClick={() => setPanel("settings")}>{t.settings}</button>
           <button onClick={() => setPanel("sample")}>{t["library.open"]}</button>

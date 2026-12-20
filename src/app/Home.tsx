@@ -480,7 +480,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
   if (user && !inCapture) {
     return <Workspace key={user.id} user={user} uploadAccept={uploadAccept} uploadView={uploadView}
       busy={capture !== "idle"} uploading={isUploading} progress={progress} filename={filename}
-      startRecording={toggleRecording} details={meetingDetails} price={paymentsEnabled ? t.price : null}
+      recordingDetails={details} details={meetingDetails} price={paymentsEnabled ? t.price : null}
       feedback={!uploadView && feedback} error={uploadError && t[uploadError]}
       retry={failedUpload && (() => void submitAudio(failedUpload))}
       cancel={() => request.current?.abort()}

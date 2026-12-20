@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { PageFrame, StatusPanel } from "../../PageFrame";
+import { useRecorder, RecordingNotes } from "../../LocalRecorder";
 import RecordingDownload from "../../RecordingDownload";
 import MeetingSave from "../../MeetingSave";
 import { partialMinutesFailure, partialMinutesProcessing, partialMinutesRequested } from "@/lib/partialTranscript";
@@ -76,6 +77,7 @@ export default function MeetingPage() {
   const { t, lang } = useI18n();
   const tr = (en: string, zh: string) => lang === "zh" ? zh : en;
   const { id } = useParams<{ id: string }>();
+  const localNotes = useRecorder().items.find(item => item.meetingId === id);
   const searchParams = useSearchParams();
   const paidFlag = searchParams.get("paid") === "1";
   const canceledFlag = searchParams.get("canceled") === "1";
@@ -294,6 +296,11 @@ export default function MeetingPage() {
         {paidFlag && !paid && <p className="dm-alert text-sm" role="status">{t("meeting.paymentSucceeded")}</p>}
         {canceledFlag && !paid && <p className="dm-alert text-sm" role="status">{t("meeting.paymentCanceled")}</p>}
         {notice && <p className="dm-alert text-sm" data-tone={notice.error ? "error" : undefined} role={notice.error ? "alert" : "status"}>{notice.text}</p>}
+
+        {localNotes && <details className="dm-alert">
+          <summary>{tr("Private recording notes · This device only", "录音私人笔记 · 仅本机")}</summary>
+          <RecordingNotes item={localNotes} locale={lang === "zh" ? "zh-CN" : "en"} />
+        </details>}
 
         {localRecording && (
           <RecordingDownload
