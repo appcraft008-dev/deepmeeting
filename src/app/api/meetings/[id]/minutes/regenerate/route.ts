@@ -23,6 +23,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true, minutes: true } });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (meeting.userId && access.userId !== meeting.userId) return new Response(null, { status: 404 });
   const raw = meeting.transcript?.rawJson as { preview?: boolean; previewSec?: number; durationSec?: number } | null;
   const preview = meeting.payStatus === "UNPAID" && meeting.status === "PREVIEW_DONE" && raw?.preview === true
     && (meeting.resultEmail || meeting.userId || (meeting.previewExpiresAt && meeting.previewExpiresAt > new Date()));
@@ -36,7 +37,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!meeting.transcript) return NextResponse.json({ error: "no transcript" }, { status: 409 });
 
   // Request may include overrides.
-  const body = (await req.json().catch(() => null)) as null | { mode?: string; detailLevel?: string; focus?: string; outputLang?: unknown };
+  const body = (await req.json().catch(() => null)) as null | { revision?: number; mode?: string; detailLevel?: string; focus?: string; outputLang?: unknown };
+  if (!preview && meeting.userId && meeting.minutes && body?.revision !== meeting.minutes.revision) {
+    return NextResponse.json({ error: "Minutes changed" }, { status: 409 });
+  }
   const detailLevel: MinutesDetailLevel = String(body?.detailLevel).toLowerCase() === "short" ? "short" : "detailed";
   const focus = typeof body?.focus === "string" ? body.focus.trim().slice(0, 200) : "";
 
@@ -100,7 +104,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   }
 
   const claimed = await prisma.meeting.updateMany({
-    where: { id, status: "DONE", payStatus: meeting.payStatus },
+    where: { id, status: "DONE", payStatus: meeting.payStatus,
+      minutes: meeting.minutes ? { revision: meeting.minutes.revision } : null },
     data: { status: "SUMMARIZING", error: null },
   });
   if (!claimed.count) return NextResponse.json({ error: "meeting is already processing" }, { status: 409 });
@@ -171,7 +176,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     };
     await prisma.$transaction([
       prisma.meeting.update({ where: active, data: { status: "DONE" } }),
-      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: data }),
+      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: { ...data, revision: { increment: 1 } } }),
     ]);
 
     return NextResponse.json({ ok: true, mode, detailLevel, sourceHash, chars: minutesText.length });

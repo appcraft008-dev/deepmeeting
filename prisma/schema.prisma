@@ -61,6 +61,7 @@ model Meeting {
   stripeSessionId String?
   paidAt          DateTime?
 
+  privateNotes PrivateNote[]
   transcript Transcript?
   minutes   Minutes?
   repairTasks  RepairTask[]
@@ -71,7 +72,19 @@ model Meeting {
   @@index([deliveryStatus, deliveryNextAt])
 }
 
+model PrivateNote {
+  meetingId String
+  userId    String
+  content   String
+  revision  Int @default(1)
+  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([meetingId, userId])
+}
+
 model Transcript {
+  revision Int @default(0)
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
 
@@ -86,6 +99,7 @@ model Transcript {
 }
 
 model Minutes {
+  revision Int @default(0)
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
 
@@ -171,6 +185,7 @@ model User {
   accounts Account[]
   sessions Session[]
   meetings Meeting[]
+  privateNotes PrivateNote[]
 }
 
 model Account {

@@ -71,7 +71,7 @@ export async function finishMeeting(id: string, resumed = false) {
         status: "PREVIEW_DONE", previewUsedAt: meeting.previewUsedAt ?? now,
         previewExpiresAt: new Date(now.getTime() + 15 * 60_000), error: null,
       } : { status: "DONE", error: null } }),
-      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: data }),
+      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: { ...data, revision: { increment: 1 } } }),
     ]);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

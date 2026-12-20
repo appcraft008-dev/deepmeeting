@@ -10,7 +10,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const { id } = await ctx.params;
 
   const access = await requireMeetingAccess(req, id);
-  if (!access) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!access || (access.meeting.userId && access.meeting.userId !== access.userId)) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const meeting = await prisma.meeting.findUnique({
     where: { id },

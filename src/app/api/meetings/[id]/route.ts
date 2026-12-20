@@ -154,6 +154,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const { guestId, ...meetingDetails } = meeting;
   const canSave = !meeting.userId && !!access.guestId && access.guestId === guestId &&
     (!access.userId || !meeting.resultEmail || meeting.resultEmail === access.email);
+  const saved = !!access.userId && access.userId === meeting.userId;
+  // Draft history belongs to the owner, even when a legacy email grants result access.
+  if (!saved && meeting.userId && meeting.minutes?.minutesJson) {
+    const doc = meeting.minutes.minutesJson as { meta?: Record<string, unknown> };
+    if (doc.meta) delete doc.meta.previousText;
+  }
   const safeMeeting = {
     ...meetingDetails,
     canSave,
@@ -164,7 +170,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       } : null,
     briefText: !previewExpired && ((unlocked && meeting.status === "DONE" && !isPreviewMinutes) ||
       (canShowPreview && isPreviewMinutes)) ? meeting.minutes?.briefText : null,
-    saved: !!access.userId && access.userId === meeting.userId,
+    saved,
     signedIn: !!access.userId && !!access.email,
     unlocked,
     partialTranscript,

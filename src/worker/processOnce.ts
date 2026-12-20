@@ -467,6 +467,7 @@ export async function processOnce() {
           editedJson,
         },
         update: {
+          revision: { increment: 1 },
           provider,
           diarized,
           rawJson: {
@@ -948,6 +949,7 @@ export async function processOnce() {
         } as unknown as Prisma.InputJsonValue,
       },
       update: {
+        revision: { increment: 1 },
         provider: "deepgram",
         diarized: normalized.diarized,
         rawJson: {
@@ -1019,7 +1021,7 @@ async function generatePartialMinutes(id: string) {
     const data = { outputLang, minutesText, minutesJson: { partialTranscript: true }, sourceHash: null };
     await prisma.$transaction([
       prisma.meeting.update({ where: active, data: { status: "ERROR", error } }),
-      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: data }),
+      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: { ...data, revision: { increment: 1 } } }),
     ]);
   } catch {
     await prisma.meeting.updateMany({ where: active, data: { status: "ERROR", error: (error || "transcript quality gate failed: partial transcript unavailable") + partialMinutesFailure } });

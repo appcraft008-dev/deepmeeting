@@ -78,9 +78,6 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
     ? (edited.userSegments as Segment[])
     : [];
 
-  // NOTE: auto-merge toggle removed from UI (kept merged by default).
-  // We no longer honor edited.viewPrefs.autoMergeSameSpeaker.
-  const autoMergeEnabled = true;
   const speakerNameMap = (edited.speakerNameMap || {}) as Record<string, string>;
 
   const baseSegments: Segment[] = Array.isArray(edited.segments)
@@ -142,10 +139,8 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
     }));
   }
 
-  // Auto merge adjacent segments for the same speaker (view-only).
-  // This is controlled by viewPrefs and applies even when userSegments exist,
-  // so the toggle always has an effect without destroying stored edits.
-  if (autoMergeEnabled) {
+  // Keep manual split and reassignment boundaries intact for playback and export.
+  if (!userSegments.length) {
     segments = autoMergeSameSpeaker(segments, { maxWords: 300, maxSec: 150, maxGapSec: 1.5 });
   }
 
