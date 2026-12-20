@@ -34,7 +34,8 @@ function statusText(item: Item, t: typeof copy.en) {
     case "DONE": case "PREVIEW_DONE": return "";
     case "ERROR": case "FAILED": return t.failed;
     case "PREVIEW_EXPIRED": case "PREVIEW_LIMIT": return t.unavailable;
-    case "SUMMARIZING": case "PARTIAL_SUMMARIZING": return t.generating;
+    case "SPEAKER_REVIEW": return t["library.review"];
+    case "MINUTES_QUEUED": case "GENERATING": case "SUMMARIZING": case "PARTIAL_SUMMARIZING": return t.generating;
     case "TRANSCRIBING": case "NORMALIZING": case "REPAIRING": return t["library.transcribing"];
     default: return t["common.processing"];
   }
@@ -45,6 +46,7 @@ export default function Workspace(props: Props) {
   const recorder = useRecorder();
   const busy = props.busy || recorder.busy;
   const { setLang } = useI18n();
+  const [speakerMode, setSpeakerMode] = useState(user.speakerMode || "exceptions");
   const [language, setLanguage] = useState(user.uiLanguage || "system");
   const [device, setDevice] = useState(() => systemLanguage(navigator.language));
   const locale = Object.hasOwn(languages, language) ? language as Language : device;
@@ -106,7 +108,7 @@ export default function Workspace(props: Props) {
         if (controller.signal.aborted) return;
         setItems(data.meetings);
         setLoadError(false);
-        if (data.meetings.some(item => !complete(item) && !["ERROR", "FAILED", "PREVIEW_LIMIT"].includes(item.status))) {
+        if (data.meetings.some(item => !complete(item) && !["SPEAKER_REVIEW", "ERROR", "FAILED", "PREVIEW_LIMIT"].includes(item.status))) {
           timer = window.setTimeout(refresh, 4000);
         }
       } catch {
@@ -138,15 +140,16 @@ export default function Workspace(props: Props) {
     else modal.current?.close();
   }, [panel]);
 
-  async function changeLanguage(value: string) {
+  async function changePreference(key: "language" | "speakerMode", value: string) {
     setSaving(true);
     setSaveError(false);
     try {
       const response = await fetch("/api/preferences", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ owner: user.id, language: value }),
+        body: JSON.stringify({ owner: user.id, [key]: value }),
       });
       if (!response.ok) throw new Error();
+      if (key === "speakerMode") return setSpeakerMode(value);
       setLanguage(value);
       setLang((value === "system" ? device : value).startsWith("zh") ? "zh" : "en");
     } catch {
@@ -251,7 +254,7 @@ export default function Workspace(props: Props) {
       {panel === "menu" && <nav>{nav}</nav>}
       {panel === "create" && actions}
       {(panel === "account" || panel === "settings") && <>
-        <label>{t.language}<select value={language} disabled={saving} onChange={e => void changeLanguage(e.target.value)}>
+        <label>{t.language}<select value={language} disabled={saving} onChange={e => void changePreference("language", e.target.value)}>
           <option value="system">{t["common.system"]} · {languages[device]}</option>
           {Object.entries(languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
         </select></label>
@@ -259,6 +262,13 @@ export default function Workspace(props: Props) {
         <label>{t["common.appearance"]}<select value={theme} onChange={e => { localStorage.setItem("theme", e.target.value); setTheme(e.target.value); }}>
           <option value="system">{t["common.system"]}</option><option value="light">{t["common.light"]}</option><option value="dark">{t["common.dark"]}</option>
         </select></label>
+        {panel === "settings" && <label>{t.reviewMode}
+          <select value={speakerMode} disabled={saving} onChange={e => void changePreference("speakerMode", e.target.value)}>
+            <option value="exceptions">{t.exceptions}</option>
+            <option value="always">{t.always}</option>
+            <option value="automatic">{t.automatic}</option>
+          </select>
+        </label>}
         {panel === "settings" && devices.length > 0 && <label>{t.backup}
           <select key={devices.length} defaultValue={localStorage.getItem("dm.backup." + user.id) || ""}
             onChange={event => localStorage.setItem("dm.backup." + user.id, event.target.value)}>

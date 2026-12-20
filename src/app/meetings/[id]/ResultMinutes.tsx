@@ -27,13 +27,14 @@ export default function ResultMinutes({
 
   if (!Array.isArray(minutes?.sections) || !minutes.sections.length) {
     if (!text) return <div className={styles.minutesText}>{lang === "zh" ? "暂无会议纪要。" : "Minutes aren’t available yet."}</div>;
-    if (!/^#{1,4}\s/m.test(text)) return <div className={styles.minutesText}>{text}</div>;
+    if (!/^#{1,4}\s/m.test(text) && !text.includes("{{t:")) return <div className={styles.minutesText}>{text}</div>;
     function renderText(value: string) {
       return value.split(/\{\{t:(\d+(?:\.\d+)?)\}\}/).map((part, index) => {
         if (index % 2 === 0) return minutesEmphasis(part).map(({ text, bold }, offset) =>
           bold ? <strong key={`${index}:${offset}`}>{text}</strong> : text);
         const time = Number(part);
-        if (!onListen || !segments.some((segment) => time >= segment.startSec && time < segment.endSec)) return null;
+        if (!onListen) return <span key={index}>{formatTime(time)}</span>;
+        if (!segments.some((segment) => time >= segment.startSec && time < segment.endSec)) return null;
         return <button key={index} type="button" className={styles.timestamp} onClick={() => onListen(time)}
           aria-label={lang === "zh" ? `播放依据 ${formatTime(time)}` : `Play evidence at ${formatTime(time)}`}>{formatTime(time)}</button>;
       });

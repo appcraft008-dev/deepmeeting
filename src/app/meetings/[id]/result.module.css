@@ -211,3 +211,15 @@ button.timestamp:hover { text-decoration: underline; }
   .recoveryActions > :global(.dm-primary) { flex: 1 1 100%; }
 }
 .minutesOptionAction { padding-top: .75rem; }
+
+.speaker {
+  display: grid;
+  gap: .6rem;
+  min-width: 0;
+  padding: .8rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.speaker legend { font-weight: 650; padding-right: .6rem; }
+.speaker button, .speaker input { min-height: 44px; }
+.speaker input { max-width: 28rem; width: 100%; }

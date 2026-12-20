@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import { autoMergeSameSpeaker, pickEditableSegments } from "./transcriptSegments";
+import { autoMergeSameSpeaker, pickEditableSegments, previewSegments } from "./transcriptSegments";
 
 type Segment = { startSec: number; endSec: number; speakerRaw: string; text: string; speakerEdited?: string; nameEdited?: string };
 
@@ -69,7 +69,7 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
   if (!meeting || !meeting.transcript) throw new Error("meeting/transcript not found");
 
   const tr = meeting.transcript;
-  const raw = tr.rawJson as unknown as { segments?: unknown; wordPatches?: unknown };
+  const raw = tr.rawJson as unknown as { segments?: unknown; wordPatches?: unknown; preview?: boolean; previewSec?: number };
   const edited = (tr.editedJson || {}) as Record<string, unknown>;
 
   // IMPORTANT: userSegments must be authoritative and must NOT be overwritten by auto RepairPatches.
@@ -122,7 +122,7 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
   }
 
   // Speaker smoothing and naming (safe defaults).
-  if (!userSegments.length) {
+  if (!userSegments.length && !edited.confirmedSpeakers && !(meeting.userId && tr.diarized)) {
     segments = smoothSpeakers(segments);
   }
   segments = applySpeakerNameMap(segments, speakerNameMap);
@@ -132,6 +132,14 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
     segments = userSegments.slice().sort((a, b) => a.startSec - b.startSec);
     // Even for userSegments, apply speaker name mapping if segment doesn't already have nameEdited.
     segments = applySpeakerNameMap(segments, speakerNameMap);
+  }
+
+  if (raw.preview) {
+    const limit = raw.previewSec ?? 0;
+    segments = previewSegments(segments, limit);
+    wordPatches = wordPatches.filter(p => p.fromSec < limit).map(p => ({
+      ...p, toSec: Math.min(p.toSec, limit), words: p.words.filter(w => w.end <= limit),
+    }));
   }
 
   // Auto merge adjacent segments for the same speaker (view-only).

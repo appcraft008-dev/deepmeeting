@@ -25,6 +25,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (meeting.status !== "DONE") return NextResponse.json({ error: "Meeting is not ready" }, { status: 409 });
   if (!meeting.transcript) return NextResponse.json({ error: "no transcript to rebuild" }, { status: 409 });
 
   // transcript.rawJson is our normalized doc; it contains deepgram raw payload under `.raw`.
@@ -51,7 +52,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   await prisma.minutes.upsert({
     where: { meetingId: id },
     create: { meetingId: id, outputLang: "auto", minutesText },
-    update: { outputLang: "auto", minutesText },
+    update: { outputLang: "auto", minutesText, briefText: null },
   });
 
   return NextResponse.json({ ok: true, segments: normalized.segments.length });

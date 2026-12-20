@@ -18,12 +18,13 @@ async function setup(t: TestContext) {
     "20260305144256_auth_user_isolation",
     "20261205000200_add_email_login_codes",
     "20261220000100_workspace",
+    "20261220000200_speaker_review",
   ];
   for (const migration of migrations) {
     const sql = readFileSync(`prisma/migrations/${migration}/migration.sql`, "utf8");
     for (const statement of sql.split(";").map((part) => part.trim()).filter(Boolean)) {
       if (migration === migrations[0] && !/CREATE TABLE "(?:User|Session)"|CREATE UNIQUE INDEX "(?:User|Session)_/.test(statement)) continue;
-      if (migration === migrations[2] && !statement.startsWith('ALTER TABLE "User"')) continue;
+      if (migrations.slice(2).includes(migration) && !statement.startsWith('ALTER TABLE "User"')) continue;
       await db.$executeRawUnsafe(statement);
     }
   }

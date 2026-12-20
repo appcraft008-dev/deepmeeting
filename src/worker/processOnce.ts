@@ -1,4 +1,5 @@
 import "../lib/env";
+import { finishMeeting } from "./meetingResults";
 import { getPartialTranscript, partialMinutesFailure, partialMinutesProcessing, partialMinutesRequested } from "../lib/partialTranscript";
 import { fullMeetingStatuses, hasFullResults } from "../lib/meetingPayments";
 import fs from "node:fs/promises";
@@ -109,6 +110,11 @@ export async function processOnce() {
     });
 
     await tx.meeting.updateMany({
+      where: { status: "GENERATING", updatedAt: { lt: staleBefore } },
+      data: { status: "MINUTES_QUEUED" },
+    });
+
+    await tx.meeting.updateMany({
       where: { status: partialMinutesProcessing, updatedAt: { lt: staleBefore } },
       data: { status: partialMinutesRequested },
     });
@@ -136,7 +142,7 @@ export async function processOnce() {
     const next = await tx.meeting.findFirst({
       where: {
         OR: [
-          { status: { in: ["UPLOADED", "RETRANSCRIBE_REQUESTED", partialMinutesRequested] } },
+          { status: { in: ["UPLOADED", "RETRANSCRIBE_REQUESTED", "MINUTES_QUEUED", partialMinutesRequested] } },
           // After payment, a preview-only meeting must be eligible for full processing.
           { status: "PREVIEW_DONE", payStatus: { in: fullMeetingStatuses } },
         ],
@@ -152,7 +158,7 @@ export async function processOnce() {
       where: { id: next.id, status: next.status },
       data: next.status === partialMinutesRequested
         ? { status: partialMinutesProcessing }
-        : { status: "TRANSCRIBING", error: null },
+        : { status: next.status === "MINUTES_QUEUED" ? "GENERATING" : "TRANSCRIBING", error: null },
     });
 
     if (res.count !== 1) return null;
@@ -181,6 +187,11 @@ export async function processOnce() {
 
   if ("status" in claimed && claimed.status === partialMinutesRequested) {
     await generatePartialMinutes(claimed.id);
+    return true;
+  }
+
+  if ("status" in claimed && claimed.status === "MINUTES_QUEUED") {
+    await finishMeeting(claimed.id, true);
     return true;
   }
 
@@ -408,6 +419,8 @@ export async function processOnce() {
           if (!r) continue;
           const wordsChunk: Word[] = [];
           for (const s of r.segs) {
+            if (!fullAccess && s.startSec >= targetDur) continue;
+            if (!fullAccess) s.endSec = Math.min(s.endSec, targetDur);
             const sp = speakerForRange(speakerTurns, s.startSec, s.endSec);
             outSegs.push({ startSec: s.startSec, endSec: s.endSec, speakerRaw: sp, text: s.text });
             const pw = pseudoWordsFromText({ text: s.text, fromSec: s.startSec, toSec: s.endSec, speaker: 0 });
@@ -482,64 +495,8 @@ export async function processOnce() {
         return true;
       }
 
-      if (!fullAccess || needsMinutes) {
-        await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
-        await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
-
-        const { businessMinutesTemplateVersion, generateMinutes } = await import("../lib/minutesGenerate");
-
-        let minutesSegments = mergedSegs;
-        if (keepPreviewEdits) {
-          const { composeTranscriptView } = await import("../lib/composeTranscriptView");
-          minutesSegments = (await composeTranscriptView(next.id)).segments;
-        }
-        const minutesLanguage = next.minutes?.outputLang || defaultMinutesLanguage;
-
-        const { minutesText } = await generateMinutes({
-          title: next.title,
-          meetingAtIso: next.meetingAt.toISOString(),
-          attendees: attendeesDisplayString(next.attendees),
-          location: next.location,
-          background: next.meetingBackground,
-          segments: minutesSegments,
-          words: mergedPatches.flatMap((patch) => patch.words),
-          outputLang: minutesLanguage,
-          durationSec: targetDur,
-        });
-
-        const minutesData = {
-          outputLang: minutesLanguage,
-          minutesText,
-          ...(!fullAccess ? { minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion } }
-            : hasPreviewMinutes || hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}),
-        };
-        await prisma.minutes.upsert({
-          where: { meetingId: next.id },
-          create: { meetingId: next.id, ...minutesData },
-          update: minutesData,
-        });
-      }
-
-      if (!fullAccess) {
-        const now = new Date();
-        const previewExpiresAt = new Date(now.getTime() + 15 * 60 * 1000);
-        await prisma.meeting.update({
-          where: { id: next.id },
-          data: {
-            status: "PREVIEW_DONE",
-            error: null,
-            previewUsedAt: now,
-            previewExpiresAt,
-          },
-        });
-        console.log(
-          `[worker] PREVIEW_DONE meeting=${next.id} previewSec=${targetDur.toFixed(1)} expiresAt=${previewExpiresAt.toISOString()}`,
-        );
-        return true;
-      }
-
-      await prisma.meeting.update({ where: { id: next.id }, data: { status: "DONE" } });
-      console.log(`[worker] DONE meeting=${next.id}`);
+      if (!fullAccess || needsMinutes) await finishMeeting(next.id);
+      else await prisma.meeting.update({ where: { id: next.id }, data: { status: "DONE" } });
       return true;
     }
 
@@ -974,9 +931,10 @@ export async function processOnce() {
       create: {
         meetingId: next.id,
         provider: "deepgram",
-        diarized: true,
+        diarized: normalized.diarized,
         rawJson: {
           ...(normalized as unknown as Record<string, unknown>),
+          durationSec: audioDurationSec,
           segments: repairedSegments,
           repairReport,
           wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
@@ -991,9 +949,10 @@ export async function processOnce() {
       },
       update: {
         provider: "deepgram",
-        diarized: true,
+        diarized: normalized.diarized,
         rawJson: {
           ...(normalized as unknown as Record<string, unknown>),
+          durationSec: audioDurationSec,
           segments: repairedSegments,
           repairReport,
           wordPatches: ((normalized as unknown as { wordPatches?: unknown }).wordPatches as unknown[]) || [],
@@ -1020,42 +979,8 @@ export async function processOnce() {
     }
 
     // Keep existing full minutes on a re-transcribe, but finish missing minutes after a recovery.
-    if (needsMinutes) {
-      await prisma.meeting.update({ where: { id: next.id }, data: { status: "TRANSCRIBED" } });
-
-      await prisma.meeting.update({ where: { id: next.id }, data: { status: "SUMMARIZING" } });
-
-      // Generate minutes from the stored transcript.
-      const transcriptRow = await prisma.transcript.findUnique({ where: { meetingId: next.id } });
-      const segs =
-        (transcriptRow?.editedJson as unknown as { segments?: unknown })?.segments ||
-        (transcriptRow?.rawJson as unknown as { segments?: unknown })?.segments ||
-        [];
-
-      const { generateMinutes } = await import("../lib/minutesGenerate");
-      const minutesLanguage = next.minutes?.outputLang || defaultMinutesLanguage;
-
-      const { minutesText } = await generateMinutes({
-        title: next.title,
-        meetingAtIso: next.meetingAt.toISOString(),
-        attendees: attendeesDisplayString(next.attendees),
-        location: next.location,
-        background: next.meetingBackground,
-        segments: Array.isArray(segs) ? (segs as unknown as Parameters<typeof generateMinutes>[0]["segments"]) : [],
-        outputLang: minutesLanguage,
-        durationSec: audioDurationSec,
-      });
-
-      await prisma.minutes.upsert({
-        where: { meetingId: next.id },
-        create: { meetingId: next.id, outputLang: minutesLanguage, minutesText },
-        update: { outputLang: minutesLanguage, minutesText, ...(hasPartialMinutes ? { minutesJson: Prisma.DbNull } : {}) },
-      });
-    }
-
-    await prisma.meeting.update({ where: { id: next.id }, data: { status: "DONE" } });
-    console.log(`[worker] DONE meeting=${next.id}`);
-
+    if (needsMinutes) await finishMeeting(next.id);
+    else await prisma.meeting.update({ where: { id: next.id }, data: { status: "DONE" } });
     return true;
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);

@@ -16,12 +16,17 @@ import type { EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import MeetingDetails, { type MeetingMetadata } from "./MeetingDetails";
 import ResultDelivery, { type Delivery } from "./ResultDelivery";
 import ResultMinutes, { formatTime } from "./ResultMinutes";
+import { minutesExportText } from "@/lib/minutesBlocks";
+import type { SpeakerReview } from "@/lib/speakerReview";
+import SpeakerReviewPanel from "./SpeakerReviewPanel";
 import TranscriptEditor from "./TranscriptEditor";
 import styles from "./result.module.css";
 
 type Meeting = MeetingMetadata & {
   id: string;
   status: string;
+  speakerReview?: SpeakerReview;
+  briefText?: string;
   partialTranscript?: { lastEndSec: number; tailGapSec: number | null } | null;
   canSave: boolean;
   saved: boolean;
@@ -59,6 +64,8 @@ const stages: Record<string, [string, string]> = {
   NORMALIZING: ["Aligning the transcript", "正在整理转写稿"],
   REPAIRING: ["Checking the transcript", "正在检查转写稿"],
   TRANSCRIBED: ["Transcript ready", "转写稿已生成"],
+  MINUTES_QUEUED: ["Waiting to generate results", "等待生成结果"],
+  GENERATING: ["Writing summary and minutes", "正在生成总结和纪要"],
   SUMMARIZING: ["Writing minutes", "正在生成纪要"],
 };
 
@@ -89,7 +96,8 @@ export default function MeetingPage() {
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [showPartial, setShowPartial] = useState(false);
-  const [view, setView] = useState<"minutes" | "transcript">("minutes");
+  const [selectedView, setView] = useState<"brief" | "minutes" | "transcript">("brief");
+  const view = selectedView === "brief" && !meeting?.briefText ? "minutes" : selectedView;
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [working, setWorking] = useState("");
@@ -119,6 +127,7 @@ export default function MeetingPage() {
   }, [path, paidFlag]);
 
   const stage = meeting ? stages[meeting.status] : undefined;
+  const generating = !!meeting && ["SUMMARIZING", "GENERATING", "MINUTES_QUEUED"].includes(meeting.status);
   const paid = meeting?.payStatus === "PAID";
   const fullAccess = hasFullResults(meeting?.payStatus);
   const expired = meeting?.previewExpired || meeting?.status === "PREVIEW_EXPIRED";
@@ -132,7 +141,7 @@ export default function MeetingPage() {
   const ready = previewReady || fullReady;
   const upgrading = fullAccess && meeting?.status === "PREVIEW_DONE";
   const pendingMail = meeting?.delivery?.status === "PENDING" || meeting?.delivery?.status === "SENDING";
-  const shouldPoll = partialBusy || (!failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid)));
+  const shouldPoll = partialBusy || !meeting?.speakerReview && (!failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid)));
   const audioAvailable = previewReady || Boolean(fullReady && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
   const segments = useMemo(() => {
     const transcript = meeting?.transcript;
@@ -169,13 +178,13 @@ export default function MeetingPage() {
     setMeeting((current) => current && { ...current, delivery });
   }
 
-  function openView(next: "minutes" | "transcript") {
-    if (editing && next === "minutes") {
+  function openView(next: "brief" | "minutes" | "transcript") {
+    if (editing && next !== "transcript") {
       if (dirty.current && !window.confirm(tr("Discard unsaved transcript edits?", "放弃未保存的转写稿修改？"))) return;
       dirty.current = false;
       setEditing(false);
     }
-    if (next === "minutes") audio.current?.pause();
+    if (next !== "transcript") audio.current?.pause();
     setView(next);
   }
 
@@ -311,14 +320,18 @@ export default function MeetingPage() {
           />
         )}
 
+        {meeting.status === "SPEAKER_REVIEW" && (meeting.speakerReview
+          ? <SpeakerReviewPanel key={meeting.speakerReview.token} review={meeting.speakerReview} path={path} refresh={refresh} />
+          : <p role="status">{tr("Waiting for the owner to confirm speakers.", "等待会议所有者确认发言人。")}</p>)}
+
         {(stage || upgrading) && (
           <section className={styles.processing} aria-labelledby="processing-heading">
             <div className={styles.processBody}>
               <h2 className="dm-section-title" id="processing-heading">{tr("Preparing your results", "正在生成会议结果")}</h2>
               <ol className={styles.processingSteps} aria-label={tr("Processing steps", "处理步骤")}>
                 <li data-state="done">{tr("Upload audio", "上传音频")}</li>
-                <li data-state={meeting.status === "SUMMARIZING" ? "done" : "active"}>{tr("Transcribe audio", "转录逐字稿")}</li>
-                <li data-state={meeting.status === "SUMMARIZING" ? "active" : undefined}>{tr("Generate minutes", "生成会议纪要")}</li>
+                <li data-state={generating ? "done" : "active"}>{tr("Transcribe audio", "转录逐字稿")}</li>
+                <li data-state={generating ? "active" : undefined}>{tr("Generate minutes", "生成会议纪要")}</li>
               </ol>
               <div className={styles.progressLabel} role="status">
                 <span>{stage?.[lang === "zh" ? 1 : 0] || tr("Preparing the full recording", "正在处理完整录音")}</span>
@@ -420,13 +433,32 @@ export default function MeetingPage() {
         {ready && <div className={styles.resultsGrid}>
           <div className={styles.resultContent}>
           <div className={styles.tabs} role="group" aria-label={tr("Meeting results", "会议结果")}>
+            {meeting.briefText && <button type="button" aria-pressed={view === "brief"} onClick={() => openView("brief")}>{tr("Summary", "总结")}</button>}
             <button type="button" aria-pressed={view === "minutes"} aria-controls={view === "minutes" ? "meeting-minutes" : undefined} onClick={() => openView("minutes")}>{tr("Minutes", "会议纪要")}</button>
             <button type="button" aria-pressed={view === "transcript"} aria-controls={editing ? "editor-heading" : "meeting-transcript"} onClick={() => openView("transcript")}>{tr("Transcript", "转写稿")}</button>
           </div>
 
+          {view === "brief" && meeting.briefText && (
+            <section className={styles.minutes} aria-labelledby="brief-heading">
+              <div className={styles.sectionHeading}>
+                <h2 className="dm-section-title" id="brief-heading">{tr("Meeting summary", "会议总结")}</h2>
+                <button type="button" className="dm-link" onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(minutesExportText(meeting.briefText!));
+                    setNotice({ text: tr("Summary copied.", "总结已复制。") });
+                  } catch { setNotice({ text: tr("Could not copy. Select the text to copy it.", "复制失败，请选中文字复制。"), error: true }); }
+                }}>{tr("Copy summary", "复制总结")}</button>
+              </div>
+              {previewReady && <p>{tr("Based on the first five minutes only.", "仅根据前五分钟生成。")}</p>}
+              {minutesOutdated && <p>{tr("Transcript changed. Update the minutes to refresh this summary.", "逐字稿有变动，请更新会议纪要以刷新总结。")}</p>}
+              <ResultMinutes text={meeting.briefText} segments={segments} onListen={audioAvailable ? time => listen(time, true) : undefined} />
+            </section>
+          )}
           {view === "minutes" && (
             <section id="meeting-minutes" className={styles.minutes} aria-labelledby="minutes-heading">
               <h2 className="dm-section-title" id="minutes-heading">{previewReady ? tr("Minutes preview", "纪要预览") : tr("Meeting minutes", "会议纪要")}</h2>
+              {meeting.saved && !meeting.briefText && (!meeting.minutes?.mode || meeting.minutes.mode === "meeting") &&
+                <p className="text-sm text-dm-muted">{tr("Summary unavailable. Update meeting minutes to generate it.", "暂无总结，可更新会议纪要重新生成。")}</p>}
               <ResultMinutes
                 minutes={fullReady ? meeting.minutes?.minutesJson : undefined}
                 text={fullReady ? meeting.minutes?.minutesText : meeting.minutesPreview}

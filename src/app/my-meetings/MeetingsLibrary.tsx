@@ -26,7 +26,7 @@ const labels = {
     emptyAccount: "No meetings in this account yet. To sync earlier guest recordings, open My Meetings in the browser you recorded with and sign in to this account.",
     savedMeetings: "Saved to your account",
     loadError: "Could not load your meetings.", retry: "Try again", empty: "Your meetings will appear here when you record or upload audio.",
-    archived: "Archived", ready: "Ready", preview: "Preview ready", expired: "Preview expired", processing: "Processing", failed: "Needs attention",
+    review: "Confirm speakers", archived: "Archived", ready: "Ready", preview: "Preview ready", expired: "Preview expired", processing: "Processing", failed: "Needs attention",
     previewUnavailable: "Preview unavailable", preparing: "Preparing full results",
   },
   zh: {
@@ -36,13 +36,14 @@ const labels = {
     emptyAccount: "这个账号还没有会议。如果之前是以访客身份录音，请在录音用的浏览器打开「我的会议」，登录同一个账号后同步。",
     savedMeetings: "已保存到账号",
     loadError: "无法加载你的会议。", retry: "重试", empty: "录制或上传音频后，你的会议会显示在这里。",
-    archived: "已归档", ready: "已完成", preview: "可查看预览", expired: "预览已过期", processing: "正在处理", failed: "处理失败",
+    review: "待确认发言人", archived: "已归档", ready: "已完成", preview: "可查看预览", expired: "预览已过期", processing: "正在处理", failed: "处理失败",
     previewUnavailable: "无法预览", preparing: "正在生成完整结果",
   },
 };
 
 function statusLabel(meeting: MeetingRow, copy: (typeof labels)[keyof typeof labels]) {
   if (meeting.archivedAt) return copy.archived;
+  if (meeting.status === "SPEAKER_REVIEW") return copy.review;
   if (meeting.status === "ERROR" || meeting.status === "FAILED") return copy.failed;
   if (meeting.status === "PREVIEW_EXPIRED") return copy.expired;
   if (meeting.status === "PREVIEW_LIMIT") return copy.previewUnavailable;

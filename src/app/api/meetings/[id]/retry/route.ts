@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   await prisma.meeting.updateMany({
     where: { id, status: "ERROR" },
     data: {
-      status: "UPLOADED",
+      status: meeting.error?.startsWith("minutes generation failed:") ? "MINUTES_QUEUED" : "UPLOADED",
       error: null,
     },
   });

@@ -82,6 +82,7 @@ model Transcript {
   diarized  Boolean  @default(false)
   rawJson   Json
   editedJson Json?
+  reviewToken String?
 }
 
 model Minutes {
@@ -94,6 +95,7 @@ model Minutes {
   // Legacy / display
   outputLang  String // default = audio language; can be changed
   minutesText String
+  briefText   String?
 
   // Structured minutes (with refs). Used for rendering + future diff.
   minutesJson Json?
@@ -162,6 +164,7 @@ model User {
   name          String?
   email         String?   @unique
   uiLanguage    String?
+  speakerMode   String    @default("exceptions")
   emailVerified DateTime?
   image         String?
 

@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
       ...(form.get("customDate") === "1" ? { meetingAt } : {}),
       createdAt: { gte: since },
       OR: [
-        { status: { in: ["UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
+        { status: { in: ["UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SPEAKER_REVIEW", "MINUTES_QUEUED", "GENERATING", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
         ...(paymentsEnabled ? [
           { status: "PREVIEW_DONE", previewExpiresAt: { gt: new Date() }, minutes: { isNot: null } },
           { status: "PREVIEW_DONE", resultEmail: { not: null }, minutes: { isNot: null } },

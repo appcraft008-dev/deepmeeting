@@ -65,12 +65,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     ])).digest("hex");
     const previewMeta = meeting.minutes.minutesJson as { businessTemplateVersion?: number; detailsHash?: string } | null;
     if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplateVersion === businessMinutesTemplateVersion
-      && previewMeta.detailsHash === detailsHash) {
+      && previewMeta.detailsHash === detailsHash && (!meeting.userId || meeting.minutes.briefText)) {
       return NextResponse.json({ ok: true });
     }
 
     try {
-      const { minutesText } = await generateMinutes({
+      const { minutesText, briefText } = await generateMinutes({
+        includeBrief: !!meeting.userId,
         title: meeting.title,
         meetingAtIso: meeting.meetingAt.toISOString(),
         attendees: attendeesDisplayString(meeting.attendees),
@@ -89,7 +90,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
           },
         },
-        data: { minutesText, outputLang, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
+        data: { minutesText, briefText, outputLang, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
       });
       if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
       return NextResponse.json({ ok: true });
@@ -125,10 +126,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       outputLang,
       focus: focus || undefined,
     };
-    const { minutesJson, minutesText } = mode === "meeting"
+    const result = mode === "meeting"
       ? {
           ...await generateMinutes({
             ...args,
+            includeBrief: !!meeting.userId,
             words: view.wordPatches.flatMap((patch) => patch.words),
             durationSec: raw?.durationSec ?? (meeting.durationMinutes ? meeting.durationMinutes * 60 : undefined),
           }),
@@ -136,6 +138,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         }
       : await generateMinutesJsonLLM(args);
 
+    const { minutesJson, minutesText } = result;
     const prevText = meeting.minutes?.minutesText || "";
     const prevJson = (meeting.minutes?.minutesJson || null) as Record<string, unknown> | null;
     const prevMeta = typeof prevJson?.meta === "object" ? (prevJson.meta as Record<string, unknown> | null) : null;
@@ -157,6 +160,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const data = {
       outputLang,
       minutesText,
+      briefText: "briefText" in result ? result.briefText : meeting.minutes?.sourceHash === sourceHash ? meeting.minutes.briefText : null,
       minutesJson: nextJson,
       mode,
       detailLevel,

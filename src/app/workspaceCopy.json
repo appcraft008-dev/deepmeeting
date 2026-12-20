@@ -70,7 +70,12 @@
     "storageError": "本机保存失败，请立即下载可用录音。",
     "saveAgain": "重试保存",
     "backup": "断开时自动切换的麦克风",
-    "off": "关闭"
+    "off": "关闭",
+    "library.review": "待确认发言人",
+    "reviewMode": "生成前确认",
+    "exceptions": "仅异常时确认",
+    "always": "始终确认",
+    "automatic": "自动生成"
   },
   "en": {
     "capture.uploading": "Uploading",
@@ -143,7 +148,12 @@
     "storageError": "Local save failed. Download the available audio now.",
     "saveAgain": "Retry save",
     "backup": "Switch to this microphone on disconnect",
-    "off": "Off"
+    "off": "Off",
+    "library.review": "Check speakers",
+    "reviewMode": "Review speakers",
+    "exceptions": "Only if uncertain",
+    "always": "Always ask",
+    "automatic": "Automatic"
   },
   "de": {
     "capture.uploading": "Wird hochgeladen",
@@ -216,7 +226,12 @@
     "storageError": "Speichern fehlgeschlagen. Audio jetzt herunterladen.",
     "saveAgain": "Erneut speichern",
     "backup": "Bei Trennung zu diesem Mikrofon wechseln",
-    "off": "Aus"
+    "off": "Aus",
+    "library.review": "Namen prüfen",
+    "reviewMode": "Namen prüfen",
+    "exceptions": "Nur bei Bedarf",
+    "always": "Immer fragen",
+    "automatic": "Automatisch"
   },
   "ja": {
     "capture.uploading": "アップロード中",
@@ -289,7 +304,12 @@
     "storageError": "保存失敗。今すぐ録音をダウンロードしてください。",
     "saveAgain": "保存を再試行",
     "backup": "切断時の予備マイク",
-    "off": "オフ"
+    "off": "オフ",
+    "library.review": "話者を確認",
+    "reviewMode": "生成前に確認",
+    "exceptions": "不明な場合のみ",
+    "always": "毎回確認",
+    "automatic": "自動生成"
   },
   "fr": {
     "capture.uploading": "Import en cours",
@@ -362,7 +382,12 @@
     "storageError": "Échec de sauvegarde. Téléchargez l’audio.",
     "saveAgain": "Réessayer la sauvegarde",
     "backup": "Micro de secours en cas de déconnexion",
-    "off": "Désactivé"
+    "off": "Désactivé",
+    "library.review": "Noms à vérifier",
+    "reviewMode": "Vérifier les noms",
+    "exceptions": "En cas de doute",
+    "always": "Toujours",
+    "automatic": "Automatique"
   },
   "it": {
     "capture.uploading": "Caricamento",
@@ -435,7 +460,12 @@
     "storageError": "Salvataggio non riuscito. Scarica subito l’audio.",
     "saveAgain": "Riprova a salvare",
     "backup": "Microfono di riserva automatico",
-    "off": "Disattivato"
+    "off": "Disattivato",
+    "library.review": "Verifica nomi",
+    "reviewMode": "Verifica nomi",
+    "exceptions": "Solo se necessario",
+    "always": "Sempre",
+    "automatic": "Automatico"
   },
   "es": {
     "capture.uploading": "Subiendo",
@@ -508,7 +538,12 @@
     "storageError": "No se pudo guardar. Descarga el audio ahora.",
     "saveAgain": "Reintentar guardado",
     "backup": "Micrófono automático de respaldo",
-    "off": "Desactivado"
+    "off": "Desactivado",
+    "library.review": "Revisar nombres",
+    "reviewMode": "Revisar nombres",
+    "exceptions": "Solo si hay dudas",
+    "always": "Siempre",
+    "automatic": "Automático"
   },
   "pt-BR": {
     "capture.uploading": "Enviando",
@@ -581,7 +616,12 @@
     "storageError": "Falha ao salvar. Baixe o áudio agora.",
     "saveAgain": "Tentar salvar novamente",
     "backup": "Microfone de reserva automático",
-    "off": "Desativado"
+    "off": "Desativado",
+    "library.review": "Revisar nomes",
+    "reviewMode": "Conferir nomes",
+    "exceptions": "Só em caso de dúvida",
+    "always": "Sempre",
+    "automatic": "Automático"
   },
   "pl": {
     "capture.uploading": "Przesyłanie",
@@ -654,7 +694,12 @@
     "storageError": "Błąd zapisu. Pobierz nagranie.",
     "saveAgain": "Ponów zapis",
     "backup": "Mikrofon zapasowy po rozłączeniu",
-    "off": "Wyłączone"
+    "off": "Wyłączone",
+    "library.review": "Sprawdź osoby",
+    "reviewMode": "Sprawdź osoby",
+    "exceptions": "W razie wątpliwości",
+    "always": "Zawsze",
+    "automatic": "Automatycznie"
   },
   "el": {
     "capture.uploading": "Μεταφόρτωση",
@@ -727,7 +772,12 @@
     "storageError": "Σφάλμα αποθήκευσης. Κατεβάστε την εγγραφή.",
     "saveAgain": "Νέα αποθήκευση",
     "backup": "Εφεδρικό μικρόφωνο",
-    "off": "Ανενεργό"
+    "off": "Ανενεργό",
+    "library.review": "Έλεγχος ονομάτων",
+    "reviewMode": "Έλεγχος ονομάτων",
+    "exceptions": "Σε αμφιβολία",
+    "always": "Πάντα",
+    "automatic": "Αυτόματα"
   },
   "ru": {
     "capture.uploading": "Загрузка",
@@ -800,7 +850,12 @@
     "storageError": "Ошибка сохранения. Скачайте запись.",
     "saveAgain": "Повторить сохранение",
     "backup": "Запасной микрофон при отключении",
-    "off": "Выкл."
+    "off": "Выкл.",
+    "library.review": "Проверить имена",
+    "reviewMode": "Проверка имён",
+    "exceptions": "При сомнениях",
+    "always": "Всегда",
+    "automatic": "Автоматически"
   },
   "zh-Hant": {
     "capture.uploading": "上傳中",
@@ -873,7 +928,12 @@
     "storageError": "本機儲存失敗，請立即下載錄音。",
     "saveAgain": "重試儲存",
     "backup": "中斷時自動切換的麥克風",
-    "off": "關閉"
+    "off": "關閉",
+    "library.review": "待確認發言人",
+    "reviewMode": "產生前確認",
+    "exceptions": "僅異常時確認",
+    "always": "一律確認",
+    "automatic": "自動產生"
   },
   "ko": {
     "capture.uploading": "업로드 중",
@@ -946,6 +1006,11 @@
     "storageError": "저장 실패. 지금 녹음을 다운로드하세요.",
     "saveAgain": "저장 재시도",
     "backup": "연결 해제 시 전환할 마이크",
-    "off": "끄기"
+    "off": "끄기",
+    "library.review": "화자 확인",
+    "reviewMode": "생성 전 확인",
+    "exceptions": "필요할 때만",
+    "always": "항상 확인",
+    "automatic": "자동 생성"
   }
 }
