@@ -99,3 +99,42 @@
 
 .recent { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .65rem; margin-top: .75rem; font-size: .85rem; }
 .recent span { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+
+:global(body):has(.page) {
+  --ink: #181c38; --muted: #626e87; --line: #e6e9f2; --soft: #f7f8fc; --surface: white;
+  --accent: #5046e5; --action: #5046e5; --action-hover: #4338ca; --action-ink: white; --highlight: #eaeaff;
+  color: var(--ink); background: var(--surface);
+}
+:global(.dark body):has(.page) {
+  --ink: #f0f4fc; --muted: #afbdd1; --line: #303e54; --soft: #161f2e; --surface: #111925;
+  --accent: #adbbff; --action: #5056d7; --highlight: #293457;
+}
+.header :global(.dm-mark) { background: url(/workspace/brand.svg) center/contain no-repeat; }
+.header :global(.dm-mark i) { display: none; }
+.demo { width: min(100% - 2rem, 67rem); margin: 0 auto 4rem; overflow-wrap: anywhere; }
+.demo h2 { font-size: clamp(24px, 3vw, 36px); font-weight: 680; text-align: center; text-wrap: balance; }
+.demo :is(button, a) { min-height: 44px; cursor: pointer; border-radius: 10px; }
+.demo :is(button, a):hover { text-decoration: underline; }
+.timeline, .timeline ol { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.timeline { margin: 1.2rem 0; font-size: 14px; color: var(--muted); }
+.timeline b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); }
+.timeline [aria-current] { color: var(--accent); font-weight: 650; }
+.timeline [aria-current] b { color: white; background: var(--action); }
+.timeline button { border: 1px solid var(--line); padding-inline: 1rem; color: var(--accent); }
+.example { display: grid; border: 1px solid var(--line); border-radius: 20px; font-size: 16px; line-height: 28px; }
+.example > * { min-width: 0; padding: clamp(12px, 3vw, 32px); }
+.example > div { background: var(--soft); border-radius: 20px; }
+.example audio.focused { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 2rem; }
+.example small { color: var(--muted); font-size: 13px; }
+.example h3 { font-size: 17px; line-height: 26px; font-weight: 650; }
+.example audio { width: 100%; margin: 1rem 0; }
+.example div button, .example section { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 10px; }
+.example strong { display: block; color: var(--accent); font-size: 14px; }
+.example article :is(button, a) { display: inline-flex; align-items: center; padding-inline: 12px; font-weight: 600; color: var(--accent); }
+.example .focused, .example [aria-current=true] { background: var(--highlight); }
+.example article [aria-current=true] { background: var(--action); color: white; }
+@media (min-width: 49rem) { .example { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 36rem) {
+  .headerInner { flex-wrap: wrap; padding-top: .5rem; gap: 0 .75rem; }
+  .timeline ol { display: grid; grid-template-columns: 1fr 1fr; }
+}

@@ -8,6 +8,7 @@ import { Brand } from "./PageFrame";
 import RecordingDownload from "./RecordingDownload";
 import { toRecordingWav } from "@/lib/recordingWav";
 import { detectRecordingFileFormat } from "@/lib/recordingFileFormat";
+import MeetingDemo from "./MeetingDemo";
 import Workspace from "./Workspace";
 import type workspaceCopy from "./workspaceCopy.json";
 import styles from "./home.module.css";
@@ -545,28 +546,31 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
           </section>
         </main>
       ) : (
-        <main className={styles.capture}>
-          <div>
-            <h1>{t.title[0]}<br />{t.title[1]}</h1>
-            <p className={styles.description}>{t.description}</p>
-          </div>
-          <section className={styles.panel}>
-            {wave()}
-            <div className={styles.actions}>
-              <button type="button" className="dm-primary" disabled={capture !== "idle"} onClick={toggleRecording}>
-                <span className={styles.recordMark} aria-hidden="true" />{t.start}
-              </button>
-              <a className="dm-button" href="#upload" aria-disabled={capture !== "idle"}
-                onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{t.upload}</a>
+        <main>
+          <div className={styles.capture}>
+            <div>
+              <h1>{t.title[0]}<br />{t.title[1]}</h1>
+              <p className={styles.description}>{t.description}</p>
             </div>
-            {meetingDetails()}
-            {feedback}
-            {lastMeeting && capture === "idle" && <div className={styles.recent}>
-              <Link className="dm-link" href={`/meetings/${lastMeeting.id}`}>{t.lastMeeting}</Link>
-              <span>{lastMeeting.title}</span>
-            </div>}
-            {paymentsEnabled && <p className={styles.price}>{t.price}</p>}
-          </section>
+            <section className={styles.panel}>
+              {wave()}
+              <div className={styles.actions}>
+                <button type="button" className="dm-primary" disabled={capture !== "idle"} onClick={toggleRecording}>
+                  <span className={styles.recordMark} aria-hidden="true" />{t.start}
+                </button>
+                <a className="dm-button" href="#upload" aria-disabled={capture !== "idle"}
+                  onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{t.upload}</a>
+              </div>
+              {meetingDetails()}
+              {feedback}
+              {lastMeeting && capture === "idle" && <div className={styles.recent}>
+                <Link className="dm-link" href={`/meetings/${lastMeeting.id}`}>{t.lastMeeting}</Link>
+                <span>{lastMeeting.title}</span>
+              </div>}
+              {paymentsEnabled && <p className={styles.price}>{t.price}</p>}
+            </section>
+          </div>
+          {capture === "idle" && <MeetingDemo />}
         </main>
       )}
     </div>
