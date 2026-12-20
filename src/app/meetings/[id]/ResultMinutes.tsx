@@ -27,19 +27,26 @@ export default function ResultMinutes({
 
   if (!Array.isArray(minutes?.sections) || !minutes.sections.length) {
     if (!text) return <div className={styles.minutesText}>{lang === "zh" ? "暂无会议纪要。" : "Minutes aren’t available yet."}</div>;
-    if (!/^#{1,4}\s/m.test(text)) return <div className={styles.minutesText}>{text}</div>;
+    if (!/^#{1,4}\s/m.test(text) && !text.includes("{{t:")) return <div className={styles.minutesText}>{text}</div>;
     function renderText(value: string) {
       return value.split(/\{\{t:(\d+(?:\.\d+)?)\}\}/).map((part, index) => {
         if (index % 2 === 0) return minutesEmphasis(part).map(({ text, bold }, offset) =>
           bold ? <strong key={`${index}:${offset}`}>{text}</strong> : text);
         const time = Number(part);
-        if (!onListen || !segments.some((segment) => time >= segment.startSec && time < segment.endSec)) return null;
+        if (!onListen) return <span key={index}>{formatTime(time)}</span>;
+        if (!segments.some((segment) => time >= segment.startSec && time < segment.endSec)) return null;
         return <button key={index} type="button" className={styles.timestamp} onClick={() => onListen(time)}
           aria-label={lang === "zh" ? `播放依据 ${formatTime(time)}` : `Play evidence at ${formatTime(time)}`}>{formatTime(time)}</button>;
       });
     }
-    return <div className={styles.minutesDocument}>
-      {parseMinutesBlocks(text).map((block, index) => {
+    const blocks = parseMinutesBlocks(text);
+    const sections: { title?: string; content: typeof blocks }[] = [{ content: [] }];
+    for (const block of blocks) {
+      if (block.kind === "heading") sections.push({ title: block.text, content: [] });
+      else sections.at(-1)!.content.push(block);
+    }
+    function renderBlocks(content: typeof blocks) {
+      return content.map((block, index) => {
         if (block.kind === "table") {
           return <div key={index} className={styles.minutesTable}>
             <table>
@@ -48,14 +55,21 @@ export default function ResultMinutes({
             </table>
           </div>;
         }
-        if (block.kind === "heading") return <h3 key={index}>{renderText(block.text)}</h3>;
         if (block.kind === "subheading") return <h4 key={index}>{renderText(block.text)}</h4>;
         if (block.kind === "quote") return <blockquote key={index} className={styles.minutesCallout}>{renderText(block.text)}</blockquote>;
         if (block.kind === "bullet") {
           return <p key={index} className={styles.minutesBullet} style={{ marginInlineStart: `${block.indent ?? 0}rem` }}>{renderText(block.text)}</p>;
         }
         return <p key={index}>{renderText(block.text)}</p>;
-      })}
+      });
+    }
+    return <div className={styles.minutesDocument}>
+      {sections.map(({ title, content }, index) => title
+        ? <details key={index} open className={styles.chapter}>
+            <summary>{renderText(title)}</summary>
+            <div className={styles.minutesDocument}>{renderBlocks(content)}</div>
+          </details>
+        : renderBlocks(content))}
     </div>;
   }
 

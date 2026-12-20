@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalRecorder } from "./LocalRecorder";
 import { SessionProvider } from "next-auth/react";
 import { I18nProvider, type UILang } from "@/lib/i18n";
 
@@ -12,7 +13,7 @@ export default function Providers({
 }) {
   return (
     <SessionProvider>
-      <I18nProvider initialLang={initialLang}>{children}</I18nProvider>
+      <I18nProvider initialLang={initialLang}><LocalRecorder>{children}</LocalRecorder></I18nProvider>
     </SessionProvider>
   );
 }

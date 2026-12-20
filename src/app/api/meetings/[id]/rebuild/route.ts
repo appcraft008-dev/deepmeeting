@@ -21,10 +21,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const { id } = await ctx.params;
 
   const access = await requireMeetingAccess(req, id);
-  if (!access) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!access || (access.meeting.userId && access.meeting.userId !== access.userId)) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (meeting.status !== "DONE") return NextResponse.json({ error: "Meeting is not ready" }, { status: 409 });
   if (!meeting.transcript) return NextResponse.json({ error: "no transcript to rebuild" }, { status: 409 });
 
   // transcript.rawJson is our normalized doc; it contains deepgram raw payload under `.raw`.
@@ -37,6 +38,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   await prisma.transcript.update({
     where: { meetingId: id },
     data: {
+      revision: { increment: 1 },
       rawJson: normalized as unknown as Prisma.InputJsonValue,
       editedJson: { provider: normalized.provider, diarized: normalized.diarized, segments: normalized.segments },
     },
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   await prisma.minutes.upsert({
     where: { meetingId: id },
     create: { meetingId: id, outputLang: "auto", minutesText },
-    update: { outputLang: "auto", minutesText },
+    update: { revision: { increment: 1 }, outputLang: "auto", minutesText, briefText: null },
   });
 
   return NextResponse.json({ ok: true, segments: normalized.segments.length });

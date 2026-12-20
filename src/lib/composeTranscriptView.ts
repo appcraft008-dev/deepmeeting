@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import { autoMergeSameSpeaker, pickEditableSegments } from "./transcriptSegments";
+import { autoMergeSameSpeaker, pickEditableSegments, previewSegments } from "./transcriptSegments";
 
 type Segment = { startSec: number; endSec: number; speakerRaw: string; text: string; speakerEdited?: string; nameEdited?: string };
 
@@ -69,7 +69,7 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
   if (!meeting || !meeting.transcript) throw new Error("meeting/transcript not found");
 
   const tr = meeting.transcript;
-  const raw = tr.rawJson as unknown as { segments?: unknown; wordPatches?: unknown };
+  const raw = tr.rawJson as unknown as { segments?: unknown; wordPatches?: unknown; preview?: boolean; previewSec?: number };
   const edited = (tr.editedJson || {}) as Record<string, unknown>;
 
   // IMPORTANT: userSegments must be authoritative and must NOT be overwritten by auto RepairPatches.
@@ -78,9 +78,6 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
     ? (edited.userSegments as Segment[])
     : [];
 
-  // NOTE: auto-merge toggle removed from UI (kept merged by default).
-  // We no longer honor edited.viewPrefs.autoMergeSameSpeaker.
-  const autoMergeEnabled = true;
   const speakerNameMap = (edited.speakerNameMap || {}) as Record<string, string>;
 
   const baseSegments: Segment[] = Array.isArray(edited.segments)
@@ -122,7 +119,7 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
   }
 
   // Speaker smoothing and naming (safe defaults).
-  if (!userSegments.length) {
+  if (!userSegments.length && !edited.confirmedSpeakers && !(meeting.userId && tr.diarized)) {
     segments = smoothSpeakers(segments);
   }
   segments = applySpeakerNameMap(segments, speakerNameMap);
@@ -134,10 +131,16 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
     segments = applySpeakerNameMap(segments, speakerNameMap);
   }
 
-  // Auto merge adjacent segments for the same speaker (view-only).
-  // This is controlled by viewPrefs and applies even when userSegments exist,
-  // so the toggle always has an effect without destroying stored edits.
-  if (autoMergeEnabled) {
+  if (raw.preview) {
+    const limit = raw.previewSec ?? 0;
+    segments = previewSegments(segments, limit);
+    wordPatches = wordPatches.filter(p => p.fromSec < limit).map(p => ({
+      ...p, toSec: Math.min(p.toSec, limit), words: p.words.filter(w => w.end <= limit),
+    }));
+  }
+
+  // Keep manual split and reassignment boundaries intact for playback and export.
+  if (!userSegments.length) {
     segments = autoMergeSameSpeaker(segments, { maxWords: 300, maxSec: 150, maxGapSec: 1.5 });
   }
 

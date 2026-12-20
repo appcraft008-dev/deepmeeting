@@ -16,6 +16,7 @@ export function speakerTurnsFromDeepgram(raw: DeepgramResult, opts?: { maxGapSec
     .slice()
     .sort((a, b) => a.start - b.start);
 
+  if (!words.some(word => typeof word.speaker === "number")) return [];
   const out: SpeakerTurn[] = [];
   let cur: SpeakerTurn | null = null;
 

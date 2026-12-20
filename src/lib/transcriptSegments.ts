@@ -7,6 +7,11 @@ export type EditableTranscriptSegment = {
   nameEdited?: string;
 };
 
+// Limit the source before merging adjacent turns, including edits and repair overlays.
+export function previewSegments<T extends EditableTranscriptSegment>(segments: T[], limit: number) {
+  return segments.filter(s => s.startSec >= 0 && s.startSec < limit && s.endSec <= limit);
+}
+
 function countWordsOrHan(text: string) {
   const value = String(text || "").trim();
   if (!value) return 0;

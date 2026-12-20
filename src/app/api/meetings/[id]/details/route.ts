@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const access = await requireMeetingAccess(req, id);
-  if (!access) return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+  if (!access || (access.meeting.userId && access.meeting.userId !== access.userId)) return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
 
   const body = await req.json().catch(() => null);
   const title = typeof body?.title === "string" ? body.title.trim() : "";

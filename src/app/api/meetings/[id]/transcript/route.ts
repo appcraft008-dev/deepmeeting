@@ -11,7 +11,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const { id } = await ctx.params;
   const body = (await req.json().catch(() => null)) as unknown;
 
-  const payload = body as { segments?: unknown; viewPrefs?: unknown; speakerNameMap?: unknown } | null;
+  const payload = body as { revision?: number; segments?: unknown; viewPrefs?: unknown; speakerNameMap?: unknown } | null;
 
   const hasSegments = !!payload && Array.isArray(payload.segments);
   const hasViewPrefs = !!payload && payload.viewPrefs && typeof payload.viewPrefs === "object";
@@ -27,6 +27,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
   if (!meeting || !meeting.transcript) return NextResponse.json({ error: "transcript not found" }, { status: 404 });
+
+  if (meeting.userId && access.userId !== meeting.userId) return new NextResponse(null, { status: 404 });
+  if (payload?.revision !== meeting.transcript.revision) {
+    return NextResponse.json({ error: "Transcript changed. Copy your changes before reloading." }, { status: 409 });
+  }
 
   // Store user edits separately so auto-repair patches never get overwritten.
   // IMPORTANT: do not drop other editedJson fields (e.g. wordPatches) when saving.
@@ -49,7 +54,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const updated = await prisma.transcript.updateMany({
     where: {
       meetingId: meeting.id,
+      revision: meeting.transcript.revision,
       meeting: {
+        userId: meeting.userId,
         OR: [
           { status: "DONE", payStatus: { in: fullMeetingStatuses } },
           {
@@ -60,10 +67,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       },
     },
     data: {
+      revision: { increment: 1 },
       editedJson: nextEdited as unknown as Prisma.InputJsonValue,
     },
   });
   if (!updated.count) return NextResponse.json({ error: "transcript is not ready to edit" }, { status: 409 });
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, revision: meeting.transcript.revision + 1 });
 }

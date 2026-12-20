@@ -378,7 +378,7 @@ export function normalizeDeepgram(raw: DeepgramResult, opts?: { wordsOverride?: 
   // Keep coarse (utterances) for reference, and detailed for precise splitting/editing.
   return {
     provider: "deepgram",
-    diarized: true,
+    diarized: pickWords(raw).some(word => typeof word.speaker === "number"),
     segments: smart,
     segmentsCoarse: coarse,
     segmentsFine: detailed,

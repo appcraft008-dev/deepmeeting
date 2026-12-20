@@ -6,12 +6,10 @@ import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const access = await requireMeetingAccess(req, id);
-  if (!access) return new NextResponse("Not found", { status: 404 });
+  if (!access || (access.meeting.userId ? access.userId !== access.meeting.userId :
+      !access.guestId || access.guestId !== access.meeting.guestId)) return new NextResponse("Not found", { status: 404 });
 
-  await prisma.meeting.update({
-    where: { id: access.meeting.id },
-    data: { archivedAt: null },
-  });
-
+  const where = { id, userId: access.meeting.userId, guestId: access.meeting.guestId };
+  await prisma.meeting.update({ where, data: { archivedAt: null } });
   return NextResponse.json({ ok: true });
 }

@@ -23,6 +23,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true, minutes: true } });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (meeting.userId && access.userId !== meeting.userId) return new Response(null, { status: 404 });
   const raw = meeting.transcript?.rawJson as { preview?: boolean; previewSec?: number; durationSec?: number } | null;
   const preview = meeting.payStatus === "UNPAID" && meeting.status === "PREVIEW_DONE" && raw?.preview === true
     && (meeting.resultEmail || meeting.userId || (meeting.previewExpiresAt && meeting.previewExpiresAt > new Date()));
@@ -36,7 +37,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!meeting.transcript) return NextResponse.json({ error: "no transcript" }, { status: 409 });
 
   // Request may include overrides.
-  const body = (await req.json().catch(() => null)) as null | { mode?: string; detailLevel?: string; focus?: string; outputLang?: unknown };
+  const body = (await req.json().catch(() => null)) as null | { revision?: number; mode?: string; detailLevel?: string; focus?: string; outputLang?: unknown };
+  if (!preview && meeting.userId && meeting.minutes && body?.revision !== meeting.minutes.revision) {
+    return NextResponse.json({ error: "Minutes changed" }, { status: 409 });
+  }
   const detailLevel: MinutesDetailLevel = String(body?.detailLevel).toLowerCase() === "short" ? "short" : "detailed";
   const focus = typeof body?.focus === "string" ? body.focus.trim().slice(0, 200) : "";
 
@@ -65,12 +69,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     ])).digest("hex");
     const previewMeta = meeting.minutes.minutesJson as { businessTemplateVersion?: number; detailsHash?: string } | null;
     if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplateVersion === businessMinutesTemplateVersion
-      && previewMeta.detailsHash === detailsHash) {
+      && previewMeta.detailsHash === detailsHash && (!meeting.userId || meeting.minutes.briefText)) {
       return NextResponse.json({ ok: true });
     }
 
     try {
-      const { minutesText } = await generateMinutes({
+      const { minutesText, briefText } = await generateMinutes({
+        includeBrief: !!meeting.userId,
         title: meeting.title,
         meetingAtIso: meeting.meetingAt.toISOString(),
         attendees: attendeesDisplayString(meeting.attendees),
@@ -89,7 +94,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
           },
         },
-        data: { minutesText, outputLang, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
+        data: { minutesText, briefText, outputLang, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
       });
       if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
       return NextResponse.json({ ok: true });
@@ -99,7 +104,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   }
 
   const claimed = await prisma.meeting.updateMany({
-    where: { id, status: "DONE", payStatus: meeting.payStatus },
+    where: { id, status: "DONE", payStatus: meeting.payStatus,
+      minutes: meeting.minutes ? { revision: meeting.minutes.revision } : null },
     data: { status: "SUMMARIZING", error: null },
   });
   if (!claimed.count) return NextResponse.json({ error: "meeting is already processing" }, { status: 409 });
@@ -125,10 +131,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       outputLang,
       focus: focus || undefined,
     };
-    const { minutesJson, minutesText } = mode === "meeting"
+    const result = mode === "meeting"
       ? {
           ...await generateMinutes({
             ...args,
+            includeBrief: !!meeting.userId,
             words: view.wordPatches.flatMap((patch) => patch.words),
             durationSec: raw?.durationSec ?? (meeting.durationMinutes ? meeting.durationMinutes * 60 : undefined),
           }),
@@ -136,6 +143,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         }
       : await generateMinutesJsonLLM(args);
 
+    const { minutesJson, minutesText } = result;
     const prevText = meeting.minutes?.minutesText || "";
     const prevJson = (meeting.minutes?.minutesJson || null) as Record<string, unknown> | null;
     const prevMeta = typeof prevJson?.meta === "object" ? (prevJson.meta as Record<string, unknown> | null) : null;
@@ -157,6 +165,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const data = {
       outputLang,
       minutesText,
+      briefText: "briefText" in result ? result.briefText : meeting.minutes?.sourceHash === sourceHash ? meeting.minutes.briefText : null,
       minutesJson: nextJson,
       mode,
       detailLevel,
@@ -167,7 +176,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     };
     await prisma.$transaction([
       prisma.meeting.update({ where: active, data: { status: "DONE" } }),
-      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: data }),
+      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: { ...data, revision: { increment: 1 } } }),
     ]);
 
     return NextResponse.json({ ok: true, mode, detailLevel, sourceHash, chars: minutesText.length });

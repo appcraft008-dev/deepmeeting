@@ -31,6 +31,14 @@ export async function POST(req: NextRequest) {
     const { userId } = await meetingViewer(req);
     const form = await req.formData();
 
+  const uploadId = form.get("uploadId");
+  if (uploadId !== null) {
+    if (!userId || form.get("owner") !== userId) return NextResponse.json({ error: "Session changed" }, { status: 401 });
+    if (typeof uploadId !== "string" || !/^[a-f0-9-]{36}$/i.test(uploadId)) {
+      return NextResponse.json({ error: "Invalid upload ID" }, { status: 400 });
+    }
+  }
+
   const title = String(form.get("title") || "").trim();
   const rawEmail = form.get("resultEmail");
   const resultEmail = normalizeMeetingEmail(rawEmail);
@@ -113,12 +121,26 @@ export async function POST(req: NextRequest) {
   const buf = Buffer.from(await file.arrayBuffer());
   const audioHash = crypto.createHash("sha256").update(buf).digest("hex");
 
+  async function replay() {
+    if (!userId || typeof uploadId !== "string") return null;
+    const match = await prisma.meeting.findUnique({
+      where: { userId_uploadId: { userId, uploadId } },
+      select: { id: true, audioHash: true },
+    });
+    if (!match) return null;
+    return match.audioHash === audioHash ? NextResponse.json({ id: match.id })
+      : NextResponse.json({ error: "Upload ID already used" }, { status: 409 });
+  }
+  const previous = await replay();
+  if (previous) return previous;
+
   // Reuse work already running or an existing result with the requested outputs.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const paymentsEnabled = meetingPaymentsEnabled();
   const existing = await prisma.meeting.findFirst({
     where: {
       audioHash,
+      archivedAt: null,
       asrOutputLang,
       meetingBackground,
       recognitionTerms,
@@ -128,7 +150,7 @@ export async function POST(req: NextRequest) {
       ...(form.get("customDate") === "1" ? { meetingAt } : {}),
       createdAt: { gte: since },
       OR: [
-        { status: { in: ["UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
+        { status: { in: ["UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SPEAKER_REVIEW", "MINUTES_QUEUED", "GENERATING", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
         ...(paymentsEnabled ? [
           { status: "PREVIEW_DONE", previewExpiresAt: { gt: new Date() }, minutes: { isNot: null } },
           { status: "PREVIEW_DONE", resultEmail: { not: null }, minutes: { isNot: null } },
@@ -162,6 +184,7 @@ export async function POST(req: NextRequest) {
       durationMinutes,
       audioObjectKey: objectKey,
       audioFilename: file.name,
+      uploadId,
       audioHash,
       guestId,
       userId: userId || null,
@@ -172,7 +195,13 @@ export async function POST(req: NextRequest) {
       payStatus: paymentsEnabled ? "UNPAID" : "FREE",
     },
     select: { id: true },
+  }).catch(async (error) => {
+    await fs.unlink(path.join(uploadsDir, objectKey));
+    const concurrent = await replay();
+    if (concurrent) return concurrent;
+    throw error;
   });
+  if (meeting instanceof NextResponse) return meeting;
 
   const res = NextResponse.json({ id: meeting.id });
   if (setCookie) res.cookies.set("dm_guest", setCookie, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
@@ -188,6 +217,8 @@ export async function GET(req: NextRequest) {
   try {
     const { guestId, userId, email } = await meetingViewer(req);
 
+    const workspace = req.nextUrl.searchParams.get("workspace");
+    if (workspace && workspace !== userId) return NextResponse.json({ error: "Session changed" }, { status: 401 });
     const includeArchived = req.nextUrl.searchParams.get("includeArchived") === "1";
 
     const latestOnly = req.nextUrl.searchParams.get("latest") === "1";
@@ -197,7 +228,7 @@ export async function GET(req: NextRequest) {
       ...(guestId ? [{ guestId, userId: null }] : []),
     ];
     const where = {
-      ...(access.length ? { OR: access } : { id: "__none__" }),
+      ...(workspace ? { userId } : access.length ? { OR: access } : { id: "__none__" }),
       ...(!includeArchived || latestOnly ? { archivedAt: null } : {}),
     };
 
@@ -210,7 +241,9 @@ export async function GET(req: NextRequest) {
         title: true,
         status: true,
         createdAt: true,
+        durationMinutes: true,
         archivedAt: true,
+        favorite: true,
         payStatus: true,
         resultEmail: true,
         userId: true,
@@ -219,8 +252,9 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({
-      meetings: meetings.map(({ userId: owner, guestId: browser, ...meeting }) => ({
+      meetings: meetings.map(({ userId: owner, guestId: browser, favorite, ...meeting }) => ({
         ...meeting,
+        favorite: owner === userId && !!userId && favorite,
         saved: !!owner && owner === userId,
         canSave: !owner && !!guestId && guestId === browser && (!userId || !meeting.resultEmail || meeting.resultEmail === email),
       })),

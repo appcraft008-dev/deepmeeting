@@ -23,6 +23,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (!hasFullResults(meeting.payStatus)) return NextResponse.json({ error: "payment required" }, { status: 402 });
 
+  if (meeting.status !== "DONE" && !getPartialTranscript(meeting)) {
+    return NextResponse.json({ error: "Document unavailable" }, { status: 409 });
+  }
   const { segments } = await composeTranscriptView(meeting.id);
   const document = await buildTranscriptWord(meeting, segments, { partial: Boolean(getPartialTranscript(meeting)) });
   return new NextResponse(new Uint8Array(document.content), {

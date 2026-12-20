@@ -1,3 +1,4 @@
+import { previewSegments, type EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import { getPartialTranscript } from "@/lib/partialTranscript";
 import { hasFullResults, meetingAudioExpiresAt, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
@@ -81,10 +82,18 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       const { computeMinutesSourceHash } = await import("@/lib/minutesLLM");
       const composedHash = computeMinutesSourceHash(view.segments as unknown as Array<{ startSec: number; endSec: number; speakerRaw: string; speakerEdited?: string; nameEdited?: string; text: string }>);
 
+      const raw = transcriptView.rawJson as { previewSec?: number; segmentsFine?: EditableTranscriptSegment[] };
+      const edits = transcriptView.editedJson as { userSegments?: EditableTranscriptSegment[] };
+      const limit = raw.previewSec ?? 0;
       transcriptView = {
         ...transcriptView,
+        ...(canShowPreview ? { rawJson: {
+          preview: true, previewSec: limit, segments: view.segments,
+          segmentsFine: previewSegments(raw.segmentsFine || [], limit),
+        } } : {}),
         editedJson: {
           ...(transcriptView.editedJson as unknown as Record<string, unknown>),
+          ...(canShowPreview && edits?.userSegments ? { userSegments: previewSegments(edits.userSegments, limit) } : {}),
           segments: view.segments,
           wordPatches: view.wordPatches,
           meta: {
@@ -94,7 +103,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         },
       };
     } catch {
-      // best-effort: fall back to stored transcript
+      if (canShowPreview) transcriptView = null;
     }
   }
 
@@ -109,6 +118,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       "REPAIRING",
       "TRANSCRIBED",
       "SUMMARIZING",
+      "MINUTES_QUEUED",
+      "GENERATING",
     ] as const;
 
     if (meeting.payStatus === "PAID" && meeting.paidAt && activeStatuses.includes(meeting.status as unknown as (typeof activeStatuses)[number])) {
@@ -143,10 +154,24 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const { guestId, ...meetingDetails } = meeting;
   const canSave = !meeting.userId && !!access.guestId && access.guestId === guestId &&
     (!access.userId || !meeting.resultEmail || meeting.resultEmail === access.email);
+  const saved = !!access.userId && access.userId === meeting.userId;
+  // Draft history belongs to the owner, even when a legacy email grants result access.
+  if (!saved && meeting.userId && meeting.minutes?.minutesJson) {
+    const doc = meeting.minutes.minutesJson as { meta?: Record<string, unknown> };
+    if (doc.meta) delete doc.meta.previousText;
+  }
   const safeMeeting = {
     ...meetingDetails,
+    favorite: saved && meeting.favorite,
     canSave,
-    saved: !!access.userId && access.userId === meeting.userId,
+    speakerReview: access.userId && access.userId === meeting.userId &&
+      meeting.status === "SPEAKER_REVIEW" && meeting.transcript?.reviewToken ? {
+        token: meeting.transcript.reviewToken,
+        rows: (meeting.transcript.editedJson as { speakerDraft?: unknown })?.speakerDraft,
+      } : null,
+    briefText: !previewExpired && ((unlocked && meeting.status === "DONE" && !isPreviewMinutes) ||
+      (canShowPreview && isPreviewMinutes)) ? meeting.minutes?.briefText : null,
+    saved,
     signedIn: !!access.userId && !!access.email,
     unlocked,
     partialTranscript,
@@ -159,7 +184,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     minutesPreview: canShowPreview && !previewExpired && isPreviewMinutes ? meeting.minutes?.minutesText : "",
     delivery: meeting.resultEmail ? { email: meeting.resultEmail, status: meeting.deliveryStatus } : null,
     transcript: transcriptView,
-    minutes: unlocked && !isPreviewMinutes &&
+    minutes: unlocked && !isPreviewMinutes && (meeting.status === "DONE" || partialTranscript) &&
       (!partialTranscript || (meeting.minutes?.minutesJson as { partialTranscript?: boolean } | null)?.partialTranscript === true)
       ? meeting.minutes : null,
     queueAheadPaid,

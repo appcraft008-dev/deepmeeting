@@ -1,0 +1,33 @@
+.panel, .bar {
+  --bg: white; --ink: #181c38; --muted: #626e87; --tint: #f7f8fc; --brand: #5046e5; --link: #5046e5;
+  color: var(--ink); background: var(--bg); border-radius: 18px; padding: 24px;
+  font: 16px/1.75 "Helvetica Neue", "PingFang SC", sans-serif; text-align: center;
+  overflow-wrap: anywhere; box-shadow: 0 12px 64px #01051933;
+}
+:global(.dark) :is(.panel,.bar) {
+  --bg: #111925; --ink: #f0f4fc; --muted: #afbdd1; --tint: #161f2e; --brand: #5056d7; --link: #adbbff;
+}
+.panel { width: min(94vw, 600px); margin: auto; max-height: 94dvh; }
+.panel::backdrop { background: #070d27a6; }
+.bar, .panel div, .panel header { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; }
+.bar { position: fixed; z-index: 20; bottom: 16px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 95vw; padding: 10px; }
+.panel header { justify-content: space-between; }
+.panel :is(input,textarea,audio) { display: block; width: 100%; margin-block: 16px; }
+.panel :is(input,textarea) { padding: 10px 14px; background: var(--tint); border-radius: 10px; }
+.panel input, .panel h2 { font-weight: 600; font-size: 17px; line-height: 26px; }
+.panel p, .bar span { color: var(--muted); font-size: 13px; line-height: 20px; margin-block: 12px; }
+.panel time { display: block; font-size: clamp(32px, 8vw, 56px); font-variant-numeric: tabular-nums; }
+.panel div { margin-block: 12px; }
+.panel .wave { height: 72px; gap: 3px; flex-wrap: nowrap; }
+.wave i { width: 6px; background: var(--link); border-radius: 6px; }
+.wave[data-paused=true] { opacity: .4; }
+.panel button, .bar button, .panel a { cursor: pointer; min-height: 44px; padding: 8px 14px; border-radius: 10px; font-size: 14px; background: var(--tint); }
+.panel a { color: var(--link); display: inline-block; }
+.live, .paused { font-size: 13px; border-radius: 14px; padding: 5px 12px; color: #a41f37; background: #ffe4e7; }
+.paused { color: #854407; background: #ffedc8; }
+.panel .stop, .bar .stop { background: #be2843; color: white; }
+.panel .primary { background: var(--brand); color: white; }
+@media (max-width: 480px) {
+  .panel { padding: 14px; }
+  .bar button { padding: 8px; }
+}

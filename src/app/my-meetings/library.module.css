@@ -1,0 +1,50 @@
+.tools, .tabs, .actions, .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+}
+.tabs { border-bottom: 1px solid var(--line); }
+.tabs button {
+  min-height: 44px;
+  padding-inline: .5rem;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.tabs button[aria-pressed=true] { color: var(--accent); border-color: currentColor; font-weight: 650; }
+.tools > input { flex: 1 1 16rem; min-width: 0; }
+.tools select, .filters select, .filters input { width: auto; max-width: 100%; }
+.filters label { display: grid; gap: .3rem; font-size: .85rem; color: var(--muted); }
+.items { display: grid; border-top: 1px solid var(--line); }
+.items li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+  padding: .8rem 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.items a {
+  display: grid;
+  flex: 1 1 14rem;
+  min-width: 0;
+  gap: .35rem;
+}
+.items a:hover strong { text-decoration: underline; }
+.items strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.items small { color: var(--muted); font-size: .83rem; overflow-wrap: anywhere; }
+.items button { min-width: 44px; min-height: 44px; color: var(--muted); }
+.items button:hover, .items button[aria-pressed=true] { color: var(--accent); background: var(--soft); border-radius: .6rem; }
+.items[data-grid=true] { grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: .85rem; border: 0; }
+.items[data-grid=true] li { display: grid; grid-template-columns: minmax(0,1fr); align-content: space-between; padding: 1rem; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; }
+.empty { display: grid; gap: 1rem; justify-items: center; text-align: center; padding: clamp(2rem,10vw,6rem) 1rem; }
+.empty h2 { font-size: 1.25rem; font-weight: 650; }
+.empty p { color: var(--muted); }
+.empty .actions { justify-content: center; }
+@media (max-width: 540px) {
+  .tabs { gap: .1rem; font-size: .9rem; }
+  .items li { align-items: flex-start; }
+  .items .actions { width: 100%; }
+  .items a { flex-basis: 100%; }
+}

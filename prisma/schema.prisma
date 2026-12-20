@@ -15,6 +15,7 @@ model Meeting {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   archivedAt DateTime?
+  favorite   Boolean @default(false)
 
   title     String
   meetingAt DateTime // manual input
@@ -51,6 +52,7 @@ model Meeting {
 
   // Best-effort dedupe of identical uploads (sha256 of audio bytes)
   audioHash String?
+  uploadId  String?
 
   status   String   @default("UPLOADED")
   error    String?
@@ -60,16 +62,47 @@ model Meeting {
   stripeSessionId String?
   paidAt          DateTime?
 
+  shares MeetingShare[]
+  privateNotes PrivateNote[]
   transcript Transcript?
   minutes   Minutes?
   repairTasks  RepairTask[]
   repairPatches RepairPatch[]
 
+  @@unique([userId, uploadId])
   @@index([resultEmail])
   @@index([deliveryStatus, deliveryNextAt])
 }
 
+model MeetingShare {
+  id        String    @id @default(uuid())
+  meetingId String
+  meeting   Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  ownerId   String
+  recipient String
+  kind      String
+  title     String
+  content   String
+  revision  Int       @default(1)
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([meetingId])
+}
+
+model PrivateNote {
+  meetingId String
+  userId    String
+  content   String
+  revision  Int @default(1)
+  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([meetingId, userId])
+}
+
 model Transcript {
+  revision Int @default(0)
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
 
@@ -80,9 +113,11 @@ model Transcript {
   diarized  Boolean  @default(false)
   rawJson   Json
   editedJson Json?
+  reviewToken String?
 }
 
 model Minutes {
+  revision Int @default(0)
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
 
@@ -92,6 +127,7 @@ model Minutes {
   // Legacy / display
   outputLang  String // default = audio language; can be changed
   minutesText String
+  briefText   String?
 
   // Structured minutes (with refs). Used for rendering + future diff.
   minutesJson Json?
@@ -159,12 +195,15 @@ model User {
   id            String    @id @default(cuid())
   name          String?
   email         String?   @unique
+  uiLanguage    String?
+  speakerMode   String    @default("exceptions")
   emailVerified DateTime?
   image         String?
 
   accounts Account[]
   sessions Session[]
   meetings Meeting[]
+  privateNotes PrivateNote[]
 }
 
 model Account {

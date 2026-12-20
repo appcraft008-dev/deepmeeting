@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { pickEditableSegments } from "@/lib/transcriptSegments";
 import styles from "./result.module.css";
@@ -26,7 +26,7 @@ type Seg = {
 type MeetingLike = {
   id: string;
   attendees: string;
-  transcript?: { editedJson?: unknown; rawJson?: unknown };
+  transcript?: { revision?: number; editedJson?: unknown; rawJson?: unknown };
 };
 
 type TranscriptDocLike = {
@@ -51,9 +51,10 @@ function parseAttendees(attendees: string) {
     .filter(Boolean);
 }
 
-export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyChange }: {
+export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyChange, initialSpeaker }: {
   meeting: MeetingLike;
   audioSrc: string;
+  initialSpeaker?: string;
   onSaved?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -85,15 +86,15 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       return globalName && globalName === segment.nameEdited ? { ...segment, nameEdited: undefined } : segment;
     });
   });
-  const lastSavedHashRef = useRef<string>(JSON.stringify(segments));
-  const [dirty, setDirty] = useState(false);
+  const revision = useRef(meeting.transcript?.revision ?? 0);
+  const [savedSegments, setSavedSegments] = useState(segments);
+  const [saveError, setSaveError] = useState("");
   const [lastSavedAt, setLastSavedAt] = useState<string>(initialLastSavedAt);
   const [selected, setSelected] = useState<Record<number, boolean>>({});
-
-  useEffect(() => {
-    const h = JSON.stringify(segments);
-    setDirty(h !== lastSavedHashRef.current);
-  }, [segments]);
+  const [query, setQuery] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [speakerFilter, setSpeakerFilter] = useState("");
+  const dirty = savedSegments !== segments;
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -115,7 +116,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
   const [rate, setRate] = useState(1);
   const [audioTime, setAudioTime] = useState<number | null>(null);
   const [autoScroll, setAutoScroll] = useState(true);
-  const [speakerPanel, setSpeakerPanel] = useState(false);
+  const [speakerPanel, setSpeakerPanel] = useState(!!initialSpeaker);
   const [speakerNameMap, setSpeakerNameMap] = useState<Record<string, string>>(() => ({ ...initialSpeakerNames }));
   const [speakerNameDraft, setSpeakerNameDraft] = useState(speakerNameMap);
 
@@ -394,29 +395,42 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     });
   }
 
+  async function patchTranscript(changes: { segments?: Seg[]; speakerNameMap?: Record<string, string> }) {
+    const res = await fetch(`/api/meetings/${meeting.id}/transcript`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...changes, revision: revision.current }),
+    });
+    if (res.status === 409) throw new Error(lang === "zh" ? "版本已变化，请复制修改后刷新。" : "Changed elsewhere. Copy edits before reloading.");
+    if (!res.ok) throw new Error(lang === "zh" ? "保存失败，请重试。" : "Could not save. Try again.");
+    revision.current = (await res.json()).revision;
+  }
+
   async function save() {
+    if (saving || !dirty) return;
     setSaving(true);
-    setStatus("Saving…");
+    setSaveError("");
     try {
-      const res = await fetch(`/api/meetings/${meeting.id}/transcript`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ segments }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "save failed");
-      }
-      lastSavedHashRef.current = JSON.stringify(segments);
-      setDirty(false);
-      const nowIso = new Date().toISOString();
-      setLastSavedAt(nowIso);
-      setStatus("Saved");
+      await patchTranscript({ segments });
+      setSavedSegments(segments);
+      setLastSavedAt(new Date().toISOString());
       onSaved?.();
-      setTimeout(() => setStatus(""), 1500);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
+  }
+
+  const autosave = useEffectEvent(save);
+  useEffect(() => {
+    if (!dirty || saving || saveError) return;
+    const timer = window.setTimeout(() => void autosave(), 850);
+    return () => window.clearTimeout(timer);
+  }, [dirty, saving, saveError, segments]);
+
+  function matches(segment: Seg) {
+    return (!speakerFilter || (segment.speakerEdited || segment.speakerRaw) === speakerFilter) &&
+      segment.text.includes(query);
   }
 
   function getAudio() {
@@ -895,7 +909,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingIdx, segments]);
+  }, [editingIdx, segments, dirty, saving]);
 
   return (
     <div className="dm-editor">
@@ -919,7 +933,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
             <div className="w-full rounded border border-dm-line p-2 text-sm space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="font-medium">{lang === "zh" ? "为发言人命名" : "Rename speakers"}</div>
-                <button type="button" className="dm-button dm-compact" onClick={() => setSpeakerPanel(false)}>{lang === "zh" ? "关闭" : "Close"}</button>
+                <button type="button" className="dm-button dm-compact" disabled={saving} onClick={() => setSpeakerPanel(false)}>{lang === "zh" ? "关闭" : "Close"}</button>
               </div>
 
               {Array.from(
@@ -938,6 +952,9 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                       className="dm-field flex-2 text-sm"
                       placeholder={lang === "zh" ? "显示名称" : "Display name"}
                       aria-label={lang === "zh" ? `${sp} 的名称` : `Name for ${sp}`}
+                      disabled={saving}
+                      autoFocus={initialSpeaker === sp}
+                      maxLength={80}
                       value={speakerNameDraft[sp] || ""}
                       onChange={(e) => setSpeakerNameDraft((m) => ({ ...m, [sp]: e.target.value }))}
                     />
@@ -954,13 +971,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                     setSaving(true);
                     setStatus("Saving speaker names...");
                     try {
-                      const res = await fetch(`/api/meetings/${meeting.id}/transcript`, {
-                        method: "PATCH",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ speakerNameMap: speakerNameDraft }),
-                      });
-                      const data = await res.json().catch(() => ({} as unknown));
-                      if (!res.ok) throw new Error((data as { error?: string }).error || "save failed");
+                      await patchTranscript({ speakerNameMap: speakerNameDraft });
                       setSpeakerNameMap(speakerNameDraft);
                       setStatus("Saved speaker names.");
                       onSaved?.();
@@ -984,13 +995,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                     setSaving(true);
                     setStatus("Clearing speaker names...");
                     try {
-                      const res = await fetch(`/api/meetings/${meeting.id}/transcript`, {
-                        method: "PATCH",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ speakerNameMap: {} }),
-                      });
-                      const data = await res.json().catch(() => ({} as unknown));
-                      if (!res.ok) throw new Error((data as { error?: string }).error || "clear failed");
+                      await patchTranscript({ speakerNameMap: {} });
                       setSpeakerNameMap({});
                       setSpeakerNameDraft({});
                       setStatus("Cleared speaker names.");
@@ -1014,7 +1019,8 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
           <div className="dm-editor-tools">
             <span className="px-1 text-xs text-dm-muted">{t("te.edit")}</span>
             <span className={`px-1 text-xs ${dirty ? "text-dm-accent" : "text-dm-muted"}`}>
-              {dirty ? "Unsaved changes" : lastSavedAt ? `Saved: ${new Date(lastSavedAt).toLocaleString()}` : ""}
+              {saving ? t("te.saving") : dirty ? (lang === "zh" ? "尚未保存" : "Unsaved changes") :
+                lastSavedAt ? (lang === "zh" ? "已保存 " : "Saved ") + new Date(lastSavedAt).toLocaleString() : ""}
             </span>
             <button
               className="dm-button dm-compact"
@@ -1022,7 +1028,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
               onClick={doUndo}
               type="button"
             >
-              Undo
+              {lang === "zh" ? "撤销" : "Undo"}
             </button>
             <button
               className="dm-button dm-compact"
@@ -1030,7 +1036,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
               onClick={doRedo}
               type="button"
             >
-              Redo
+              {lang === "zh" ? "重做" : "Redo"}
             </button>
             <button
               className="dm-primary"
@@ -1045,6 +1051,24 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
             </button>
           </div>
 
+          <details className={styles.editorTools}>
+            <summary>{lang === "zh" ? "查找替换与发言人筛选" : "Find, replace and filter speakers"}</summary>
+            <div className={styles.actions}>
+              <input className="dm-field" type="search" aria-label={lang === "zh" ? "查找" : "Find"} placeholder={lang === "zh" ? "查找" : "Find"}
+                value={query} onChange={event => setQuery(event.target.value)} />
+              <input className="dm-field" aria-label={lang === "zh" ? "替换为" : "Replace with"} placeholder={lang === "zh" ? "替换为" : "Replace with"}
+                value={replacement} onChange={event => setReplacement(event.target.value)} />
+              <select className="dm-field" aria-label={lang === "zh" ? "筛选发言人" : "Filter speakers"} value={speakerFilter}
+                onChange={event => setSpeakerFilter(event.target.value)}>
+                <option value="">{lang === "zh" ? "全部发言人" : "All speakers"}</option>
+                {speakerOptions.map(key => <option key={key} value={key}>{speakerNameMap[key] || key}</option>)}
+              </select>
+              <button type="button" className="dm-button" disabled={!query || !segments.some(matches)} onClick={() => {
+                commit(prev => prev.map(s => matches(s) ? { ...s, text: s.text.split(query).join(replacement) } : s));
+                setQuery("");
+              }}>{lang === "zh" ? "替换匹配片段" : "Replace matches"} ({segments.filter(matches).length})</button>
+            </div>
+          </details>
           {/* Speakers */}
           <div className="dm-editor-tools">
             <span className="px-1 text-xs text-dm-muted">Speakers</span>
@@ -1193,6 +1217,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
             </div>
           </details>
 
+          {saveError && <p role="alert">{saveError}</p>}
           {status ? <div className="px-2 pb-2 text-sm text-dm-accent" role="status">{status}</div> : null}
         </div>
       </div>
@@ -1202,6 +1227,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
           <div className="p-3 text-sm text-dm-muted">(no transcript yet)</div>
         ) : (
           segments.map((s, i) => {
+            if (!matches(s)) return null;
             const label = s.speakerEdited || s.speakerRaw;
             const speaker = s.nameEdited || speakerNameMap[label] || label;
             const isActive = audioTime !== null && audioTime >= s.startSec && audioTime < s.endSec;
@@ -1250,7 +1276,13 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                       {editingIdx === i ? "Edit: ON" : "Edit"}
                     </button>
 
-                    <span className="text-dm-muted">Speaker:</span>
+                    <select className="dm-field" aria-label={lang === "zh" ? "仅改派本段" : "Reassign this segment"} value={label}
+                      onChange={event => {
+                        const speakerEdited = event.target.value;
+                        commit(prev => prev.map((row, index) => i === index ? { ...row, speakerEdited, nameEdited: undefined } : row));
+                      }}>
+                      {speakerOptions.map(key => <option key={key} value={key}>{speakerNameMap[key] || key}</option>)}
+                    </select>
                     <input
                       className="rounded border px-2 py-1 text-xs bg-transparent"
                       value={speaker}
