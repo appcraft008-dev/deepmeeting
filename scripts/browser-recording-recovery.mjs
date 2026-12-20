@@ -265,6 +265,18 @@ try {
   console.error(page.url(), (await text()).slice(0, 800));
   throw error;
 } finally {
-  await browser.close();
   db.close();
+  // Chrome on macOS can hang on exit after the simulated microphone switches.
+  const child = browser.process();
+  const timer = setTimeout(() => {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      console.warn("Closing the test browser with SIGTERM after a stalled shutdown");
+      child.kill("SIGTERM");
+    }
+  }, 5000);
+  try {
+    await browser.close();
+  } finally {
+    clearTimeout(timer);
+  }
 }

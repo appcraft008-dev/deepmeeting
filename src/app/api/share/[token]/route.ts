@@ -9,9 +9,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
   const link = await prisma.meetingShare.findUnique({
     where: { id: token },
     select: { ownerId: true, recipient: true, expiresAt: true, revokedAt: true, revision: true,
-      meeting: { select: { userId: true, payStatus: true } } },
+      meeting: { select: { userId: true, payStatus: true, archivedAt: true } } },
   });
-  if (!link || link.revokedAt || link.expiresAt <= new Date() || link.ownerId !== link.meeting.userId ||
+  if (!link || link.meeting.archivedAt || link.revokedAt || link.expiresAt <= new Date() || link.ownerId !== link.meeting.userId ||
       !hasFullResults(link.meeting.payStatus)) return new Response(null, { status: 410, headers });
 
   const user = (await auth())?.user;

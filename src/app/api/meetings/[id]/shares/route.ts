@@ -13,7 +13,7 @@ async function source(ctx: Context) {
   const ownerId = (await auth())?.user?.id;
   if (!ownerId) return null;
   const meeting = await prisma.meeting.findUnique({
-    where: { id, userId: ownerId, status: "DONE", payStatus: { in: fullMeetingStatuses } },
+    where: { id, userId: ownerId, archivedAt: null, status: "DONE", payStatus: { in: fullMeetingStatuses } },
     select: { title: true, minutes: { select: { minutesText: true, briefText: true, minutesJson: true } } },
   });
   const doc = meeting?.minutes?.minutesJson as { preview?: boolean; partialTranscript?: boolean } | null;

@@ -243,6 +243,7 @@ export async function GET(req: NextRequest) {
         createdAt: true,
         durationMinutes: true,
         archivedAt: true,
+        favorite: true,
         payStatus: true,
         resultEmail: true,
         userId: true,
@@ -251,8 +252,9 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({
-      meetings: meetings.map(({ userId: owner, guestId: browser, ...meeting }) => ({
+      meetings: meetings.map(({ userId: owner, guestId: browser, favorite, ...meeting }) => ({
         ...meeting,
+        favorite: owner === userId && !!userId && favorite,
         saved: !!owner && owner === userId,
         canSave: !owner && !!guestId && guestId === browser && (!userId || !meeting.resultEmail || meeting.resultEmail === email),
       })),

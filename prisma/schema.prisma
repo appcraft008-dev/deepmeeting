@@ -15,6 +15,7 @@ model Meeting {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   archivedAt DateTime?
+  favorite   Boolean @default(false)
 
   title     String
   meetingAt DateTime // manual input

@@ -34,6 +34,7 @@ type Meeting = MeetingMetadata & {
   partialTranscript?: { lastEndSec: number; tailGapSec: number | null } | null;
   canSave: boolean;
   saved: boolean;
+  archivedAt?: string | null;
   signedIn: boolean;
   payStatus?: string;
   paymentsEnabled: boolean;
@@ -323,7 +324,7 @@ export default function MeetingPage() {
           </div>
           <h1 className={styles.meetingTitle}>{meeting.title}</h1>
           {fullReady && view !== "notes" && <div className={styles.actions}>
-            {meeting.saved && meeting.minutes?.minutesText && <ShareDialog path={path} title={meeting.title}
+            {meeting.saved && !meeting.archivedAt && meeting.minutes?.minutesText && <ShareDialog path={path} title={meeting.title}
               minutes={meeting.minutes.minutesText} brief={meeting.briefText}
               initial={view === "brief" ? "brief" : "minutes"} disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
             <WordExport path={path} view={view} hasBrief={!!meeting.briefText}

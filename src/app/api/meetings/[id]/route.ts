@@ -162,6 +162,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   }
   const safeMeeting = {
     ...meetingDetails,
+    favorite: saved && meeting.favorite,
     canSave,
     speakerReview: access.userId && access.userId === meeting.userId &&
       meeting.status === "SPEAKER_REVIEW" && meeting.transcript?.reviewToken ? {
