@@ -1,7 +1,7 @@
 import "../lib/env";
 import { finishMeeting } from "./meetingResults";
 import { getPartialTranscript, partialMinutesFailure, partialMinutesProcessing, partialMinutesRequested } from "../lib/partialTranscript";
-import { fullMeetingStatuses, hasFullResults } from "../lib/meetingPayments";
+import { fullMeetingStatuses, hasFullResults, previewDurationSeconds } from "../lib/meetingPayments";
 import fs from "node:fs/promises";
 import { prisma } from "../lib/db";
 import path from "node:path";
@@ -252,7 +252,7 @@ export async function processOnce() {
       if (dur > maxAudioSec) throw new Error(`${provider} refused: audio too long ${dur.toFixed(1)}s > ${maxAudioSec}s`);
 
       // Unpaid jobs generate both outputs from the preview audio only.
-      const previewSec = Number(process.env.PREVIEW_TRANSCRIPT_SEC || 300);
+      const previewSec = previewDurationSeconds();
 
       // Enforce daily preview quota (3/day) per identity.
       // (Auth not fully rolled out yet, but we already support userId on meetings.)

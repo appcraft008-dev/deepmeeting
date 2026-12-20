@@ -40,7 +40,9 @@ try {
   assert.ok(await page.$eval("audio", e => e.paused && e.currentTime === 0));
   await page.click(toggle);
   assert.equal(await page.$eval("li[aria-current=step] b", e => e.textContent), "1");
-  for (const [i, button] of (await page.$$("article button")).entries()) {
+  const citations = await page.$$(demo + " article button");
+  assert.equal(citations.length, 3);
+  for (const [i, button] of citations.entries()) {
     await button.click();
     await page.waitForFunction(index => {
       const audio = document.querySelector("audio");

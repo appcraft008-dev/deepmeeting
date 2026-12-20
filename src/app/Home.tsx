@@ -10,7 +10,10 @@ import { toRecordingWav } from "@/lib/recordingWav";
 import { detectRecordingFileFormat } from "@/lib/recordingFileFormat";
 import MeetingDemo from "./MeetingDemo";
 import Workspace from "./Workspace";
-import type workspaceCopy from "./workspaceCopy.json";
+import { SiteNavigation, SiteSections } from "./HomeSite";
+import { homeOffer } from "@/lib/homeOffer";
+import siteCopy from "./siteCopy.json";
+import workspaceCopy from "./workspaceCopy.json";
 import styles from "./home.module.css";
 
 type CaptureState = "idle" | "requesting" | "recording" | "stopping" | "uploading";
@@ -25,9 +28,6 @@ const copy = {
   en: {
     myMeetings: "My meetings",
     lastMeeting: "Open last meeting",
-    title: ["Turn conversations", "into meeting notes."],
-    description: "Record a meeting or upload audio for meeting minutes and a transcript.",
-    login: "Sign in",
     back: "Back to home",
     selectFile: "Browse for an audio file",
     fileLocation: "Find an existing recording in Files or Downloads.",
@@ -38,7 +38,6 @@ const copy = {
     keepScreenOn: "Keep this page open and leave your screen on while recording.",
     screenStaysOn: "The screen will stay awake while this page is open. Avoid locking your phone.",
     recordingInterrupted: "Part of this recording may be silent. Check the microphone level as you speak.",
-    price: "Free 5-minute preview · €3.99 to unlock a meeting",
     start: "Start recording",
     stop: "Stop recording",
     upload: "Upload audio",
@@ -63,9 +62,6 @@ const copy = {
   zh: {
     myMeetings: "我的会议",
     lastMeeting: "查看上次会议",
-    title: ["把讨论留在", "会议纪要里。"],
-    description: "录制会议或上传录音，自动生成会议纪要和逐字稿。",
-    login: "登录",
     back: "返回首页",
     selectFile: "浏览已有录音",
     fileLocation: "在「文件」或「下载」中找到已录好的音频。",
@@ -76,7 +72,6 @@ const copy = {
     keepScreenOn: "录音期间请保持屏幕点亮，并停留在此页面。",
     screenStaysOn: "录音期间页面会保持亮屏，请勿手动锁屏。",
     recordingInterrupted: "部分录音可能没有声音。请说句话，确认麦克风音量条有反应。",
-    price: "免费预览前 5 分钟 · 每场会议 €3.99 解锁",
     start: "开始录音",
     stop: "停止录音",
     upload: "上传音频",
@@ -100,9 +95,14 @@ const copy = {
   },
 };
 
-export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnabled: boolean; uploadAccept: string }) {
-  const { lang } = useI18n();
+export default function Home({ previewSeconds, uploadAccept }: { previewSeconds: number | null; uploadAccept: string }) {
+  const { lang, locale } = useI18n();
+  const site = siteCopy[locale];
+  const labels = workspaceCopy[locale];
+  const paymentsEnabled = previewSeconds !== null;
+  const offer = homeOffer(site, locale, previewSeconds) + (paymentsEnabled ? " " + site["site.once"] : "");
   const t = copy[lang];
+  const legacyLabels = locale === "en" || locale === "zh-CN";
   const { status: authStatus, data: session } = useSession();
   const user = session?.user;
   const [progress, setProgress] = useState(0);
@@ -480,13 +480,13 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
   if (authStatus === "loading" && capture === "idle") {
     return <div className="dm-centered" aria-busy="true">
       <Brand />
-      {paymentsEnabled && <p className={styles.price}>{t.price}</p>}
+      {paymentsEnabled && <p className={styles.price}>{offer}</p>}
     </div>;
   }
   if (user && !inCapture) {
     return <Workspace key={user.id} user={user} uploadAccept={uploadAccept} uploadView={uploadView}
       busy={capture !== "idle"} uploading={isUploading} progress={progress} filename={filename}
-      recordingDetails={details} details={meetingDetails} price={paymentsEnabled ? t.price : null}
+      recordingDetails={details} details={meetingDetails} price={paymentsEnabled ? offer : null}
       feedback={!uploadView && feedback} error={uploadError && t[uploadError]}
       retry={failedUpload && (() => void submitAudio(failedUpload))}
       cancel={() => request.current?.abort()}
@@ -494,13 +494,15 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
   }
 
   return (
-    <div className={styles.page} lang={lang}>
+    <div id="top" className={styles.page} lang={locale}>
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <Brand />
+          {!uploadView && capture === "idle" && <SiteNavigation />}
           <nav className={styles.navigation}>
-            <Link className={styles.myMeetings} href="/my-meetings">{t.myMeetings}</Link>
-            {authStatus === "unauthenticated" && <Link className={styles.myMeetings} href="/signin?callbackUrl=/">{t.login}</Link>}
+            <Link className={styles.myMeetings} href="/my-meetings">{legacyLabels ? t.myMeetings : labels["common.library"]}</Link>
+            {authStatus === "unauthenticated" && <Link className={styles.myMeetings} href="/signin?callbackUrl=/">{site["auth.login"]}</Link>}
+            {!uploadView && capture === "idle" && <a className="dm-primary" href="#start">{site["site.start"]}</a>}
           </nav>
         </div>
       </header>
@@ -523,7 +525,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
                   if (file) void submitAudio({ file, startedAt: new Date(), details });
                 }} />
             </label>
-            {meetingDetails()}
+            {meetingDetails(labels)}
             {feedback}
           </section>
         </main>
@@ -549,28 +551,28 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
         <main>
           <div className={styles.capture}>
             <div>
-              <h1>{t.title[0]}<br />{t.title[1]}</h1>
-              <p className={styles.description}>{t.description}</p>
+              <h1>{site["site.focus"]}<br />{site["site.notes"]}</h1>
+              <p className={styles.description}>{site["site.record"]} {site["site.replay"]}</p>
             </div>
-            <section className={styles.panel}>
+            <section id="start" tabIndex={-1} className={styles.panel}>
               {wave()}
               <div className={styles.actions}>
                 <button type="button" className="dm-primary" disabled={capture !== "idle"} onClick={toggleRecording}>
-                  <span className={styles.recordMark} aria-hidden="true" />{t.start}
+                  <span className={styles.recordMark} aria-hidden="true" />{legacyLabels ? t.start : labels["common.record"]}
                 </button>
                 <a className="dm-button" href="#upload" aria-disabled={capture !== "idle"}
-                  onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{t.upload}</a>
+                  onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{legacyLabels ? t.upload : labels["common.upload"]}</a>
               </div>
-              {meetingDetails()}
+              {meetingDetails(labels)}
               {feedback}
               {lastMeeting && capture === "idle" && <div className={styles.recent}>
                 <Link className="dm-link" href={`/meetings/${lastMeeting.id}`}>{t.lastMeeting}</Link>
                 <span>{lastMeeting.title}</span>
               </div>}
-              {paymentsEnabled && <p className={styles.price}>{t.price}</p>}
+              {paymentsEnabled && <p className={styles.price}>{offer}</p>}
             </section>
           </div>
-          {capture === "idle" && <MeetingDemo />}
+          {capture === "idle" && <><MeetingDemo /><SiteSections offer={offer} /></>}
         </main>
       )}
     </div>

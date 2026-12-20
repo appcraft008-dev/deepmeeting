@@ -146,7 +146,7 @@ export default function Workspace(props: Props) {
       if (!response.ok) throw new Error();
       if (key === "speakerMode") return setSpeakerMode(value);
       setLanguage(value);
-      setLang((value === "system" ? device : value).startsWith("zh") ? "zh" : "en");
+      setLang(value === "system" ? device : systemLanguage(value));
     } catch {
       setSaveError(true);
     } finally {
