@@ -11,7 +11,7 @@ import { normalizeMeetingEmail } from "@/lib/meetingLink";
 
 declare module "next-auth" {
   interface Session {
-    user?: NonNullable<DefaultSession["user"]> & { id: string; emailVerified: boolean };
+    user?: NonNullable<DefaultSession["user"]> & { id: string; emailVerified: boolean; uiLanguage?: string | null };
   }
 }
 
@@ -63,7 +63,7 @@ export const authOptions: NextAuthOptions = {
       }));
     },
     async session({ session, user }) {
-      if (session.user) session.user = { ...session.user, id: user.id, emailVerified: !!user.emailVerified };
+      if (session.user) session.user = { ...session.user, id: user.id, emailVerified: !!user.emailVerified, uiLanguage: (user as { uiLanguage?: string }).uiLanguage };
       return session;
     },
   },

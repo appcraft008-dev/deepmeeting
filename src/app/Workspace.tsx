@@ -1,0 +1,262 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Session } from "next-auth";
+import { signOut } from "next-auth/react";
+import Link from "next/link";
+import { useI18n } from "@/lib/i18n";
+import { languages, systemLanguage, type Language } from "@/lib/workspaceLanguage";
+import copy from "./workspaceCopy.json";
+import s from "./workspace.module.css";
+
+type Item = { id: string; createdAt: string; title: string; status: string; durationMinutes: number | null };
+type Props = {
+  user: NonNullable<Session["user"]>;
+  busy: boolean; uploading: boolean; uploadView: boolean; uploadAccept: string;
+  progress: number; filename: string; error: string | null; price: string | null;
+  details: (labels: typeof copy.en) => ReactNode; feedback: ReactNode;
+  selectFile: (file: File) => void; startRecording: () => void;
+  cancel: () => void; retry: (() => void) | null;
+};
+
+const clips = [
+  ["06:32", "陈远", "那就定下来吧，开始录音和上传文件并排放在首页上面。会前和会后都能少点一次。"],
+  ["14:20", "发言人 3", "最近内容就留名称、时长和日期吧。我们只在处理或者出错的时候给状态，完整列表放资料库。"],
+  ["31:05", "林楠", "新版工作台的设计稿我来出，周五之前发给大家。"],
+];
+const sampleTitle = "产品设计周会 · 工作台改版";
+const complete = (item: Item) => ["DONE", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(item.status);
+
+function statusText(item: Item, t: typeof copy.en) {
+  switch (item.status) {
+    case "DONE": case "PREVIEW_DONE": return "";
+    case "ERROR": case "FAILED": return t.failed;
+    case "PREVIEW_EXPIRED": case "PREVIEW_LIMIT": return t.unavailable;
+    case "SUMMARIZING": case "PARTIAL_SUMMARIZING": return t.generating;
+    case "TRANSCRIBING": case "NORMALIZING": case "REPAIRING": return t["library.transcribing"];
+    default: return t["common.processing"];
+  }
+}
+
+export default function Workspace(props: Props) {
+  const { user, uploadView, busy, uploading } = props;
+  const { setLang } = useI18n();
+  const [language, setLanguage] = useState(user.uiLanguage || "system");
+  const [device, setDevice] = useState(() => systemLanguage(navigator.language));
+  const locale = Object.hasOwn(languages, language) ? language as Language : device;
+  const t = copy[locale];
+  const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "system");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [items, setItems] = useState<Item[]>();
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [search, setSearch] = useState("");
+  const hideKey = "dm.sample.hidden." + user.id;
+  const [hidden, setHidden] = useState(() => localStorage.getItem(hideKey) === "1");
+  const [panel, setPanel] = useState<"menu" | "account" | "settings" | "sample" | "rules" | "create">();
+  const modal = useRef<HTMLDialogElement>(null);
+  const upload = useRef<HTMLDialogElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const [multiple, setMultiple] = useState(false);
+  const [clip, setClip] = useState(0);
+  const player = useRef<HTMLAudioElement>(null);
+  const first = items && !items.some(complete);
+  const matches = items?.filter(item => item.title.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)));
+  const example = first && !hidden && !search.trim();
+
+  useEffect(() => {
+    const changed = () => setDevice(systemLanguage(navigator.language));
+    window.addEventListener("languagechange", changed);
+    return () => window.removeEventListener("languagechange", changed);
+  }, []);
+
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && media.matches));
+      window.dispatchEvent(new Event("deepmeeting:theme"));
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: number;
+    async function refresh() {
+      try {
+        const res = await fetch("/api/meetings?workspace=" + encodeURIComponent(user.id), { signal: controller.signal, cache: "no-store" });
+        if (!res.ok) throw new Error();
+        const data: { meetings: Item[] } = await res.json();
+        if (controller.signal.aborted) return;
+        setItems(data.meetings);
+        setLoadError(false);
+        if (data.meetings.some(item => !complete(item) && !["ERROR", "FAILED", "PREVIEW_LIMIT"].includes(item.status))) {
+          timer = window.setTimeout(refresh, 4000);
+        }
+      } catch {
+        if (!controller.signal.aborted) setLoadError(true);
+      }
+    }
+    void refresh();
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) {
+        clearTimeout(timer);
+        void refresh();
+      }
+    }
+    window.addEventListener("pageshow", restore);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [user.id, reload]);
+
+  useEffect(() => {
+    if (uploadView || (uploading && upload.current?.open)) upload.current?.showModal();
+    else upload.current?.close();
+  }, [uploadView, uploading]);
+
+  useEffect(() => {
+    if (panel) modal.current?.showModal();
+    else modal.current?.close();
+  }, [panel]);
+
+  async function changeLanguage(value: string) {
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const response = await fetch("/api/preferences", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ owner: user.id, language: value }),
+      });
+      if (!response.ok) throw new Error();
+      setLanguage(value);
+      setLang((value === "system" ? device : value).startsWith("zh") ? "zh" : "en");
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function listen(index: number) {
+    const audio = player.current!;
+    setClip(index);
+    audio.src = "/workspace/sample-" + index + ".mp3";
+    void audio.play();
+  }
+
+  const account = <button className={s.account} onClick={() => setPanel("account")}>
+    <b>{(user.name || user.email || "D")[0].toUpperCase()}</b><span>{user.name || user.email}</span>⌄
+  </button>;
+  const brand = <Link href="/" className={s.brand}>DeepMeeting</Link>;
+  const nav = <>
+    {brand}
+    <button className={s.primary} onClick={() => setPanel("create")}>＋ {t["common.create"]}</button>
+    <button className={s.active} onClick={() => setPanel(undefined)}>⌂　{t["common.home"]}</button>
+    <Link href="/my-meetings">▤　{t["common.library"]}</Link>
+    {account}
+  </>;
+  const actions = <div className={s.cards}>
+    <button disabled={busy} onClick={() => { setPanel(undefined); props.startRecording(); }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
+      <strong>{t["common.record"]}</strong><small>{t["common.onsite"]}</small>
+    </button>
+    <button disabled={busy} onClick={() => { setPanel(undefined); location.hash = "upload"; }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M3 15v5h18v-5"/></svg>
+      <strong>{t["common.upload"]}</strong><small>{t["share.audio"]} · MP3, WAV, M4A</small>
+    </button>
+  </div>;
+
+  return <div className={s.workspace} lang={locale}>
+    <aside>{nav}</aside>
+    <main>
+      <header>
+        <button className={s.menu} aria-label={t["common.more"]} onClick={() => setPanel("menu")}>☰</button>
+        <h1>{t["common.home"]}</h1>
+        {first && <button className={s.link} onClick={() => setPanel("rules")}>{t["trial.rules"]}</button>}
+        <input type="search" aria-label={t["common.search"]} placeholder={t["common.search"]} value={search} onChange={e => setSearch(e.target.value)} />
+      </header>
+      {actions}
+      {props.details(t)}
+      {props.feedback}
+      {props.price && <small>{props.price}</small>}
+      <header className={s.recent}><h2>{t["common.recent"]}</h2><Link className={s.link} href="/my-meetings">{t["common.all"]} →</Link></header>
+      {loadError && <p role="alert">{t.unavailable} <button className={s.link} onClick={() => setReload(reload + 1)}>{t["capture.retry"]}</button></p>}
+      {!items && !loadError && <p role="status">…</p>}
+      {matches?.slice(0, 10).map(item => <Link className={s.item} href={"/meetings/" + item.id} key={item.id}>
+        <strong>{item.title}</strong><span>{statusText(item, t)}</span>
+        <small>{item.durationMinutes ? new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(item.durationMinutes) : "—"}</small>
+        <time>{new Date(item.createdAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time>
+      </Link>)}
+      {example && <section className={s.example}>
+        <small>{t["library.sample"]}</small><h2>{sampleTitle}</h2>
+        <p>{t["library.free"]}</p>
+        <button className={s.link} onClick={() => setPanel("sample")}>{t["library.open"]} →</button>
+        <button onClick={() => { setPanel("sample"); listen(0); }}>▷ {t["library.listen"]}</button>
+        <button onClick={() => { localStorage.setItem(hideKey, "1"); setHidden(true); }}>{t["library.hide"]}</button>
+      </section>}
+      {!loadError && !example && matches?.length === 0 && <p>{search.trim() ? t["common.empty"] : t["library.empty"]}</p>}
+    </main>
+    <dialog ref={upload} aria-label={t["common.upload"]} onCancel={e => { if (uploading) e.preventDefault(); }}
+      onClose={() => { if (location.hash === "#upload") location.hash = ""; }}>
+      <header><h2>{t["common.upload"]}</h2><button className={s.link} onClick={() => setPanel("account")}>{languages[locale]}</button>
+        <button disabled={uploading} aria-label={t["common.close"]} onClick={() => upload.current?.close()}>×</button></header>
+      <button className={s.drop} disabled={busy} onClick={() => file.current?.click()} onDragOver={e => e.preventDefault()}
+        onDrop={e => {
+          e.preventDefault();
+          setMultiple(e.dataTransfer.files.length !== 1);
+          if (!busy && e.dataTransfer.files.length === 1) props.selectFile(e.dataTransfer.files[0]);
+        }}>{t.single}<small>MP3 · M4A · WAV · OGG · WebM · FLAC</small></button>
+      <input hidden ref={file} type="file" accept={props.uploadAccept} onChange={e => {
+        const selected = e.target.files?.[0];
+        e.target.value = "";
+        if (selected) { setMultiple(false); props.selectFile(selected); }
+      }}/>
+      {multiple && <p role="alert">{t.single}</p>}
+      {props.filename && <p>{props.filename}</p>}
+      {uploading && <><p role="status">{t["capture.uploading"]} {props.progress}%</p>
+        <progress value={props.progress} max={100}/><button onClick={props.cancel}>{t["capture.cancel"]}</button></>}
+      {props.error && <p role="alert">{props.retry ? t["capture.failed"] : props.error}</p>}
+      {props.retry && <button className={s.primary} onClick={props.retry}>{t["capture.retry"]}</button>}
+    </dialog>
+    <dialog ref={modal} aria-label={t["common.more"]} onClose={() => { player.current?.pause(); setPanel(undefined); }}>
+      <header><h2>{panel === "sample" ? sampleTitle : panel === "settings" ? t.general : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
+        <button aria-label={t["common.close"]} onClick={() => modal.current?.close()}>×</button></header>
+      {panel === "menu" && <nav>{nav}</nav>}
+      {panel === "create" && actions}
+      {(panel === "account" || panel === "settings") && <>
+        <label>{t.language}<select value={language} disabled={saving} onChange={e => void changeLanguage(e.target.value)}>
+          <option value="system">{t["common.system"]} · {languages[device]}</option>
+          {Object.entries(languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select></label>
+        {saveError && <p role="alert">{t.unavailable}</p>}
+        <label>{t["common.appearance"]}<select value={theme} onChange={e => { localStorage.setItem("theme", e.target.value); setTheme(e.target.value); }}>
+          <option value="system">{t["common.system"]}</option><option value="light">{t["common.light"]}</option><option value="dark">{t["common.dark"]}</option>
+        </select></label>
+        {panel === "account" && <nav>
+          <button onClick={() => setPanel("settings")}>{t.settings}</button>
+          <button onClick={() => setPanel("sample")}>{t["library.open"]}</button>
+          {!busy && !uploadView && <button onClick={() => signOut({ callbackUrl: "/" })}>{t.signOut}</button>}
+        </nav>}
+      </>}
+      {panel === "rules" && <p>{t["library.free"]} {t.rules} {props.price}</p>}
+      {panel === "sample" && <section lang="zh-CN">
+        <h2>{t["meeting.minutes"]}</h2>
+        <p>一、基本信息　产品设计周会，线上，陈远、林楠等</p>
+        <p>二、会议背景　让新用户更快找到创建入口。</p>
+        <p>三、关键议题　首页入口和最近内容的字段。</p>
+        <p>四、决策　录音与上传并排，列表保留名称、时长和日期。</p>
+        <p>五、行动事项　林楠周五前提交新版设计稿。［31:05］</p>
+        <h2>{t["meeting.transcript"]}</h2>
+        {clips.map(([time, speaker, text], index) => <p key={time}><button className={s.link} onClick={() => listen(index)}>▷ {time}</button> {speaker}　{text}</p>)}
+        <small>示例音频由语音合成 · {clips[clip][0]}</small>
+      </section>}
+      <audio hidden={panel !== "sample"} ref={player} controls preload="none" src="/workspace/sample-0.mp3"/>
+    </dialog>
+  </div>;
+}

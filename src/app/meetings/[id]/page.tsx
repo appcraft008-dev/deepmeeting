@@ -273,7 +273,7 @@ export default function MeetingPage() {
   return (
     <PageFrame wide>
       <article className={styles.result}>
-        <Link className={`dm-link ${styles.back}`} href="/my-meetings">← {tr("My meetings", "我的会议")}</Link>
+        <Link className={`dm-link ${styles.back}`} href={meeting.saved ? "/" : "/my-meetings"}>← {meeting.saved ? tr("Home", "首页") : tr("My meetings", "我的会议")}</Link>
         <header className={styles.heading}>
           <div className={styles.headingMeta}>
             <time dateTime={meeting.meetingAt}>{new Date(meeting.meetingAt).toLocaleDateString(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric", year: "numeric" })}</time>

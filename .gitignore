@@ -48,6 +48,7 @@ next-env.d.ts
 # local media
 *.m4a
 *.mp3
+!/public/workspace/sample-*.mp3
 *.wav
 *.aac
 

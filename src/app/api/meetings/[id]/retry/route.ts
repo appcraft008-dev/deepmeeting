@@ -35,8 +35,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     return NextResponse.json({ error: `can only retry ERROR, current=${meeting.status}` }, { status: 409 });
   }
 
-  await prisma.meeting.update({
-    where: { id },
+  await prisma.meeting.updateMany({
+    where: { id, status: "ERROR" },
     data: {
       status: "UPLOADED",
       error: null,

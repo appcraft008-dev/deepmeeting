@@ -51,6 +51,7 @@ model Meeting {
 
   // Best-effort dedupe of identical uploads (sha256 of audio bytes)
   audioHash String?
+  uploadId  String?
 
   status   String   @default("UPLOADED")
   error    String?
@@ -65,6 +66,7 @@ model Meeting {
   repairTasks  RepairTask[]
   repairPatches RepairPatch[]
 
+  @@unique([userId, uploadId])
   @@index([resultEmail])
   @@index([deliveryStatus, deliveryNextAt])
 }
@@ -159,6 +161,7 @@ model User {
   id            String    @id @default(cuid())
   name          String?
   email         String?   @unique
+  uiLanguage    String?
   emailVerified DateTime?
   image         String?
 

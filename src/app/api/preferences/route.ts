@@ -1,0 +1,15 @@
+import { auth } from "@/auth";
+import { prisma } from "@/lib/db";
+import { languages } from "@/lib/workspaceLanguage";
+
+export async function PUT(request: Request) {
+  const user = (await auth())?.user;
+  const body = await request.json().catch(() => null);
+  if (!user || body?.owner !== user.id) return new Response(null, { status: 401 });
+  const language = body.language;
+  if (typeof language !== "string" || (language !== "system" && !Object.hasOwn(languages, language))) {
+    return new Response(null, { status: 400 });
+  }
+  await prisma.user.update({ where: { id: user.id }, data: { uiLanguage: language } });
+  return new Response(null, { status: 204 });
+}

@@ -8,11 +8,13 @@ import { Brand } from "./PageFrame";
 import RecordingDownload from "./RecordingDownload";
 import { toRecordingWav } from "@/lib/recordingWav";
 import { detectRecordingFileFormat } from "@/lib/recordingFileFormat";
+import Workspace from "./Workspace";
+import type workspaceCopy from "./workspaceCopy.json";
 import styles from "./home.module.css";
 
 type CaptureState = "idle" | "requesting" | "recording" | "stopping" | "uploading";
 const emptyDetails = { title: "", meetingAt: "", attendees: "", location: "", meetingBackground: "", recognitionTerms: "" };
-type AudioSubmission = { file: File; startedAt: Date; details: typeof emptyDetails; recording?: "wav" | "original" };
+type AudioSubmission = { file: File; startedAt: Date; details: typeof emptyDetails; recording?: "wav" | "original"; uploadId?: string; owner?: string };
 type CaptureError = "emptyAudio" | "invalidAudio" | "unreadableAudio" | "uploadError" | "unsupported" | "micStopped" | "micDenied" | "micUnavailable";
 
 const audioFileExtension = /\.(aac|aif|aiff|amr|caf|flac|m4a|m4b|mp3|mp4|oga|ogg|opus|wav|webm|wma|3gp)$/i;
@@ -100,7 +102,11 @@ const copy = {
 export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnabled: boolean; uploadAccept: string }) {
   const { lang } = useI18n();
   const t = copy[lang];
-  const { status: authStatus } = useSession();
+  const { status: authStatus, data: session } = useSession();
+  const user = session?.user;
+  const [progress, setProgress] = useState(0);
+  const [filename, setFilename] = useState("");
+  const request = useRef<XMLHttpRequest | null>(null);
 
   const [capture, setCapture] = useState<CaptureState>("idle");
   const [elapsed, setElapsed] = useState(0);
@@ -203,6 +209,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
   }, [capture]);
 
   useEffect(() => {
+    if (authStatus !== "unauthenticated") return;
     const controller = new AbortController();
     fetch("/api/meetings?latest=1", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
@@ -251,6 +258,9 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
   async function submitAudio(submission: AudioSubmission) {
     if (captureRef.current !== "idle") return;
     const { file, startedAt, recording, details } = submission;
+    request.current = null;
+    setFilename(file.name);
+    setProgress(0);
     if (file.size === 0) {
       setUploadError("emptyAudio");
       setFailedUpload(null);
@@ -295,14 +305,32 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
       fd.append("file", uploadFile);
       fd.append("asrOutputLang", "auto");
 
-      const res = await fetch("/api/meetings", { method: "POST", body: fd });
-      const data = (await res.json().catch(() => ({}))) as { id?: string };
-      if (!res.ok || !data.id) throw new Error("Audio upload failed.");
-      id = data.id;
-    } catch {
+      if (submission.uploadId && submission.owner) {
+        fd.append("uploadId", submission.uploadId);
+        fd.append("owner", submission.owner);
+        id = await new Promise<string>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          request.current = xhr;
+          xhr.open("POST", "/api/meetings");
+          xhr.responseType = "json";
+          xhr.upload.onprogress = e => {
+            if (e.lengthComputable) setProgress(Math.floor(e.loaded * 100 / e.total));
+          };
+          xhr.onload = () => xhr.status === 200 && xhr.response?.id ? resolve(xhr.response.id) : reject();
+          xhr.onerror = reject;
+          xhr.onabort = () => reject(new DOMException("Canceled", "AbortError"));
+          xhr.send(fd);
+        });
+      } else {
+        const res = await fetch("/api/meetings", { method: "POST", body: fd });
+        const data = (await res.json().catch(() => ({}))) as { id?: string };
+        if (!res.ok || !data.id) throw new Error("Audio upload failed.");
+        id = data.id;
+      }
+    } catch (error) {
       if (!mounted.current) return;
       setFailedUpload(submission);
-      setUploadError("uploadError");
+      setUploadError(error instanceof DOMException && error.name === "AbortError" ? null : "uploadError");
       setCaptureState("idle");
       return;
     }
@@ -430,23 +458,34 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
     {localRecording && <div className={styles.recordingDownload}><RecordingDownload {...localRecording} /></div>}
   </>;
 
-  const meetingDetails = <details className={styles.captureDetails}>
-    <summary>{t.details}</summary>
+  const meetingDetails = (labels?: typeof workspaceCopy.en) => <details className={styles.captureDetails}>
+    <summary>{labels?.details ?? t.details}</summary>
     <fieldset disabled={capture !== "idle"}>
-      <label>{t.detailFields.title}<input className="dm-field" maxLength={200} value={details.title}
+      <label>{labels?.title ?? t.detailFields.title}<input className="dm-field" maxLength={200} value={details.title}
         onChange={(event) => setDetails({ ...details, title: event.target.value })} /></label>
-      <label>{t.detailFields.meetingBackground}<textarea className="dm-field" rows={3} maxLength={1200} value={details.meetingBackground}
-        onChange={(event) => setDetails({ ...details, meetingBackground: event.target.value })} /><small>{t.contextHelp}</small></label>
-      <label>{t.detailFields.recognitionTerms}<textarea className="dm-field" rows={2} maxLength={500} value={details.recognitionTerms}
-        onChange={(event) => setDetails({ ...details, recognitionTerms: event.target.value })} /><small>{t.termsHelp}</small></label>
-      <label>{t.detailFields.attendees}<textarea className="dm-field" rows={2} maxLength={2000} value={details.attendees}
+      <label>{labels?.meetingBackground ?? t.detailFields.meetingBackground}<textarea className="dm-field" rows={3} maxLength={1200} value={details.meetingBackground}
+        onChange={(event) => setDetails({ ...details, meetingBackground: event.target.value })} />{(!labels || labels.details === t.details) && <small>{t.contextHelp}</small>}</label>
+      <label>{labels?.recognitionTerms ?? t.detailFields.recognitionTerms}<textarea className="dm-field" rows={2} maxLength={500} value={details.recognitionTerms}
+        onChange={(event) => setDetails({ ...details, recognitionTerms: event.target.value })} />{(!labels || labels.details === t.details) && <small>{t.termsHelp}</small>}</label>
+      <label>{labels?.attendees ?? t.detailFields.attendees}<textarea className="dm-field" rows={2} maxLength={2000} value={details.attendees}
         onChange={(event) => setDetails({ ...details, attendees: event.target.value })} /></label>
-      <label>{t.detailFields.meetingAt}<input className="dm-field" type="datetime-local" value={details.meetingAt}
+      <label>{labels?.meetingAt ?? t.detailFields.meetingAt}<input className="dm-field" type="datetime-local" value={details.meetingAt}
         onChange={(event) => setDetails({ ...details, meetingAt: event.target.value })} /></label>
-      <label>{t.detailFields.location}<input className="dm-field" maxLength={250} value={details.location}
+      <label>{labels?.location ?? t.detailFields.location}<input className="dm-field" maxLength={250} value={details.location}
         onChange={(event) => setDetails({ ...details, location: event.target.value })} /></label>
     </fieldset>
   </details>;
+
+  if (authStatus === "loading" && capture === "idle") return <div aria-busy="true"><Brand /></div>;
+  if (user && !inCapture) {
+    return <Workspace key={user.id} user={user} uploadAccept={uploadAccept} uploadView={uploadView}
+      busy={capture !== "idle"} uploading={isUploading} progress={progress} filename={filename}
+      startRecording={toggleRecording} details={meetingDetails} price={paymentsEnabled ? t.price : null}
+      feedback={!uploadView && feedback} error={uploadError && t[uploadError]}
+      retry={failedUpload && (() => void submitAudio(failedUpload))}
+      cancel={() => request.current?.abort()}
+      selectFile={file => void submitAudio({ file, startedAt: new Date(), details, owner: user.id, uploadId: crypto.randomUUID() })} />;
+  }
 
   return (
     <div className={styles.page} lang={lang}>
@@ -455,7 +494,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
           <Brand />
           <nav className={styles.navigation}>
             <Link className={styles.myMeetings} href="/my-meetings">{t.myMeetings}</Link>
-            {authStatus === "unauthenticated" && <Link className={styles.myMeetings} href="/signin">{t.login}</Link>}
+            {authStatus === "unauthenticated" && <Link className={styles.myMeetings} href="/signin?callbackUrl=/">{t.login}</Link>}
           </nav>
         </div>
       </header>
@@ -478,7 +517,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
                   if (file) void submitAudio({ file, startedAt: new Date(), details });
                 }} />
             </label>
-            {meetingDetails}
+            {meetingDetails()}
             {feedback}
           </section>
         </main>
@@ -515,7 +554,7 @@ export default function Home({ paymentsEnabled, uploadAccept }: { paymentsEnable
               <a className="dm-button" href="#upload" aria-disabled={capture !== "idle"}
                 onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{t.upload}</a>
             </div>
-            {meetingDetails}
+            {meetingDetails()}
             {feedback}
             {lastMeeting && capture === "idle" && <div className={styles.recent}>
               <Link className="dm-link" href={`/meetings/${lastMeeting.id}`}>{t.lastMeeting}</Link>
