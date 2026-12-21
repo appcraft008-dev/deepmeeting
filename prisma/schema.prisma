@@ -47,6 +47,7 @@ model Meeting {
   deliveryNextAt DateTime?
 
   // Preview anti-abuse + TTL
+  transcription    Transcription?
   trialState       String?
   previewUsedAt    DateTime?
   previewExpiresAt DateTime?
@@ -202,6 +203,7 @@ model User {
   emailVerified DateTime?
   image         String?
 
+  quota TranscriptionQuota?
   accounts Account[]
   sessions Session[]
   meetings Meeting[]
@@ -262,4 +264,26 @@ model EmailLoginCode {
   windowStartedAt DateTime
   sends           Int
   attempts        Int
+}
+
+model TranscriptionQuota {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  monthlyMinutes Int
+  centsPerMinute Int?
+}
+
+model Transcription {
+  meetingId String @id
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId String
+  minutes Int
+  month String?
+  free Int @default(0)
+  prefix Boolean @default(false)
+  cents Int?
+  attempt String? @unique
+  sessionId String? @unique
+  paidAt DateTime?
+  @@index([userId, month])
 }

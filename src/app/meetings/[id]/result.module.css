@@ -276,3 +276,22 @@ button.timestamp:hover { text-decoration: underline; }
 
 .minutes :global(.dm-alert) .actions { margin-top: .75rem; }
 .minutes :global(.dm-alert) button { min-height: 44px; }
+
+.quota {
+  width: min(460px, 94vw);
+  margin: auto;
+  padding: clamp(16px, 4vw, 24px);
+  border-radius: 16px;
+  color: inherit;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.quota[open] { display: grid; gap: 12px; }
+.quota::backdrop { background: #080e2659; }
+.quota p { color: var(--muted); font-size: .875rem; }
+.quota dl > div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.quota dd { flex-shrink: 0; }
+.quota button { min-height: 44px; border-radius: 10px; white-space: normal; }
+@media (max-width: 600px) {
+  .quota { width: 100%; max-width: 100%; margin-bottom: 0; border-radius: 16px 16px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}

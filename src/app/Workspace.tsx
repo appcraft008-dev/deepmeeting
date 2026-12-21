@@ -6,6 +6,7 @@ import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { languages, systemLanguage, type Language } from "@/lib/workspaceLanguage";
+import quotaCopy from "./quotaCopy.json";
 import copy from "./workspaceCopy.json";
 import { sampleRate } from "@/lib/localRecording";
 import { clock, useRecorder } from "./LocalRecorder";
@@ -27,7 +28,7 @@ const clips = [
   ["31:05", "林楠", "新版工作台的设计稿我来出，周五之前发给大家。"],
 ];
 const sampleTitle = "产品设计周会 · 工作台改版";
-const complete = (item: Item) => ["DONE", "BRIEF_READY", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(item.status);
+const complete = (item: Item) => ["QUOTA_REQUIRED", "DONE", "BRIEF_READY", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(item.status);
 
 function statusText(item: Item, t: typeof copy.en) {
   switch (item.status) {
@@ -215,7 +216,7 @@ export default function Workspace(props: Props) {
       {loadError && <p role="alert">{t.unavailable} <button className={s.link} onClick={() => setReload(reload + 1)}>{t["capture.retry"]}</button></p>}
       {!items && !loadError && <p role="status">…</p>}
       {matches?.slice(0, 10).map(item => <Link className={s.item} href={"/meetings/" + item.id} key={item.id}>
-        <strong>{item.title}</strong><span>{statusText(item, t)}</span>
+        <strong>{item.title}</strong><span>{item.status === "QUOTA_REQUIRED" ? quotaCopy[locale].choose : item.status === "QUOTA_PENDING" ? quotaCopy[locale].pending : statusText(item, t)}</span>
         <small>{item.durationMinutes ? new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(item.durationMinutes) : "—"}</small>
         <time>{new Date(item.createdAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time>
       </Link>)}

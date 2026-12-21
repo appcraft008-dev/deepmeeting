@@ -1,3 +1,5 @@
+import { currentQuote } from "@/lib/transcriptionQuota";
+import { getAudioDurationSec } from "@/lib/audioInfo";
 import { fullMeetingStatuses, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 import { meetingViewer } from "@/lib/requireMeetingAccess";
@@ -138,7 +140,8 @@ export async function POST(req: NextRequest) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const paymentsEnabled = meetingPaymentsEnabled();
   const pilot = !paymentsEnabled && userId && await prisma.proTrial.findUnique({ where: { userId }, select: { userId: true } });
-  if (pilot && resultEmail) return NextResponse.json({ error: "Email delivery requires full minutes" }, { status: 409 });
+  const metered = !paymentsEnabled && userId && await prisma.transcriptionQuota.findUnique({ where: { userId } });
+  if ((pilot || metered) && resultEmail) return NextResponse.json({ error: "Email delivery requires full minutes" }, { status: 409 });
   const existing = await prisma.meeting.findFirst({
     where: {
       audioHash,
@@ -152,7 +155,7 @@ export async function POST(req: NextRequest) {
       ...(form.get("customDate") === "1" ? { meetingAt } : {}),
       createdAt: { gte: since },
       OR: [
-        { status: { in: ["UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SPEAKER_REVIEW", "MINUTES_QUEUED", "GENERATING", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
+        { status: { in: ["QUOTA_REQUIRED", "QUOTA_PENDING", "UPLOADED", "TRANSCRIBING", "NORMALIZING", "REPAIRING", "TRANSCRIBED", "SPEAKER_REVIEW", "MINUTES_QUEUED", "GENERATING", "SUMMARIZING", "RETRANSCRIBE_REQUESTED"] } },
         ...(paymentsEnabled ? [
           { status: "PREVIEW_DONE", previewExpiresAt: { gt: new Date() }, minutes: { isNot: null } },
           { status: "PREVIEW_DONE", resultEmail: { not: null }, minutes: { isNot: null } },
@@ -174,31 +177,41 @@ export async function POST(req: NextRequest) {
 
   await fs.writeFile(path.join(uploadsDir, objectKey), buf);
 
-  const meeting = await prisma.meeting.create({
-    data: {
-      title,
-      attendees,
-      attendeesRaw: attendeesRawInput,
-      location,
-      meetingBackground,
-      recognitionTerms,
-      meetingAt,
-      durationMinutes,
-      audioObjectKey: objectKey,
-      audioFilename: file.name,
-      uploadId,
-      audioHash,
-      guestId,
-      userId: userId || null,
-      resultEmail,
-      ...(resultEmail ? { deliveryStatus: "PENDING", deliveryNextAt: new Date() } : {}),
-      asrOutputLang,
-      status: "UPLOADED",
-      trialState: pilot ? "BRIEF" : null,
-      payStatus: paymentsEnabled ? "UNPAID" : "FREE",
-    },
-    select: { id: true },
-  }).catch(async (error) => {
+  const data = {
+    title,
+    attendees,
+    attendeesRaw: attendeesRawInput,
+    location,
+    meetingBackground,
+    recognitionTerms,
+    meetingAt,
+    durationMinutes,
+    audioObjectKey: objectKey,
+    audioFilename: file.name,
+    uploadId,
+    audioHash,
+    guestId,
+    userId: userId || null,
+    resultEmail,
+    ...(resultEmail ? { deliveryStatus: "PENDING", deliveryNextAt: new Date() } : {}),
+    asrOutputLang,
+    status: "UPLOADED",
+    trialState: pilot || metered ? "BRIEF" : null,
+    payStatus: paymentsEnabled ? "UNPAID" : "FREE",
+  };
+  async function createMeeting() {
+    const select = { id: true } as const;
+    if (!metered) return prisma.meeting.create({ data, select });
+    const minutes = Math.ceil(await getAudioDurationSec(path.join(uploadsDir, objectKey)) / 60);
+    return prisma.$transaction(async tx => {
+      const { month, extra } = await currentQuote(tx, metered.userId, minutes);
+      return tx.meeting.create({ select, data: {
+        ...data, status: extra ? "QUOTA_REQUIRED" : "UPLOADED",
+        transcription: { create: { userId: metered.userId, minutes, ...(!extra && { month, free: minutes }) } },
+      } });
+    });
+  }
+  const meeting = await createMeeting().catch(async (error) => {
     await fs.unlink(path.join(uploadsDir, objectKey));
     const concurrent = await replay();
     if (concurrent) return concurrent;

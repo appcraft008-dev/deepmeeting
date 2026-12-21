@@ -1,3 +1,4 @@
+import { settleTranscription } from "@/lib/transcriptionCheckout";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -32,6 +33,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if (event.type === "checkout.session.completed" || event.type === "checkout.session.expired" ||
+        event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.async_payment_succeeded") {
+      const session = event.data.object;
+      if (session.metadata?.transcriptionAttempt) {
+        await settleTranscription(session, event.type === "checkout.session.async_payment_failed");
+        return NextResponse.json({ received: true });
+      }
+    }
     if (event.type === "checkout.session.completed") {
       const session = event.data.object as Stripe.Checkout.Session;
       const meetingId = session.metadata?.meetingId;

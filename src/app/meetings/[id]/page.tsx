@@ -26,9 +26,10 @@ import ShareDialog from "./ShareDialog";
 import WordExport from "./WordExport";
 import MinutesEditor from "./MinutesEditor";
 import TranscriptEditor from "./TranscriptEditor";
+import QuotaDialog, { type QuotaMeeting } from "./QuotaDialog";
 import styles from "./result.module.css";
 
-type Meeting = MeetingMetadata & {
+type Meeting = QuotaMeeting & MeetingMetadata & {
   id: string;
   status: string;
   speakerReview?: SpeakerReview;
@@ -165,7 +166,7 @@ export default function MeetingPage() {
   const ready = previewReady || fullReady || briefReady;
   const upgrading = fullAccess && meeting?.status === "PREVIEW_DONE";
   const pendingMail = meeting?.delivery?.status === "PENDING" || meeting?.delivery?.status === "SENDING";
-  const shouldPoll = partialBusy || !meeting?.speakerReview && (!failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid)));
+  const shouldPoll = meeting?.status === "QUOTA_PENDING" || partialBusy || !meeting?.speakerReview && (!failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid)));
   const audioAvailable = previewReady || Boolean((fullReady || briefReady) && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
   const segments = useMemo(() => {
     const transcript = meeting?.transcript;
@@ -313,6 +314,15 @@ export default function MeetingPage() {
     );
   }
 
+  if (meeting.status === "QUOTA_REQUIRED" && (!meeting.quota || (meeting.expiresAt && new Date(meeting.expiresAt).getTime() <= now))) {
+    return <PageFrame><StatusPanel title={tr("Recording unavailable", "录音已不可用")}>
+      <Link className="dm-primary" href="/#upload">{tr("Upload again", "重新上传")}</Link>
+    </StatusPanel></PageFrame>;
+  }
+  if (meeting.quota || meeting.status === "QUOTA_PENDING" || (meeting.transcriptionPaid && searchParams.has("transcription"))) {
+    return <PageFrame><QuotaDialog meeting={meeting} refresh={refresh} /></PageFrame>;
+  }
+
   const composed = meeting.transcript?.editedJson?.meta?.composedHash;
   const minutesOutdated = Boolean(composed && meeting.minutes?.sourceHash && composed !== meeting.minutes.sourceHash);
   const minutesFocus = meeting.minutes?.minutesJson?.meta?.focus;
@@ -352,6 +362,7 @@ export default function MeetingPage() {
         </header>
 
         {loadError && <p className="dm-alert text-sm" role="alert">{tr("Couldn’t refresh this meeting.", "无法刷新会议。")} <button type="button" className="dm-link" onClick={refresh}>{tr("Try again", "重试")}</button></p>}
+        {meeting.prefixMinutes && <p className="dm-alert">{tr("Transcribed from the start (minutes)", "已转写开头部分（分钟）")} · {meeting.prefixMinutes}</p>}
         {paidFlag && !paid && <p className="dm-alert text-sm" role="status">{t("meeting.paymentSucceeded")}</p>}
         {canceledFlag && !paid && <p className="dm-alert text-sm" role="status">{t("meeting.paymentCanceled")}</p>}
         {notice && <p className="dm-alert text-sm" data-tone={notice.error ? "error" : undefined} role={notice.error ? "alert" : "status"}>{notice.text}</p>}

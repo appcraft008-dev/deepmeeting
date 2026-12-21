@@ -149,7 +149,7 @@ export async function processOnce() {
       },
       // Prioritize paid meetings (commercial path). Unpaid backlog must not block paid users.
       orderBy: [{ paidAt: "desc" }, { createdAt: "asc" }],
-      include: { minutes: { select: { minutesJson: true, outputLang: true } } },
+      include: { transcription: true, minutes: { select: { minutesJson: true, outputLang: true } } },
     });
 
     if (!next) return null;
@@ -197,6 +197,7 @@ export async function processOnce() {
 
   const next = claimed as unknown as {
     id: string;
+    transcription: { prefix: boolean; free: number; month: string | null; cents: number | null; paidAt: Date | null } | null;
     audioObjectKey: string;
     audioFilename: string;
     audioHash?: string;
@@ -216,8 +217,18 @@ export async function processOnce() {
     minutes?: { minutesJson: unknown; outputLang: string } | null;
   };
 
+  let clip: string | undefined;
   try {
-    const filePath = path.join(uploadsDir, next.audioObjectKey);
+    let filePath = path.join(uploadsDir, next.audioObjectKey);
+    const allocation = next.transcription;
+    if (allocation && (!allocation.month || (allocation.cents && !allocation.paidAt))) throw new Error("Missing transcription allocation");
+    if (allocation?.prefix) {
+      const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
+      const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: 0, toSec: allocation.free * 60, loudnorm: false });
+      clip = path.join(uploadsDir, crypto.randomUUID() + ".wav");
+      await fs.writeFile(clip, wav);
+      filePath = clip;
+    }
     console.log(`[worker] start meeting=${next.id} file=${next.audioObjectKey}`);
 
     const asrMode = String(process.env.ASR_MODE || "deepgram").toLowerCase();
@@ -988,6 +999,8 @@ export async function processOnce() {
     const msg = e instanceof Error ? e.message : String(e);
     await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error: msg } });
     return true;
+  } finally {
+    if (clip) await fs.unlink(clip).catch(() => undefined);
   }
 }
 

@@ -12,7 +12,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     return new Response(null, { status: 400 });
   }
   const meeting = await prisma.meeting.findUnique({
-    where: { id, userId, archivedAt: null, payStatus: "FREE" },
+    where: { id, userId, archivedAt: null, payStatus: "FREE", NOT: { transcription: { prefix: true } } },
     select: {
       trialState: true, transcript: { select: { rawJson: true, revision: true } },
       user: { select: { proTrial: true } },

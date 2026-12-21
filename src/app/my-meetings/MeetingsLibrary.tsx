@@ -28,6 +28,7 @@ const labels = {
     signIn: "Sign in", browserMeetings: "Meetings on this browser", keepMeetings: "Sign in to find your saved meetings on other devices.",
     syncMeetings: "These recordings were made as a guest. Sync them to find them on your other devices.",
     loadError: "Could not load your meetings.", retry: "Try again", empty: "Your meetings will appear here when you record or upload audio.",
+    quota: "Choose transcription length", pending: "Confirming payment",
     review: "Confirm speakers", archived: "Archived", ready: "Ready", preview: "Preview ready", expired: "Preview expired", processing: "Processing", failed: "Needs attention",
     previewUnavailable: "Preview unavailable", preparing: "Preparing full results",
   },
@@ -36,12 +37,15 @@ const labels = {
     signIn: "登录", browserMeetings: "此浏览器的会议", keepMeetings: "登录后，可在其他设备找回已保存的会议。",
     syncMeetings: "这些录音是在访客模式下创建的。同步到账号后，其他设备也能看到。",
     loadError: "无法加载你的会议。", retry: "重试", empty: "录制或上传音频后，你的会议会显示在这里。",
+    quota: "选择转写范围", pending: "正在确认支付",
     review: "待确认发言人", archived: "已归档", ready: "已完成", preview: "可查看预览", expired: "预览已过期", processing: "正在处理", failed: "处理失败",
     previewUnavailable: "无法预览", preparing: "正在生成完整结果",
   },
 };
 
 function stateOf(meeting: MeetingRow) {
+  if (meeting.status === "QUOTA_REQUIRED") return "quota";
+  if (meeting.status === "QUOTA_PENDING") return "pending";
   if (meeting.status === "SPEAKER_REVIEW") return "review";
   if (meeting.status === "ERROR" || meeting.status === "FAILED") return "failed";
   if (meeting.status === "PREVIEW_EXPIRED") return "expired";

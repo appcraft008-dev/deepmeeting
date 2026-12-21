@@ -1,3 +1,4 @@
+import { currentQuote } from "@/lib/transcriptionQuota";
 import { eligibleForTrial } from "@/lib/proTrial";
 import { previewSegments, type EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import { getPartialTranscript } from "@/lib/partialTranscript";
@@ -164,11 +165,16 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   }
   const grant = saved && briefReady && !meeting.archivedAt
     ? await prisma.proTrial.findUnique({ where: { userId: access.userId! } }) : null;
+  const allocation = saved && meeting.trialState ? await prisma.transcription.findUnique({ where: { meetingId: id } }) : null;
   const safeMeeting = {
+    quota: allocation && meeting.status === "QUOTA_REQUIRED" && expiresAt && expiresAt.getTime() > Date.now() ? await currentQuote(prisma, allocation.userId, allocation.minutes) : null,
+    quotaLanguage: allocation ? access.session?.user?.uiLanguage : undefined,
+    prefixMinutes: allocation?.prefix ? allocation.free : null,
+    transcriptionPaid: !!allocation?.paidAt,
     ...meetingDetails,
     trialState: saved ? meeting.trialState : undefined,
     cancelRevision: saved && meeting.trialState === "RESERVED" ? meeting.minutes?.revision : undefined,
-    trial: grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
+    trial: !allocation?.prefix && grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
       language: access.session?.user?.uiLanguage,
       eligible: eligibleForTrial(meeting.transcript?.rawJson, grant.maxSeconds),
       maxSeconds: grant.maxSeconds, revision: meeting.minutes.revision,
