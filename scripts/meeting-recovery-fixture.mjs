@@ -46,7 +46,11 @@ export async function verifyMeetingRecovery({ origin, guestCookie, meetingId, me
     const requested = await fetch(origin + "/api/auth/otp/request", json({ email, lang: "en" }));
     assert.equal(requested.status, 200);
     const { challenge } = await requested.json();
-    const code = messages.at(-1)?.match(/sign-in code is (\d{6})/i)?.[1];
+    const message = messages.at(-1);
+    assert.ok(message.includes("To: " + email.toLowerCase()));
+    const raw = message.slice(message.indexOf("\n\n") + 2);
+    const body = /Content-Transfer-Encoding: base64/i.test(message) ? Buffer.from(raw, "base64").toString() : raw;
+    const code = body.match(/^\d{6}$/m)?.[0];
     assert.match(code, /^\d{6}$/);
     const verified = await fetch(origin + "/api/auth/otp/verify", json({ email, challenge, code }));
     assert.equal(verified.status, 200);
