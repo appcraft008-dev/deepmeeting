@@ -1,4 +1,4 @@
-import type { Layout } from "./launchExport";
+import { exportLayout, type Layout } from "./launchExport";
 import { Footer, PageNumber, AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import { attendeesDisplayString } from "./attendees";
 import { minutesEmphasis, minutesExportText, parseMinutesBlocks } from "./minutesBlocks";
@@ -25,29 +25,29 @@ function fmtClock(sec: number) {
   return hh > 0 ? `${hh}:${pad2(mm)}:${pad2(ss)}` : `${mm}:${pad2(ss)}`;
 }
 
-function wordDocument(children: Array<Paragraph | Table>, layout?: Layout) {
-  const margin = layout ? Math.round(layout.margin*1440/25.4) : undefined;
+function wordDocument(children: Array<Paragraph | Table>, layout: Layout = exportLayout(new URLSearchParams())) {
+  const margin = Math.round(layout.margin*1440/25.4);
   return new Document({
     styles: {
       default: {
         document: {
           run: {
-            font: { ascii: layout?.font ?? "Arial", hAnsi: layout?.font ?? "Arial", eastAsia: layout?.font === "Times New Roman" ? "SimSun" : "Microsoft YaHei" },
-            size: (layout?.size ?? 11) * 2,
+            font: { ascii: layout.font, hAnsi: layout.font, eastAsia: layout.font === "Times New Roman" ? "SimSun" : "Microsoft YaHei" },
+            size: layout.size * 2,
           },
           paragraph: {
-            spacing: { line: Math.round((layout?.line ?? 1.15) * 240) },
+            spacing: { line: Math.round(layout.line * 240) },
           },
         },
       },
     },
     sections: [{
       children,
-      properties: layout && { page: {
+      properties: { page: {
         size: layout.paper === "Letter" ? { width: 12240, height: 15840 } : { width: 11906, height: 16838 },
         margin: { top: margin, bottom: margin, left: margin, right: margin, footer: 420 },
       } },
-      footers: layout?.pages ? { default: new Footer({ children: [
+      footers: layout.pages ? { default: new Footer({ children: [
         new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT] })] }),
       ] }) } : undefined,
     }],
