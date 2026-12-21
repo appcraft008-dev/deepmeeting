@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
+import copy from "./workspaceCopy.json";
 import { useSyncExternalStore } from "react";
 
 function subscribe(onChange: () => void) {
@@ -12,6 +14,8 @@ function isDark() {
 }
 
 export default function ThemeToggle() {
+  const { locale } = useI18n();
+  const t = copy[locale];
   const dark = useSyncExternalStore(subscribe, isDark, () => false);
 
   function toggle() {
@@ -25,10 +29,10 @@ export default function ThemeToggle() {
     <button
       onClick={toggle}
       className="dm-button px-2 text-xs"
-      aria-label={dark ? "Switch to light" : "Switch to dark"}
+      aria-label={t["common.appearance"] + " · " + (dark ? t["common.light"] : t["common.dark"])}
       type="button"
     >
-      {dark ? "Light mode" : "Dark mode"}
+      {dark ? t["common.light"] : t["common.dark"]}
     </button>
   );
 }

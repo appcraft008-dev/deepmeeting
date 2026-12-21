@@ -1,10 +1,12 @@
+import { processingFailed } from "../lib/meetingSettlement";
+import { completeTrialMinutes } from "../lib/proTrial";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../generated/prisma/client";
 import { prisma } from "../lib/db";
 import { attendeesDisplayString, parseAttendees } from "../lib/attendees";
 import { composeTranscriptView } from "../lib/composeTranscriptView";
 import { hasFullResults } from "../lib/meetingPayments";
-import { businessMinutesTemplateVersion, generateMinutes } from "../lib/minutesGenerate";
+import { businessMinutesTemplateVersion, generateBrief, generateMinutes } from "../lib/minutesGenerate";
 import { defaultMinutesLanguage } from "../lib/minutesModes";
 import { computeMinutesSourceHash } from "../lib/minutesLLM";
 import { reviewSpeakers } from "../lib/speakerReview";
@@ -14,9 +16,10 @@ import { pickEditableSegments, previewSegments } from "../lib/transcriptSegments
 export async function finishMeeting(id: string, resumed = false) {
   const meeting = await prisma.meeting.findUnique({
     where: { id },
-    include: { transcript: true, minutes: { select: { outputLang: true } }, user: { select: { speakerMode: true } } },
+    include: { transcript: true, minutes: { select: { outputLang: true, revision: true, briefText: true } }, user: { select: { speakerMode: true } } },
   });
   if (!meeting?.transcript) throw new Error("Missing transcript");
+  if (resumed && meeting.status !== "GENERATING") return;
   const tr = meeting.transcript;
   const raw = tr.rawJson as { preview?: boolean; durationSec?: number; previewSec?: number; segments?: unknown };
   const edited = (tr.editedJson ?? {}) as Prisma.JsonObject;
@@ -45,7 +48,10 @@ export async function finishMeeting(id: string, resumed = false) {
 
   const status = resumed || meeting.user ? "GENERATING" : "SUMMARIZING";
   if (!resumed) await prisma.meeting.update({ where: { id }, data: { status } });
-  const active = { id, status };
+  const reserved = meeting.trialState === "RESERVED";
+  const active = { id, status, ...(reserved && {
+    trialState: "RESERVED", minutes: { revision: meeting.minutes?.revision },
+  }) };
   try {
     if (!preview && !hasFullResults(meeting.payStatus)) throw new Error("Full results unavailable");
     const view = await composeTranscriptView(id);
@@ -53,15 +59,27 @@ export async function finishMeeting(id: string, resumed = false) {
       ? view.segments : pickEditableSegments(edited, raw);
     if (!segments.length) throw new Error("No usable transcript");
     const outputLang = meeting.minutes?.outputLang || defaultMinutesLanguage;
+    const words = view.wordPatches.flatMap(patch => patch.words);
+    if (meeting.trialState && !reserved && meeting.trialState !== "USED") {
+      const briefText = await generateBrief(segments, words);
+      if (!briefText) throw new Error("Empty summary");
+      const data = { outputLang, minutesText: "", briefText, sourceHash: computeMinutesSourceHash(segments) };
+      await prisma.meeting.update({
+        where: { ...active, trialState: meeting.trialState },
+        data: { status: "BRIEF_READY", error: null, minutes: { upsert: { create: data, update: data } } },
+      });
+      return;
+    }
     const { minutesText, briefText } = await generateMinutes({
       title: meeting.title, meetingAtIso: meeting.meetingAt.toISOString(),
       attendees: attendeesDisplayString(meeting.attendees), location: meeting.location,
       background: meeting.meetingBackground, segments, outputLang,
-      words: view.wordPatches.flatMap(patch => patch.words), durationSec: raw.durationSec,
+      words, durationSec: raw.durationSec,
       includeBrief: !!meeting.user,
     });
+    if (reserved && !completeTrialMinutes(minutesText)) throw new Error("Incomplete minutes");
     const data = {
-      outputLang, minutesText, briefText,
+      outputLang, minutesText, briefText: briefText ?? (reserved ? meeting.minutes?.briefText : null),
       sourceHash: computeMinutesSourceHash(segments),
       minutesJson: preview ? { preview: true, businessTemplateVersion: businessMinutesTemplateVersion } : Prisma.DbNull,
     };
@@ -70,11 +88,23 @@ export async function finishMeeting(id: string, resumed = false) {
       prisma.meeting.update({ where: active, data: preview ? {
         status: "PREVIEW_DONE", previewUsedAt: meeting.previewUsedAt ?? now,
         previewExpiresAt: new Date(now.getTime() + 15 * 60_000), error: null,
-      } : { status: "DONE", error: null } }),
+      } : { status: "DONE", error: null, ...(reserved && { trialState: "USED" }) } }),
+      ...(reserved ? [prisma.proTrial.update({
+        where: { userId: meeting.userId!, meetingId: id, usedAt: null }, data: { usedAt: now },
+      })] : []),
       prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: { ...data, revision: { increment: 1 } } }),
     ]);
   } catch (error) {
+    if (reserved) {
+      await prisma.$transaction(async tx => {
+        const failed = await tx.meeting.updateMany({ where: active, data: { status: "BRIEF_READY", trialState: "FAILED" } });
+        if (failed.count) await tx.proTrial.updateMany({
+          where: { userId: meeting.userId!, meetingId: id, usedAt: null }, data: { meetingId: null },
+        });
+      });
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
-    await prisma.meeting.updateMany({ where: active, data: { status: "ERROR", error: "minutes generation failed: " + message } });
+    await processingFailed(id, "minutes generation failed: " + message);
   }
 }

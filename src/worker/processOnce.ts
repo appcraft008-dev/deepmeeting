@@ -1,7 +1,9 @@
+import { processingFailed, processRefund } from "../lib/meetingSettlement";
 import "../lib/env";
+import { dailyPreviewLimit, previewDay } from "../lib/accountUsage";
 import { finishMeeting } from "./meetingResults";
 import { getPartialTranscript, partialMinutesFailure, partialMinutesProcessing, partialMinutesRequested } from "../lib/partialTranscript";
-import { fullMeetingStatuses, hasFullResults } from "../lib/meetingPayments";
+import { fullMeetingStatuses, hasFullResults, previewDurationSeconds } from "../lib/meetingPayments";
 import fs from "node:fs/promises";
 import { prisma } from "../lib/db";
 import path from "node:path";
@@ -18,6 +20,7 @@ const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
 
 export async function processOnce() {
+  if (await processRefund()) return true;
   if (await deliverNextMeetingEmail()) return true;
 
   // Lightweight maintenance: enforce preview TTL/quota by deleting unpaid audio ASAP.
@@ -149,7 +152,7 @@ export async function processOnce() {
       },
       // Prioritize paid meetings (commercial path). Unpaid backlog must not block paid users.
       orderBy: [{ paidAt: "desc" }, { createdAt: "asc" }],
-      include: { minutes: { select: { minutesJson: true, outputLang: true } } },
+      include: { transcription: true, minutes: { select: { minutesJson: true, outputLang: true } } },
     });
 
     if (!next) return null;
@@ -197,6 +200,7 @@ export async function processOnce() {
 
   const next = claimed as unknown as {
     id: string;
+    transcription: { prefix: boolean; free: number; month: string | null; cents: number | null; paidAt: Date | null } | null;
     audioObjectKey: string;
     audioFilename: string;
     audioHash?: string;
@@ -216,8 +220,18 @@ export async function processOnce() {
     minutes?: { minutesJson: unknown; outputLang: string } | null;
   };
 
+  let clip: string | undefined;
   try {
-    const filePath = path.join(uploadsDir, next.audioObjectKey);
+    let filePath = path.join(uploadsDir, next.audioObjectKey);
+    const allocation = next.transcription;
+    if (allocation && (!allocation.month || (allocation.cents && !allocation.paidAt))) throw new Error("Missing transcription allocation");
+    if (allocation?.prefix) {
+      const { ffmpegSliceToWavBuffer } = await import("../lib/audioSlice");
+      const wav = await ffmpegSliceToWavBuffer({ inputPath: filePath, fromSec: 0, toSec: allocation.free * 60, loudnorm: false });
+      clip = path.join(uploadsDir, crypto.randomUUID() + ".wav");
+      await fs.writeFile(clip, wav);
+      filePath = clip;
+    }
     console.log(`[worker] start meeting=${next.id} file=${next.audioObjectKey}`);
 
     const asrMode = String(process.env.ASR_MODE || "deepgram").toLowerCase();
@@ -252,26 +266,22 @@ export async function processOnce() {
       if (dur > maxAudioSec) throw new Error(`${provider} refused: audio too long ${dur.toFixed(1)}s > ${maxAudioSec}s`);
 
       // Unpaid jobs generate both outputs from the preview audio only.
-      const previewSec = Number(process.env.PREVIEW_TRANSCRIPT_SEC || 300);
+      const previewSec = previewDurationSeconds();
 
       // Enforce daily preview quota (3/day) per identity.
       // (Auth not fully rolled out yet, but we already support userId on meetings.)
       if (!fullAccess) {
         const userId = next.userId || "";
         const guestId = next.guestId || "";
-        const now = new Date();
-        const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
-        const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
-
         const whereIdentity = userId ? ({ userId } as const) : guestId ? ({ guestId, userId: null } as const) : null;
         if (whereIdentity) {
           const used = await prisma.meeting.count({
             where: {
               ...whereIdentity,
-              previewUsedAt: { gte: start, lt: end },
+              previewUsedAt: previewDay(new Date()),
             },
           });
-          if (used >= 3) {
+          if (used >= dailyPreviewLimit) {
             await prisma.meeting.update({
               where: { id: next.id },
               data: {
@@ -491,7 +501,7 @@ export async function processOnce() {
       const quality = validateTranscriptCompleteness({ durationSec: targetDur, segments: mergedSegs });
       if (!quality.ok && (fullAccess || mergedSegs.length === 0)) {
         const error = `transcript quality gate failed: ${quality.reason}`;
-        await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error } });
+        await processingFailed(next.id, error);
         console.error(`[worker] ${error}`, quality.metrics);
         return true;
       }
@@ -975,7 +985,7 @@ export async function processOnce() {
     const quality = validateTranscriptCompleteness({ durationSec: audioDurationSec, segments: qualitySegments });
     if (!quality.ok) {
       const error = `transcript quality gate failed: ${quality.reason}`;
-      await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error } });
+      await processingFailed(next.id, error);
       console.error(`[worker] ${error}`, quality.metrics);
       return true;
     }
@@ -986,8 +996,10 @@ export async function processOnce() {
     return true;
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
-    await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error: msg } });
+    await processingFailed(next.id, msg);
     return true;
+  } finally {
+    if (clip) await fs.unlink(clip).catch(() => undefined);
   }
 }
 

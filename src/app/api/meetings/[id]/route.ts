@@ -1,3 +1,6 @@
+import { currentQuote } from "@/lib/transcriptionQuota";
+import { eligibleForTrial } from "@/lib/proTrial";
+import { confirmCheckout } from "@/lib/meetingCheckout";
 import { previewSegments, type EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import { getPartialTranscript } from "@/lib/partialTranscript";
 import { hasFullResults, meetingAudioExpiresAt, meetingPaymentsEnabled } from "@/lib/meetingPayments";
@@ -28,7 +31,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // When user returns from Stripe with ?paid=1 but webhook forwarding is down,
   // verify the Checkout Session and mark PAID.
   const paidFlag = req.nextUrl.searchParams.get("paid") === "1";
-  if (paidFlag && !hasFullResults(meeting.payStatus) && meeting.stripeSessionId) {
+  if (paidFlag && meeting.payStatus === "UNPAID" && meeting.stripeSessionId) {
     try {
       const { default: Stripe } = await import("stripe");
       const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -37,13 +40,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       const stripe = new Stripe(stripeKey);
       const session = await stripe.checkout.sessions.retrieve(meeting.stripeSessionId);
 
-      if (session.payment_status === "paid") {
-        const paidAt = session.created ? new Date(session.created * 1000) : new Date();
-        await prisma.meeting.update({
-          where: { id: meeting.id },
-          data: { payStatus: "PAID", paidAt },
-        });
-
+      if (session.id === meeting.stripeSessionId && session.payment_status === "paid") {
+        await confirmCheckout(session, id);
         // Re-fetch after update so response includes unlocked content.
         meeting = await prisma.meeting.findUnique({
           where: { id },
@@ -73,7 +71,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // Unpaid users can see preview transcript when available.
   const canShowPreview = !unlocked && meeting.status === "PREVIEW_DONE";
   const partialTranscript = getPartialTranscript(meeting);
-  let transcriptView = (unlocked && meeting.status === "DONE") || canShowPreview || partialTranscript ? meeting.transcript : null;
+  const briefReady = unlocked && meeting.status === "BRIEF_READY";
+  let transcriptView = briefReady || (unlocked && meeting.status === "DONE") || canShowPreview || partialTranscript ? meeting.transcript : null;
   if (transcriptView) {
     try {
       const { composeTranscriptView } = await import("@/lib/composeTranscriptView");
@@ -160,8 +159,31 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const doc = meeting.minutes.minutesJson as { meta?: Record<string, unknown> };
     if (doc.meta) delete doc.meta.previousText;
   }
+  const grant = saved && briefReady && !meeting.archivedAt
+    ? await prisma.proTrial.findUnique({ where: { userId: access.userId! } }) : null;
+  const allocation = saved && meeting.trialState ? await prisma.transcription.findUnique({ where: { meetingId: id } }) : null;
+  const refund = saved && meeting.status === "FAILED" ? await prisma.meetingRefund.findUnique({
+    where: { meetingId: id }, select: { state: true, cents: true },
+  }) : null;
   const safeMeeting = {
+    settlement: saved && meeting.status === "FAILED" ? {
+      free: allocation?.free, released: allocation?.releasedAt, cents: refund?.cents, refund: refund?.state,
+      language: access.session?.user?.uiLanguage,
+    } : null,
+    quota: allocation && meeting.status === "QUOTA_REQUIRED" && expiresAt && expiresAt.getTime() > Date.now() ? await currentQuote(prisma, allocation.userId, allocation.minutes) : null,
+    quotaLanguage: allocation ? access.session?.user?.uiLanguage : undefined,
+    prefixMinutes: allocation?.prefix ? allocation.free : null,
+    transcriptionPaid: !!allocation?.paidAt,
+    batch: !!allocation?.batchId,
     ...meetingDetails,
+    trialState: saved ? meeting.trialState : undefined,
+    cancelRevision: saved && meeting.trialState === "RESERVED" ? meeting.minutes?.revision : undefined,
+    trial: !allocation?.prefix && grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
+      language: access.session?.user?.uiLanguage,
+      eligible: eligibleForTrial(meeting.transcript?.rawJson, grant.maxSeconds),
+      maxSeconds: grant.maxSeconds, revision: meeting.minutes.revision,
+    } : null,
+    stripeSessionId: undefined,
     favorite: saved && meeting.favorite,
     canSave,
     speakerReview: access.userId && access.userId === meeting.userId &&
@@ -169,7 +191,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         token: meeting.transcript.reviewToken,
         rows: (meeting.transcript.editedJson as { speakerDraft?: unknown })?.speakerDraft,
       } : null,
-    briefText: !previewExpired && ((unlocked && meeting.status === "DONE" && !isPreviewMinutes) ||
+    briefText: !previewExpired && (briefReady || (unlocked && meeting.status === "DONE" && !isPreviewMinutes) ||
       (canShowPreview && isPreviewMinutes)) ? meeting.minutes?.briefText : null,
     saved,
     signedIn: !!access.userId && !!access.email,

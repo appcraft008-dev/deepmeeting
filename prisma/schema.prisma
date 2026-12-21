@@ -47,6 +47,9 @@ model Meeting {
   deliveryNextAt DateTime?
 
   // Preview anti-abuse + TTL
+  refund           MeetingRefund?
+  transcription    Transcription?
+  trialState       String?
   previewUsedAt    DateTime?
   previewExpiresAt DateTime?
 
@@ -62,6 +65,7 @@ model Meeting {
   stripeSessionId String?
   paidAt          DateTime?
 
+  checkouts MeetingCheckout[]
   shares MeetingShare[]
   privateNotes PrivateNote[]
   transcript Transcript?
@@ -74,7 +78,23 @@ model Meeting {
   @@index([deliveryStatus, deliveryNextAt])
 }
 
+model MeetingCheckout {
+  failures    Int       @default(0)
+  sessionId   String    @id
+  meetingId   String
+  meeting     Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  euroCents   Int?
+  confirmedAt DateTime?
+  failedAt    DateTime?
+
+  @@index([meetingId])
+}
+
 model MeetingShare {
+  publicRead Boolean @default(false)
+  audio      Boolean @default(false)
+  download   Boolean @default(false)
+  transcript String?
   id        String    @id @default(uuid())
   meetingId String
   meeting   Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
@@ -197,13 +217,24 @@ model User {
   email         String?   @unique
   uiLanguage    String?
   speakerMode   String    @default("exceptions")
+  proTrial      ProTrial?
   emailVerified DateTime?
   image         String?
 
+  quota TranscriptionQuota?
   accounts Account[]
   sessions Session[]
   meetings Meeting[]
   privateNotes PrivateNote[]
+}
+
+// Only explicitly enrolled accounts have a grant. No automatic signup entitlement.
+model ProTrial {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  maxSeconds Int
+  meetingId  String?  @unique
+  usedAt     DateTime?
 }
 
 model Account {
@@ -251,4 +282,41 @@ model EmailLoginCode {
   windowStartedAt DateTime
   sends           Int
   attempts        Int
+}
+
+model TranscriptionQuota {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  monthlyMinutes Int
+  centsPerMinute Int?
+}
+
+model Transcription {
+  meetingId String @id
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId String
+  minutes Int
+  month String?
+  free Int @default(0)
+  prefix Boolean @default(false)
+  cents Int?
+  attempt String? @unique
+  sessionId String? @unique
+  paidAt DateTime?
+  batchId String?
+  failures Int @default(0)
+  releasedAt DateTime?
+  @@index([batchId])
+  @@index([userId, month])
+}
+
+model MeetingRefund {
+  meetingId String @id
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  sessionId String
+  cents Int
+  refundId String? @unique
+  state String
+  createdAt DateTime @default(now())
+  nextAttempt DateTime @default(now())
 }

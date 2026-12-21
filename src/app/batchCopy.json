@@ -1,0 +1,145 @@
+{
+  "zh-CN": {
+    "all": "全选",
+    "skip": "未勾选的文件不会上传或收费。",
+    "retry": "重试失败项",
+    "restored": "已恢复免费分钟",
+    "QUEUED": "等待提交退款",
+    "PENDING": "原路退款处理中",
+    "REVIEW": "退款需核查",
+    "remove": "移除",
+    "review": "请重新核对时长和费用"
+  },
+  "zh-Hant": {
+    "all": "全選",
+    "skip": "未勾選的檔案不會上傳或收費。",
+    "retry": "重試失敗項目",
+    "restored": "已恢復免費分鐘",
+    "QUEUED": "等待提交退款",
+    "PENDING": "原路退款處理中",
+    "REVIEW": "退款需核查",
+    "remove": "移除",
+    "review": "請重新核對時長和費用"
+  },
+  "en": {
+    "all": "Select all",
+    "skip": "Unchecked files won’t be uploaded or charged.",
+    "retry": "Retry failed files",
+    "restored": "Free minutes restored",
+    "QUEUED": "Refund awaiting submission",
+    "PENDING": "Refund in progress",
+    "REVIEW": "Refund needs review",
+    "remove": "Remove",
+    "review": "Review the updated duration and cost"
+  },
+  "de": {
+    "all": "Alle auswählen",
+    "skip": "Nicht ausgewählte Dateien werden weder hochgeladen noch berechnet.",
+    "retry": "Fehlgeschlagene erneut versuchen",
+    "restored": "Freiminuten wiederhergestellt",
+    "QUEUED": "Erstattung ausstehend",
+    "PENDING": "Erstattung läuft",
+    "REVIEW": "Erstattung prüfen",
+    "remove": "Entfernen",
+    "review": "Dauer und Kosten erneut prüfen"
+  },
+  "fr": {
+    "all": "Tout sélectionner",
+    "skip": "Les fichiers décochés ne seront ni envoyés ni facturés.",
+    "retry": "Réessayer les échecs",
+    "restored": "Minutes gratuites rétablies",
+    "QUEUED": "Remboursement à soumettre",
+    "PENDING": "Remboursement en cours",
+    "REVIEW": "Remboursement à vérifier",
+    "remove": "Retirer",
+    "review": "Vérifiez la durée et les frais"
+  },
+  "es": {
+    "all": "Seleccionar todo",
+    "skip": "Los archivos no marcados no se subirán ni se cobrarán.",
+    "retry": "Reintentar fallidos",
+    "restored": "Minutos gratuitos devueltos",
+    "QUEUED": "Reembolso por solicitar",
+    "PENDING": "Reembolso en curso",
+    "REVIEW": "Revisar reembolso",
+    "remove": "Quitar",
+    "review": "Revisa la duración y el coste"
+  },
+  "it": {
+    "all": "Seleziona tutto",
+    "skip": "I file non selezionati non saranno caricati né addebitati.",
+    "retry": "Riprova i file non riusciti",
+    "restored": "Minuti gratuiti ripristinati",
+    "QUEUED": "Rimborso da inviare",
+    "PENDING": "Rimborso in corso",
+    "REVIEW": "Rimborso da verificare",
+    "remove": "Rimuovi",
+    "review": "Verifica durata e costo"
+  },
+  "pt-BR": {
+    "all": "Selecionar tudo",
+    "skip": "Arquivos desmarcados não serão enviados nem cobrados.",
+    "retry": "Repetir falhas",
+    "restored": "Minutos grátis restaurados",
+    "QUEUED": "Reembolso a solicitar",
+    "PENDING": "Reembolso em andamento",
+    "REVIEW": "Verificar reembolso",
+    "remove": "Remover",
+    "review": "Confira a duração e o custo"
+  },
+  "pl": {
+    "all": "Zaznacz wszystko",
+    "skip": "Niezaznaczone pliki nie zostaną przesłane ani naliczone.",
+    "retry": "Ponów nieudane",
+    "restored": "Przywrócono darmowe minuty",
+    "QUEUED": "Zwrot oczekuje na zlecenie",
+    "PENDING": "Zwrot w toku",
+    "REVIEW": "Sprawdź zwrot",
+    "remove": "Usuń",
+    "review": "Sprawdź czas i koszt"
+  },
+  "ru": {
+    "all": "Выбрать все",
+    "skip": "Невыбранные файлы не загружаются и не оплачиваются.",
+    "retry": "Повторить неудачные",
+    "restored": "Бесплатные минуты восстановлены",
+    "QUEUED": "Возврат ожидает отправки",
+    "PENDING": "Возврат в обработке",
+    "REVIEW": "Проверьте возврат",
+    "remove": "Удалить",
+    "review": "Проверьте длительность и цену"
+  },
+  "el": {
+    "all": "Επιλογή όλων",
+    "skip": "Τα μη επιλεγμένα αρχεία δεν θα ανέβουν ούτε θα χρεωθούν.",
+    "retry": "Επανάληψη αποτυχημένων",
+    "restored": "Επιστροφή δωρεάν λεπτών",
+    "QUEUED": "Εκκρεμεί αίτημα επιστροφής",
+    "PENDING": "Επιστροφή σε εξέλιξη",
+    "REVIEW": "Έλεγχος επιστροφής",
+    "remove": "Αφαίρεση",
+    "review": "Ελέγξτε διάρκεια και κόστος"
+  },
+  "ja": {
+    "all": "すべて選択",
+    "skip": "未選択のファイルはアップロードも課金もされません。",
+    "retry": "失敗した項目を再試行",
+    "restored": "無料時間を復元しました",
+    "QUEUED": "返金申請待ち",
+    "PENDING": "返金処理中",
+    "REVIEW": "返金の確認が必要です",
+    "remove": "削除",
+    "review": "時間と料金を再確認してください"
+  },
+  "ko": {
+    "all": "모두 선택",
+    "skip": "선택하지 않은 파일은 업로드되거나 청구되지 않습니다.",
+    "retry": "실패 항목 다시 시도",
+    "restored": "무료 시간 복구 완료",
+    "QUEUED": "환불 신청 대기",
+    "PENDING": "환불 처리 중",
+    "REVIEW": "환불 확인 필요",
+    "remove": "삭제",
+    "review": "시간과 요금을 다시 확인하세요"
+  }
+}

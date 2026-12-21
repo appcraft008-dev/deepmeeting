@@ -6,6 +6,11 @@ import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { languages, systemLanguage, type Language } from "@/lib/workspaceLanguage";
+import quotaCopy from "./quotaCopy.json";
+import BatchUpload from "./BatchUpload";
+import type { Balance } from "@/lib/batch";
+import AccountUsage from "./AccountUsage";
+import { chapters, clips, sampleTitle } from "@/lib/sampleMeeting";
 import copy from "./workspaceCopy.json";
 import { sampleRate } from "@/lib/localRecording";
 import { clock, useRecorder } from "./LocalRecorder";
@@ -21,17 +26,11 @@ type Props = {
   cancel: () => void; retry: (() => void) | null;
 };
 
-const clips = [
-  ["06:32", "陈远", "那就定下来吧，开始录音和上传文件并排放在首页上面。会前和会后都能少点一次。"],
-  ["14:20", "发言人 3", "最近内容就留名称、时长和日期吧。我们只在处理或者出错的时候给状态，完整列表放资料库。"],
-  ["31:05", "林楠", "新版工作台的设计稿我来出，周五之前发给大家。"],
-];
-const sampleTitle = "产品设计周会 · 工作台改版";
-const complete = (item: Item) => ["DONE", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(item.status);
+const complete = (item: Item) => ["QUOTA_REQUIRED", "DONE", "BRIEF_READY", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(item.status);
 
 function statusText(item: Item, t: typeof copy.en) {
   switch (item.status) {
-    case "DONE": case "PREVIEW_DONE": return "";
+    case "DONE": case "BRIEF_READY": case "PREVIEW_DONE": return "";
     case "ERROR": case "FAILED": return t.failed;
     case "PREVIEW_EXPIRED": case "PREVIEW_LIMIT": return t.unavailable;
     case "SPEAKER_REVIEW": return t["library.review"];
@@ -44,7 +43,9 @@ function statusText(item: Item, t: typeof copy.en) {
 export default function Workspace(props: Props) {
   const { user, uploadView, uploading } = props;
   const recorder = useRecorder();
-  const busy = props.busy || recorder.busy;
+  const [batch,setBatch] = useState<Balance | null>(null);
+  const [batchBusy,setBatchBusy] = useState(false);
+  const busy = batchBusy || props.busy || recorder.busy;
   const { setLang } = useI18n();
   const [speakerMode, setSpeakerMode] = useState(user.speakerMode || "exceptions");
   const [language, setLanguage] = useState(user.uiLanguage || "system");
@@ -54,6 +55,7 @@ export default function Workspace(props: Props) {
   const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "system");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [trialSeconds, setTrialSeconds] = useState<number | null>(null);
   const [items, setItems] = useState<Item[]>();
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -62,7 +64,7 @@ export default function Workspace(props: Props) {
     item.details.title.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)));
   const hideKey = "dm.sample.hidden." + user.id;
   const [hidden, setHidden] = useState(() => localStorage.getItem(hideKey) === "1");
-  const [panel, setPanel] = useState<"menu" | "account" | "settings" | "sample" | "rules" | "create">();
+  const [panel, setPanel] = useState<"menu" | "account" | "usage" | "settings" | "sample" | "rules" | "create" | undefined>(() => new URLSearchParams(location.search).has("usage") ? "usage" : undefined);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
     if (panel !== "settings" || !navigator.mediaDevices) return;
@@ -104,9 +106,11 @@ export default function Workspace(props: Props) {
       try {
         const res = await fetch("/api/meetings?workspace=" + encodeURIComponent(user.id), { signal: controller.signal, cache: "no-store" });
         if (!res.ok) throw new Error();
-        const data: { meetings: Item[] } = await res.json();
+        const data: { batch: Balance | null; meetings: Item[]; trialSeconds: number | null } = await res.json();
         if (controller.signal.aborted) return;
+        setBatch(data.batch);
         setItems(data.meetings);
+        setTrialSeconds(data.trialSeconds);
         setLoadError(false);
         if (data.meetings.some(item => !complete(item) && !["SPEAKER_REVIEW", "ERROR", "FAILED", "PREVIEW_LIMIT"].includes(item.status))) {
           timer = window.setTimeout(refresh, 4000);
@@ -151,7 +155,7 @@ export default function Workspace(props: Props) {
       if (!response.ok) throw new Error();
       if (key === "speakerMode") return setSpeakerMode(value);
       setLanguage(value);
-      setLang((value === "system" ? device : value).startsWith("zh") ? "zh" : "en");
+      setLang(value === "system" ? device : systemLanguage(value));
     } catch {
       setSaveError(true);
     } finally {
@@ -194,7 +198,7 @@ export default function Workspace(props: Props) {
       <header>
         <button className={s.menu} aria-label={t["common.more"]} onClick={() => setPanel("menu")}>☰</button>
         <h1>{t["common.home"]}</h1>
-        {first && <button className={s.link} onClick={() => setPanel("rules")}>{t["trial.rules"]}</button>}
+        {(first || trialSeconds) && <button className={s.link} onClick={() => setPanel("rules")}>{trialSeconds ? "🎁 " + t["trial.homeHint"] : t["trial.rules"]}</button>}
         <input type="search" aria-label={t["common.search"]} placeholder={t["common.search"]} value={search} onChange={e => setSearch(e.target.value)} />
       </header>
       {actions}
@@ -213,7 +217,7 @@ export default function Workspace(props: Props) {
       {loadError && <p role="alert">{t.unavailable} <button className={s.link} onClick={() => setReload(reload + 1)}>{t["capture.retry"]}</button></p>}
       {!items && !loadError && <p role="status">…</p>}
       {matches?.slice(0, 10).map(item => <Link className={s.item} href={"/meetings/" + item.id} key={item.id}>
-        <strong>{item.title}</strong><span>{statusText(item, t)}</span>
+        <strong>{item.title}</strong><span>{item.status === "QUOTA_REQUIRED" ? quotaCopy[locale].choose : item.status === "QUOTA_PENDING" ? quotaCopy[locale].pending : statusText(item, t)}</span>
         <small>{item.durationMinutes ? new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(item.durationMinutes) : "—"}</small>
         <time>{new Date(item.createdAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time>
       </Link>)}
@@ -226,10 +230,12 @@ export default function Workspace(props: Props) {
       </section>}
       {!loadError && !example && !local.length && matches?.length === 0 && <p>{search.trim() ? t["common.empty"] : t["library.empty"]}</p>}
     </main>
-    <dialog ref={upload} aria-label={t["common.upload"]} onCancel={e => { if (uploading) e.preventDefault(); }}
+    <dialog ref={upload} aria-label={t["common.upload"]} onCancel={e => { if (uploading || batchBusy) e.preventDefault(); }}
       onClose={() => { if (location.hash === "#upload") location.hash = ""; }}>
       <header><h2>{t["common.upload"]}</h2><button className={s.link} onClick={() => setPanel("account")}>{languages[locale]}</button>
-        <button disabled={uploading} aria-label={t["common.close"]} onClick={() => upload.current?.close()}>×</button></header>
+        <button disabled={uploading || batchBusy} aria-label={t["common.close"]} onClick={() => upload.current?.close()}>×</button></header>
+      {batch && !uploading ? <BatchUpload initial={batch} owner={user.id} locale={locale} single={props.selectFile}
+        accept={props.uploadAccept} onBusy={setBatchBusy}/> : <>
       <button className={s.drop} disabled={busy} onClick={() => file.current?.click()} onDragOver={e => e.preventDefault()}
         onDrop={e => {
           e.preventDefault();
@@ -242,6 +248,7 @@ export default function Workspace(props: Props) {
         if (selected) { setMultiple(false); props.selectFile(selected); }
       }}/>
       {multiple && <p role="alert">{t.single}</p>}
+      </>}
       {props.filename && <p>{props.filename}</p>}
       {uploading && <><p role="status">{t["capture.uploading"]} {props.progress}%</p>
         <progress value={props.progress} max={100}/><button onClick={props.cancel}>{t["capture.cancel"]}</button></>}
@@ -249,10 +256,11 @@ export default function Workspace(props: Props) {
       {props.retry && <button className={s.primary} onClick={props.retry}>{t["capture.retry"]}</button>}
     </dialog>
     <dialog ref={modal} aria-label={t["common.more"]} onClose={() => { player.current?.pause(); setPanel(undefined); }}>
-      <header><h2>{panel === "sample" ? sampleTitle : panel === "settings" ? t.general : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
+      <header><h2>{panel === "usage" ? t["usage.title"] : panel === "sample" ? sampleTitle : panel === "settings" ? t.general : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
         <button aria-label={t["common.close"]} onClick={() => modal.current?.close()}>×</button></header>
       {panel === "menu" && <nav>{nav}</nav>}
       {panel === "create" && actions}
+      {panel === "usage" && <AccountUsage owner={user.id} locale={locale} />}
       {(panel === "account" || panel === "settings") && <>
         <label>{t.language}<select value={language} disabled={saving} onChange={e => void changePreference("language", e.target.value)}>
           <option value="system">{t["common.system"]} · {languages[device]}</option>
@@ -278,18 +286,18 @@ export default function Workspace(props: Props) {
         </label>}
         {panel === "account" && <nav>
           <button onClick={() => setPanel("settings")}>{t.settings}</button>
+          <button onClick={() => setPanel("usage")}>{t["usage.title"]}</button>
           <button onClick={() => setPanel("sample")}>{t["library.open"]}</button>
           {!busy && !uploadView && <button onClick={() => signOut({ callbackUrl: "/" })}>{t.signOut}</button>}
         </nav>}
       </>}
-      {panel === "rules" && <p>{t["library.free"]} {t.rules} {props.price}</p>}
+      {panel === "rules" && <p>{t["library.free"]} {trialSeconds ? t["trial.homeHint"] + " (≤ " + new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(trialSeconds / 60) + "). " + t["options.trialUse"] : t.rules} {props.price}</p>}
       {panel === "sample" && <section lang="zh-CN">
         <h2>{t["meeting.minutes"]}</h2>
-        <p>一、基本信息　产品设计周会，线上，陈远、林楠等</p>
-        <p>二、会议背景　让新用户更快找到创建入口。</p>
-        <p>三、关键议题　首页入口和最近内容的字段。</p>
-        <p>四、决策　录音与上传并排，列表保留名称、时长和日期。</p>
-        <p>五、行动事项　林楠周五前提交新版设计稿。［31:05］</p>
+        {chapters.map(({ title, body, sources }) => <p key={title}>{title}　{body}
+          {sources.map(i => <button key={i} className={s.link} onClick={() => listen(i)}>［{clips[i][0]}］</button>)}
+        </p>)}
+        <a className={s.link} href="/sample/minutes.docx" download>↓ Word (.docx)</a>
         <h2>{t["meeting.transcript"]}</h2>
         {clips.map(([time, speaker, text], index) => <p key={time}><button className={s.link} onClick={() => listen(index)}>▷ {time}</button> {speaker}　{text}</p>)}
         <small>示例音频由语音合成 · {clips[clip][0]}</small>

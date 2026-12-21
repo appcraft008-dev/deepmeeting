@@ -1,5 +1,6 @@
 "use client";
 
+import { systemLanguage, type Language } from "./workspaceLanguage";
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 export type UILang = "en" | "zh";
@@ -66,7 +67,8 @@ function translate(key: string, lang: UILang): string {
 
 type I18nCtx = {
   lang: UILang;
-  setLang: (l: UILang) => void;
+  locale: Language;
+  setLang: (l: Language | UILang) => void;
   t: (key: string) => string;
 };
 
@@ -77,11 +79,14 @@ export function I18nProvider({
   initialLang = "en",
 }: {
   children: React.ReactNode;
-  initialLang?: UILang;
+  initialLang?: Language;
 }) {
   // IMPORTANT: keep initial render deterministic across SSR/CSR to avoid hydration mismatch.
   // We rely on server-provided cookie value (via RootLayout) to seed initialLang.
-  const [lang, setLangState] = useState<UILang>(initialLang);
+  const [locale, setLangState] = useState<Language>(initialLang);
+  const lang = locale.startsWith("zh") ? "zh" : "en";
+
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
 
   // One-time migration: if user had only localStorage before we moved to cookie,
   // copy it to cookie after mount (so next SSR picks it up).
@@ -96,14 +101,14 @@ export function I18nProvider({
       document.cookie = `ui.lang=${saved}; Path=/; Max-Age=31536000; SameSite=Lax`;
 
       // Avoid setState directly in effect body to satisfy react-hooks/set-state-in-effect.
-      setTimeout(() => setLangState(saved), 0);
+      setTimeout(() => setLangState(systemLanguage(saved)), 0);
     } catch {
       // ignore
     }
   }, []);
 
-  const setLang = (l: UILang) => {
-    setLangState(l);
+  const setLang = (l: Language | UILang) => {
+    setLangState(systemLanguage(l));
 
     // Persist in both cookie (SSR-readable) + localStorage (client convenience).
     try {
@@ -119,7 +124,7 @@ export function I18nProvider({
     }
   };
 
-  const value = useMemo<I18nCtx>(() => ({ lang, setLang, t: (k) => translate(k, lang) }), [lang]);
+  const value = useMemo<I18nCtx>(() => ({ lang, locale, setLang, t: (k) => translate(k, lang) }), [lang, locale]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

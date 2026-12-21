@@ -36,7 +36,10 @@ async function press(label) {
   await el.click();
 }
 const errors = [];
-for (const tab of [reader,page]) tab.on("pageerror", e => errors.push(e.message));
+for (const tab of [reader,page]) {
+  await tab.setExtraHTTPHeaders({ "Accept-Language": "en" });
+  tab.on("pageerror", e => errors.push(e.message));
+}
 const cookie = value => ({name:"next-auth.session-token",value,url:base});
 const links = path+"/shares";
 try {
@@ -108,6 +111,9 @@ try {
   await wait("#brief-heading");
   await press("Share");
   await press("Review update");
+  assert.equal(await page.$eval("dialog[open] input[type=checkbox]",el=>el.checked),false);
+  const review = await page.$eval("dialog[open]",d=>d.innerText);
+  assert.ok(review.includes("王丽") && review.includes("陈珂"));
   await press("Confirm update");
   await page.waitForFunction(()=>document.body.innerText.includes("Updated the same link."));
   assert.deepEqual(await snapshot(),{...first,content:payload.content});

@@ -6,11 +6,13 @@ export const partialMinutesFailure = "; partial minutes could not be generated";
 
 export function getPartialTranscript(meeting: {
   status: string;
+  trialState?: string | null;
   error: string | null;
   payStatus: string;
   transcript?: { rawJson: unknown } | null;
 }) {
   if (
+    (meeting.trialState && meeting.trialState !== "USED") ||
     !["ERROR", partialMinutesRequested, partialMinutesProcessing].includes(meeting.status) ||
     !meeting.error?.startsWith("transcript quality gate failed:") ||
     !hasFullResults(meeting.payStatus)

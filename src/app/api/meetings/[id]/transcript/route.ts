@@ -58,7 +58,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       meeting: {
         userId: meeting.userId,
         OR: [
-          { status: "DONE", payStatus: { in: fullMeetingStatuses } },
+          { status: { in: ["DONE", "BRIEF_READY"] }, payStatus: { in: fullMeetingStatuses } },
           {
             status: "PREVIEW_DONE", payStatus: "UNPAID",
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],

@@ -15,9 +15,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!resend && !email) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
 
   const found = await prisma.meeting.findUnique({ where: { id }, select: {
-    resultEmail: true, userId: true, deliveryStatus: true, deliveryNextAt: true, previewExpiresAt: true, status: true, payStatus: true,
+    trialState: true, resultEmail: true, userId: true, deliveryStatus: true, deliveryNextAt: true, previewExpiresAt: true, status: true, payStatus: true,
   } });
   if (!found) return NextResponse.json({ error: "Meeting not found." }, { status: 404 });
+  if (found.trialState && found.trialState !== "USED") return new Response(null, { status: 409 });
   const now = new Date();
   if (["PREVIEW_EXPIRED", "PREVIEW_LIMIT"].includes(found.status) ||
       (!found.resultEmail && !found.userId && !hasFullResults(found.payStatus) && found.previewExpiresAt && found.previewExpiresAt < now)) {

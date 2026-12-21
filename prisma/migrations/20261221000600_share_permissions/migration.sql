@@ -1,0 +1,4 @@
+ALTER TABLE "MeetingShare" ADD COLUMN "publicRead" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "MeetingShare" ADD COLUMN "audio" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "MeetingShare" ADD COLUMN "download" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "MeetingShare" ADD COLUMN "transcript" TEXT;
