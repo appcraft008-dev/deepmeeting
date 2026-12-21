@@ -7,6 +7,14 @@ export async function PUT(request: Request) {
   const user = (await auth())?.user;
   const body = await request.json().catch(() => null);
   if (!user || body?.owner !== user.id) return new Response(null, { status: 401 });
+  if (body.timeZone !== undefined) {
+    const zone = body.timeZone;
+    if (typeof zone !== "string" || (zone !== "system" && zone !== "UTC" && !Intl.supportedValuesOf("timeZone").includes(zone))) {
+      return new Response(null, { status: 400 });
+    }
+    await prisma.user.update({where:{id:user.id},data:{timeZone:zone === "system" ? null : zone}});
+    return new Response(null,{status:204});
+  }
   if (body.speakerMode !== undefined) {
     if (!speakerModes.includes(body.speakerMode)) return new Response(null, { status: 400 });
     await prisma.user.update({ where: { id: user.id }, data: { speakerMode: body.speakerMode } });

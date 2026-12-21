@@ -262,6 +262,7 @@ export async function GET(req: NextRequest) {
         durationMinutes: true,
         archivedAt: true,
         favorite: true,
+        organization: userId && includeArchived ? { where: { userId }, select: { folder: true, tags: true } } : false,
         transcription: { select: { batchId: true } },
         payStatus: true,
         resultEmail: true,
@@ -275,8 +276,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       batch: workspace && userId && !meetingPaymentsEnabled() ? await availableQuota(prisma, userId) : null,
       trialSeconds: grant && !grant.meetingId ? grant.maxSeconds : null,
-      meetings: meetings.map(({ userId: owner, guestId: browser, favorite, transcription, ...meeting }) => ({
+      meetings: meetings.map(({ userId: owner, guestId: browser, favorite, transcription, organization, ...meeting }) => ({
         ...meeting,
+        organization: owner && owner === userId ? organization?.[0] : undefined,
         batchId: owner && owner === userId ? transcription?.batchId : undefined,
         favorite: owner === userId && !!userId && favorite,
         saved: !!owner && owner === userId,

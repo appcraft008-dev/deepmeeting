@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
-import { mkdirSync, copyFileSync } from "node:fs";
+import { readFileSync, mkdirSync, copyFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import puppeteer from "puppeteer-core";
 
@@ -164,6 +164,34 @@ try {
   console.log("PASS public owner dialog and cross-tab revocation without focus or reload");
   assert.deepEqual(errors,[]);
   console.log("PASS notification after commit only, public reading, audio range/expiry, permission reduction and revocation");
+  const login = JSON.parse(readFileSync("src/app/signin/signinCopy.json","utf8"));
+  for (const [locale,copy] of Object.entries(login)) {
+    const context = await browser.createBrowserContext();
+    const form = await context.newPage();
+    await context.setCookie({name:"ui.lang",value:locale,url:base});
+    await form.goto(base+"/signin?callbackUrl=%2Fmy-meetings");
+    await form.waitForSelector("form input[type=email]");
+    assert.equal(await form.$eval("form button[type=submit]",e=>e.innerText),copy.send);
+    for (const width of [320,390,768,1440]) {
+      await form.setViewport({width,height:900});
+      assert.ok(await form.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),locale);
+    }
+    await form.type("input[type=email]",crypto.randomUUID()+"@example.invalid");
+    await form.click("form button[type=submit]");
+    await form.waitForSelector('input[autocomplete="one-time-code"]',{timeout:5000});
+    const message = mail.at(-1);
+    const raw = message.split("\n\n").slice(1).join("\n");
+    const body = /Content-Transfer-Encoding: base64/i.test(message) ? Buffer.from(raw,"base64").toString() :
+      Buffer.from(raw.replace(/=([A-F0-9]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))),"latin1").toString();
+    assert.ok(body.includes(copy.valid) && body.includes(copy.ignore),locale);
+    const code = body.match(/^\d{6}$/m)?.[0];
+    assert.ok(code);
+    await form.type('input[autocomplete="one-time-code"]',code);
+    await form.click("form button[type=submit]");
+    await form.waitForFunction(()=>location.pathname==="/my-meetings",{timeout:5000});
+    await context.close();
+  }
+  console.log("PASS 13 localized login screens, 52 layouts, SMTP messages, code redemption and return to library");
 } catch (error) {
   console.error(page.url(),await page.evaluate(()=>document.body.innerText.slice(0,350)),errors);
   throw error;

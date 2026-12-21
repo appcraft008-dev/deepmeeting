@@ -91,6 +91,19 @@ try {
   }
   console.log("104 preference layouts passed");
   await click("dialog[open] nav button:first-child");
+  const zone = "dialog[open] select[name=timeZone]";
+  await wait(zone);
+  for (const value of ["America/New_York","system","Europe/Madrid"]) {
+    const saved = page.waitForResponse(r=>r.url()===base+"/api/preferences" && r.ok());
+    await page.select(zone,value);
+    await saved;
+    await page.waitForFunction((selector, v)=>document.querySelector(selector).value===v && !document.querySelector(selector).disabled,{},zone,value);
+    assert.equal(db.prepare("SELECT timeZone FROM User WHERE id=?").get(id).timeZone,value==="system"?null:value);
+  }
+  assert.equal(await page.evaluate(async owner=>(await fetch("/api/preferences",{
+    method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({owner,timeZone:"invalid/timezone"}),
+  })).status,id),400);
+  console.log("PASS account timezone selection, automatic reset and invalid timezone rejection");
   await select("de");
   await page.keyboard.press("Escape");
   await page.reload();

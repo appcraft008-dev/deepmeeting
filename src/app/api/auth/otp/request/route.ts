@@ -1,3 +1,5 @@
+import labels from "@/app/signin/signinCopy.json";
+import { systemLanguage } from "@/lib/workspaceLanguage";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { issueEmailLoginCode } from "@/lib/emailLogin";
@@ -20,9 +22,11 @@ export async function POST(request: Request) {
     if (!issued) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
 
     const { challenge, code } = issued;
-    const message = body?.lang === "zh"
-      ? { subject: "DeepMeeting 登录验证码", text: `你的 DeepMeeting 登录验证码为 ${code}，10 分钟内有效。\n\n如果你没有请求验证码，可以忽略这封邮件。` }
-      : { subject: "Your DeepMeeting sign-in code", text: `Your DeepMeeting sign-in code is ${code}. It expires in 10 minutes.\n\nIf you didn't request a code, you can ignore this email.` };
+    const copy = labels[systemLanguage(typeof body?.lang === "string" ? body.lang : "en")];
+    const message = {
+      subject: "DeepMeeting · " + copy.subject,
+      text: `DeepMeeting · ${copy.subject}\n${code}\n${copy.valid}\n\n${copy.ignore}`,
+    };
     await sendDeepMeetingMail({ to: email, ...message }, "login");
     return NextResponse.json({ challenge }, { headers: { "Cache-Control": "no-store" } });
   } catch {

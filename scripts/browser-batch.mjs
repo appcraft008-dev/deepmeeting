@@ -6,7 +6,8 @@ import Stripe from "stripe";
 import puppeteer from "puppeteer-core";
 import {sessions, refunds} from "./quota-stripe-fixture.mjs";
 
-const base = "http://127.0.0.1:4205";
+const base = process.argv[2] || "http://127.0.0.1:4205";
+assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 const require = createRequire(import.meta.url);
 const db = new Database(process.env.DATABASE_URL.slice(5), {fileMustExist:true});
 const owner = crypto.randomUUID();

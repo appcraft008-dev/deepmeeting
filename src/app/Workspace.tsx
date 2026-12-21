@@ -11,6 +11,7 @@ import BatchUpload from "./BatchUpload";
 import type { Balance } from "@/lib/batch";
 import AccountUsage from "./AccountUsage";
 import { chapters, clips, sampleTitle } from "@/lib/sampleMeeting";
+import launchCopy from "./launchCopy.json";
 import copy from "./workspaceCopy.json";
 import { sampleRate } from "@/lib/localRecording";
 import { clock, useRecorder } from "./LocalRecorder";
@@ -48,6 +49,8 @@ export default function Workspace(props: Props) {
   const busy = batchBusy || props.busy || recorder.busy;
   const { setLang } = useI18n();
   const [speakerMode, setSpeakerMode] = useState(user.speakerMode || "exceptions");
+  const [zone,setZone] = useState(user.timeZone || "system");
+  const timeZone = zone === "system" ? undefined : zone;
   const [language, setLanguage] = useState(user.uiLanguage || "system");
   const [device, setDevice] = useState(() => systemLanguage(navigator.language));
   const locale = Object.hasOwn(languages, language) ? language as Language : device;
@@ -144,7 +147,7 @@ export default function Workspace(props: Props) {
     else modal.current?.close();
   }, [panel]);
 
-  async function changePreference(key: "language" | "speakerMode", value: string) {
+  async function changePreference(key: "language" | "speakerMode" | "timeZone", value: string) {
     setSaving(true);
     setSaveError(false);
     try {
@@ -153,6 +156,7 @@ export default function Workspace(props: Props) {
         body: JSON.stringify({ owner: user.id, [key]: value }),
       });
       if (!response.ok) throw new Error();
+      if (key === "timeZone") return setZone(value);
       if (key === "speakerMode") return setSpeakerMode(value);
       setLanguage(value);
       setLang(value === "system" ? device : systemLanguage(value));
@@ -209,17 +213,17 @@ export default function Workspace(props: Props) {
       {local.map(item =>
         <button key={item.id} className={s.item} style={{ width: "100%", textAlign: "left" }} disabled={busy}
           data-recording={item.state} onClick={() => recorder.open(item, locale)}>
-          <strong>{item.details.title || t["share.audio"] + " · " + new Date(item.started).toLocaleDateString(locale)}</strong>
+          <strong>{item.details.title || t["share.audio"] + " · " + new Date(item.started).toLocaleDateString(locale,{ timeZone })}</strong>
           <span>{item.state === "failed" ? t["capture.failed"] : item.state === "interrupted" ? t.interrupted + " · " + t.local : t[item.state]}</span>
           <small>{clock(item.frames / sampleRate)}</small>
-          <time>{new Date(item.started).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time>
+          <time>{new Date(item.started).toLocaleString(locale, { timeZone, dateStyle: "medium", timeStyle: "short" })}</time>
         </button>)}
       {loadError && <p role="alert">{t.unavailable} <button className={s.link} onClick={() => setReload(reload + 1)}>{t["capture.retry"]}</button></p>}
       {!items && !loadError && <p role="status">…</p>}
       {matches?.slice(0, 10).map(item => <Link className={s.item} href={"/meetings/" + item.id} key={item.id}>
         <strong>{item.title}</strong><span>{item.status === "QUOTA_REQUIRED" ? quotaCopy[locale].choose : item.status === "QUOTA_PENDING" ? quotaCopy[locale].pending : statusText(item, t)}</span>
         <small>{item.durationMinutes ? new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(item.durationMinutes) : "—"}</small>
-        <time>{new Date(item.createdAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time>
+        <time>{new Date(item.createdAt).toLocaleString(locale, { timeZone, dateStyle: "medium", timeStyle: "short" })}</time>
       </Link>)}
       {example && <section className={s.example}>
         <small>{t["library.sample"]}</small><h2>{sampleTitle}</h2>
@@ -276,6 +280,13 @@ export default function Workspace(props: Props) {
             <option value="always">{t.always}</option>
             <option value="automatic">{t.automatic}</option>
           </select>
+        </label>}
+        {panel === "settings" && <label>{launchCopy[locale].zone}
+          <select name="timeZone" value={zone} disabled={saving} onChange={e=>void changePreference("timeZone",e.target.value)}>
+            <option value="system">{t["common.system"]} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</option>
+            {["UTC",...Intl.supportedValuesOf("timeZone")].map(name=><option key={name}>{name}</option>)}
+          </select>
+          <small>{new Intl.DateTimeFormat(locale,{timeZone,timeZoneName:"longOffset",hour:"2-digit",minute:"2-digit"}).format(new Date())}</small>
         </label>}
         {panel === "settings" && devices.length > 0 && <label>{t.backup}
           <select key={devices.length} defaultValue={localStorage.getItem("dm.backup." + user.id) || ""}
