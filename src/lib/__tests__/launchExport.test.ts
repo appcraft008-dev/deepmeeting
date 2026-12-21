@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { actionCsv, exportLayout, subtitles, plainText } from "../launchExport";
 import launch from "../../app/launchCopy.json";
 import library from "../../app/my-meetings/libraryCopy.json";
+import share from "../../app/share/shareCopy.json";
 import signIn from "../../app/signin/signinCopy.json";
 import { languages } from "../workspaceLanguage";
 
@@ -21,8 +22,8 @@ test("subtitles preserve edited names and round times across a minute", () => {
   assert.equal(plainText("## Agenda\n**Action** {{t:65}}"),"Agenda\nAction [1:05]");
 });
 
-test("launch and sign-in messages cover every language with no demo instructions", () => {
-  for (const copy of [launch,signIn,library]) {
+test("launch, sign-in and sharing messages cover every language with no demo instructions", () => {
+  for (const copy of [launch,signIn,library,share]) {
     assert.deepEqual(Object.keys(copy).sort(),Object.keys(languages).sort());
     for (const labels of Object.values(copy)) {
       assert.deepEqual(Object.keys(labels).sort(), Object.keys(copy.en).sort());

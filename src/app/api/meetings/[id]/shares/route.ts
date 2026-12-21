@@ -1,3 +1,5 @@
+import copy from "@/app/share/shareCopy.json";
+import { systemLanguage } from "@/lib/workspaceLanguage";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { normalizeMeetingEmail, siteOrigin } from "@/lib/meetingLink";
@@ -74,8 +76,9 @@ async function publish(req: Request, ctx: Context, update: boolean) {
       select: { id: true },
     })) {
       try {
-        await sendDeepMeetingMail({ to: recipient, subject: "DeepMeeting · Share updated",
-          text: (body.lang === "zh" ? "分享内容已更新，查看新版：" : "A shared document was updated. Read the new version: ")+siteOrigin()+"/share/"+body.id });
+        const t = copy[systemLanguage(typeof body.lang === "string" ? body.lang : "en")];
+        await sendDeepMeetingMail({ to: recipient, subject: "DeepMeeting · " + t.mailUpdate,
+          text: t.mailUpdate + "\n" + siteOrigin() + "/share/" + body.id });
         notified = true;
       } catch { /* The new snapshot is already committed. */ }
     }

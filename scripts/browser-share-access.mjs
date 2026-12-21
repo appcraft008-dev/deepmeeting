@@ -49,7 +49,13 @@ const manage = (method,body)=>fetch(base+"/api/meetings/"+id+"/shares",{method,
   headers:{Cookie:"next-auth.session-token="+owner,"Content-Type":"application/json"},body:JSON.stringify(body)});
 const post = (url,body)=>fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
 const payload = {kind:"minutes",recipient:email,title,content:"王丽"};
-const getCode = ()=>mail.at(-1).match(/code to read this share is (\d{6})/)[1];
+function latestBody() {
+  const message = mail.at(-1);
+  const raw = message.split("\n\n").slice(1).join("\n");
+  return /Content-Transfer-Encoding: base64/i.test(message) ? Buffer.from(raw,"base64").toString() :
+    Buffer.from(raw.replace(/=([A-F0-9]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))),"latin1").toString();
+}
+const getCode = ()=>latestBody().match(/^\d{6}$/m)[0];
 try {
   const invite = await (await manage("POST",payload)).json();
   const url = base+"/api/share/"+invite.id;
@@ -164,6 +170,64 @@ try {
   console.log("PASS public owner dialog and cross-tab revocation without focus or reload");
   assert.deepEqual(errors,[]);
   console.log("PASS notification after commit only, public reading, audio range/expiry, permission reduction and revocation");
+  const translations = JSON.parse(readFileSync("src/app/share/shareCopy.json","utf8"));
+  for (const [locale,t] of Object.entries(translations)) {
+    const context = await browser.createBrowserContext();
+    const guest = await context.newPage();
+    guest.setDefaultTimeout(6000);
+    await context.setCookie({name:"ui.lang",value:locale,url:base});
+    await browser.setCookie({name:"ui.lang",value:locale,url:base});
+    await ownerPage.goto(base+"/meetings/"+id);
+    await ownerPage.locator("article header button.dm-primary").click();
+    await ownerPage.waitForSelector("dialog[open] input[type=email]");
+    assert.equal(await ownerPage.$eval("#share-title",h=>h.innerText),t.ownerTitle);
+    const recipient = crypto.randomUUID()+"@example.invalid";
+    await ownerPage.type("dialog[open] input[type=email]",recipient);
+    await ownerPage.locator("dialog[open] button[type=submit]").click();
+    await ownerPage.waitForFunction(label=>document.querySelector("#share-title")?.innerText===label,{},t.preview);
+    const created = ownerPage.waitForResponse(r=>r.url().endsWith("/shares") && r.status()===201);
+    await ownerPage.locator("dialog[open] button.dm-primary").click();
+    const link = await (await created).json();
+    await guest.goto(base+"/share/"+link.id);
+    await guest.waitForSelector("form input[type=email]");
+    assert.equal(await guest.$eval("form h1",h=>h.innerText),t.invite);
+    assert.ok(!(await guest.evaluate(()=>document.body.innerText)).includes(title));
+    await guest.type("form input[type=email]",recipient);
+    await guest.click("form button.dm-primary");
+    const field = "form input[autocomplete=one-time-code]";
+    await guest.waitForSelector(field);
+    const body = latestBody();
+    assert.ok(body.includes(t.warning) && body.includes(t.mailCode) && body.includes(t.valid),locale);
+    assert.ok(!body.includes(title));
+    await guest.type(field,getCode());
+    for (const width of [320,390,768,1440]) {
+      await guest.setViewport({width,height:900});
+      await ownerPage.setViewport({width,height:900});
+      for (const mode of [true,false]) {
+        for (const tab of [guest,ownerPage]) assert.ok(await tab.evaluate(dark=>{
+          document.documentElement.classList.toggle("dark",dark);
+          const box = document.querySelector("dialog[open]") || document.documentElement;
+          return box.scrollWidth<=box.clientWidth+1;
+        },mode),locale+width);
+      }
+    }
+    const next = locale==="en"?"zh-CN":"en";
+    await guest.select("footer select",next);
+    await guest.waitForFunction(msg=>document.querySelector("form [role=status]")?.innerText===msg,{},translations[next].sent);
+    assert.equal(await guest.$eval(field,el=>el.value),getCode());
+    assert.equal(await guest.$eval("form input[type=email]",el=>el.value),recipient);
+    await guest.select("footer select",locale);
+    await guest.click("form button.dm-primary");
+    await guest.waitForFunction(label=>document.body.innerText.includes(label),{},t.readonly);
+    assert.ok((await guest.evaluate(()=>document.body.innerText)).includes(title));
+    assert.equal(await guest.$("audio, a[download]"),null);
+    assert.equal((await manage("DELETE",{id:link.id})).status,204);
+    await guest.reload();
+    await guest.waitForFunction(label=>document.querySelector("[role=alert]")?.innerText===label,{},t.revoked);
+    assert.ok(!(await guest.evaluate(()=>document.body.innerText)).includes(title));
+    await context.close();
+  }
+  console.log("PASS 13 restricted shares, 104 owner and guest layouts each, localized mail, language switches, reading and revocation");
   const login = JSON.parse(readFileSync("src/app/signin/signinCopy.json","utf8"));
   for (const [locale,copy] of Object.entries(login)) {
     const context = await browser.createBrowserContext();
@@ -179,10 +243,7 @@ try {
     await form.type("input[type=email]",crypto.randomUUID()+"@example.invalid");
     await form.click("form button[type=submit]");
     await form.waitForSelector('input[autocomplete="one-time-code"]',{timeout:5000});
-    const message = mail.at(-1);
-    const raw = message.split("\n\n").slice(1).join("\n");
-    const body = /Content-Transfer-Encoding: base64/i.test(message) ? Buffer.from(raw,"base64").toString() :
-      Buffer.from(raw.replace(/=([A-F0-9]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16))),"latin1").toString();
+    const body = latestBody();
     assert.ok(body.includes(copy.valid) && body.includes(copy.ignore),locale);
     const code = body.match(/^\d{6}$/m)?.[0];
     assert.ok(code);
