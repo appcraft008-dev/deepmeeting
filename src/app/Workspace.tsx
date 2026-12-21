@@ -10,6 +10,7 @@ import quotaCopy from "./quotaCopy.json";
 import BatchUpload from "./BatchUpload";
 import type { Balance } from "@/lib/batch";
 import AccountUsage from "./AccountUsage";
+import { chapters, clips, sampleTitle } from "@/lib/sampleMeeting";
 import copy from "./workspaceCopy.json";
 import { sampleRate } from "@/lib/localRecording";
 import { clock, useRecorder } from "./LocalRecorder";
@@ -25,12 +26,6 @@ type Props = {
   cancel: () => void; retry: (() => void) | null;
 };
 
-const clips = [
-  ["06:32", "陈远", "那就定下来吧，开始录音和上传文件并排放在首页上面。会前和会后都能少点一次。"],
-  ["14:20", "发言人 3", "最近内容就留名称、时长和日期吧。我们只在处理或者出错的时候给状态，完整列表放资料库。"],
-  ["31:05", "林楠", "新版工作台的设计稿我来出，周五之前发给大家。"],
-];
-const sampleTitle = "产品设计周会 · 工作台改版";
 const complete = (item: Item) => ["QUOTA_REQUIRED", "DONE", "BRIEF_READY", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(item.status);
 
 function statusText(item: Item, t: typeof copy.en) {
@@ -160,7 +155,7 @@ export default function Workspace(props: Props) {
       if (!response.ok) throw new Error();
       if (key === "speakerMode") return setSpeakerMode(value);
       setLanguage(value);
-      setLang((value === "system" ? device : value).startsWith("zh") ? "zh" : "en");
+      setLang(value === "system" ? device : systemLanguage(value));
     } catch {
       setSaveError(true);
     } finally {
@@ -299,11 +294,10 @@ export default function Workspace(props: Props) {
       {panel === "rules" && <p>{t["library.free"]} {trialSeconds ? t["trial.homeHint"] + " (≤ " + new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(trialSeconds / 60) + "). " + t["options.trialUse"] : t.rules} {props.price}</p>}
       {panel === "sample" && <section lang="zh-CN">
         <h2>{t["meeting.minutes"]}</h2>
-        <p>一、基本信息　产品设计周会，线上，陈远、林楠等</p>
-        <p>二、会议背景　让新用户更快找到创建入口。</p>
-        <p>三、关键议题　首页入口和最近内容的字段。</p>
-        <p>四、决策　录音与上传并排，列表保留名称、时长和日期。</p>
-        <p>五、行动事项　林楠周五前提交新版设计稿。［31:05］</p>
+        {chapters.map(({ title, body, sources }) => <p key={title}>{title}　{body}
+          {sources.map(i => <button key={i} className={s.link} onClick={() => listen(i)}>［{clips[i][0]}］</button>)}
+        </p>)}
+        <a className={s.link} href="/sample/minutes.docx" download>↓ Word (.docx)</a>
         <h2>{t["meeting.transcript"]}</h2>
         {clips.map(([time, speaker, text], index) => <p key={time}><button className={s.link} onClick={() => listen(index)}>▷ {time}</button> {speaker}　{text}</p>)}
         <small>示例音频由语音合成 · {clips[clip][0]}</small>

@@ -14,6 +14,7 @@ try {
   });
   const context = await browser.createBrowserContext({ downloadBehavior: { policy: "allow", downloadPath: directory } });
   const page = await context.newPage();
+  await page.setExtraHTTPHeaders({ "Accept-Language": "en" });
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await page.setUserAgent("Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36");
   await page.evaluateOnNewDocument(() => {

@@ -2,14 +2,15 @@
 
 import { LocalRecorder } from "./LocalRecorder";
 import { SessionProvider } from "next-auth/react";
-import { I18nProvider, type UILang } from "@/lib/i18n";
+import type { Language } from "@/lib/workspaceLanguage";
+import { I18nProvider } from "@/lib/i18n";
 
 export default function Providers({
   children,
   initialLang,
 }: {
   children: React.ReactNode;
-  initialLang: UILang;
+  initialLang: Language;
 }) {
   return (
     <SessionProvider>

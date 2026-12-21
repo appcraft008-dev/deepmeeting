@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Home from "./Home";
-import { meetingPaymentsEnabled } from "@/lib/meetingPayments";
+import { meetingPaymentsEnabled, previewDurationSeconds } from "@/lib/meetingPayments";
 
 export const dynamic = "force-dynamic";
 
@@ -9,5 +9,5 @@ export default async function HomePage() {
   const androidChromium = /\bAndroid\b.*\b(?:Chrome|Chromium)\//i.test(agent);
   // Chromium on Android treats this generic type as a file-browser request without capture shortcuts.
   const uploadAccept = androidChromium ? "application/octet-stream" : "audio/*,.webm,.m4a,.mp3,.wav,.ogg";
-  return <Home paymentsEnabled={meetingPaymentsEnabled()} uploadAccept={uploadAccept} />;
+  return <Home previewSeconds={meetingPaymentsEnabled() ? previewDurationSeconds() : null} uploadAccept={uploadAccept} />;
 }
