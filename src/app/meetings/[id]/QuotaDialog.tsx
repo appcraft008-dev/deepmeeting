@@ -6,7 +6,7 @@ import workspace from "../../workspaceCopy.json";
 import s from "./result.module.css";
 
 export type QuotaMeeting = {
-  id: string; audioFilename: string; quotaLanguage?: string; transcriptionPaid?: boolean;
+  id: string; audioFilename: string; quotaLanguage?: string; transcriptionPaid?: boolean; batch?: boolean;
   quota?: ReturnType<typeof quoteMinutes>; prefixMinutes?: number;
 };
 
@@ -26,9 +26,9 @@ export default function QuotaDialog({ meeting, refresh }: { meeting: QuotaMeetin
   useEffect(() => {
     dialog.current?.showModal();
     if (!paid) return;
-    const timer = setTimeout(() => location.replace("/meetings/" + id), 2000);
+    const timer = setTimeout(() => location.replace(meeting.batch ? "/my-meetings" : "/meetings/" + id), 2000);
     return () => clearTimeout(timer);
-  }, [id, paid]);
+  }, [id, paid, meeting.batch]);
 
   async function submit(action: string) {
     setBusy(true);

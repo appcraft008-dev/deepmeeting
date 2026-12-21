@@ -47,6 +47,7 @@ model Meeting {
   deliveryNextAt DateTime?
 
   // Preview anti-abuse + TTL
+  refund           MeetingRefund?
   transcription    Transcription?
   trialState       String?
   previewUsedAt    DateTime?
@@ -78,6 +79,7 @@ model Meeting {
 }
 
 model MeetingCheckout {
+  failures    Int       @default(0)
   sessionId   String    @id
   meetingId   String
   meeting     Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
@@ -297,5 +299,20 @@ model Transcription {
   attempt String? @unique
   sessionId String? @unique
   paidAt DateTime?
+  batchId String?
+  failures Int @default(0)
+  releasedAt DateTime?
+  @@index([batchId])
   @@index([userId, month])
+}
+
+model MeetingRefund {
+  meetingId String @id
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  sessionId String
+  cents Int
+  refundId String? @unique
+  state String
+  createdAt DateTime @default(now())
+  nextAttempt DateTime @default(now())
 }

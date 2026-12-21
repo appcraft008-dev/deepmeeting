@@ -1,3 +1,4 @@
+import { recordRefund } from "@/lib/meetingSettlement";
 import { settleTranscription } from "@/lib/transcriptionCheckout";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -34,6 +35,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if (event.type === "refund.updated" && event.livemode === false && process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) {
+      await recordRefund(event.data.object);
+    }
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.expired" ||
         event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object;

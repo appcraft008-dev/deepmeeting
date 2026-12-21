@@ -162,11 +162,19 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const grant = saved && briefReady && !meeting.archivedAt
     ? await prisma.proTrial.findUnique({ where: { userId: access.userId! } }) : null;
   const allocation = saved && meeting.trialState ? await prisma.transcription.findUnique({ where: { meetingId: id } }) : null;
+  const refund = saved && meeting.status === "FAILED" ? await prisma.meetingRefund.findUnique({
+    where: { meetingId: id }, select: { state: true, cents: true },
+  }) : null;
   const safeMeeting = {
+    settlement: saved && meeting.status === "FAILED" ? {
+      free: allocation?.free, released: allocation?.releasedAt, cents: refund?.cents, refund: refund?.state,
+      language: access.session?.user?.uiLanguage,
+    } : null,
     quota: allocation && meeting.status === "QUOTA_REQUIRED" && expiresAt && expiresAt.getTime() > Date.now() ? await currentQuote(prisma, allocation.userId, allocation.minutes) : null,
     quotaLanguage: allocation ? access.session?.user?.uiLanguage : undefined,
     prefixMinutes: allocation?.prefix ? allocation.free : null,
     transcriptionPaid: !!allocation?.paidAt,
+    batch: !!allocation?.batchId,
     ...meetingDetails,
     trialState: saved ? meeting.trialState : undefined,
     cancelRevision: saved && meeting.trialState === "RESERVED" ? meeting.minutes?.revision : undefined,

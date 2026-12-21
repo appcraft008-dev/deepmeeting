@@ -1,5 +1,6 @@
 "use client";
 
+import Settlement from "./Settlement";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usageMonth, type AccountUsage as Usage } from "@/lib/accountUsage";
@@ -15,7 +16,9 @@ function duration(seconds: number) {
 
 export default function AccountUsage({ owner, locale }: { owner: string; locale: Language }) {
   const t = copy[locale];
-  const [month, setMonth] = useState("");
+  const params = new URLSearchParams(location.search);
+  const target = params.get("usage");
+  const [month, setMonth] = useState(usageMonth(params.get("month"), new Date()) || "");
   const [data, setData] = useState<Usage>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -62,12 +65,13 @@ export default function AccountUsage({ owner, locale }: { owner: string; locale:
       </dl>
       <p>{t["usage.basis"]}</p>
       {!data.items.length && !data.payments.length && <p>{t["usage.empty"]}</p>}
-      <ul>{data.items.map(item => <li key={item.id}>
+      <ul>{data.items.map(item => <li key={item.id} ref={el => { if (el && target === item.id) el.scrollIntoView({block:"center"}); }}>
         <Link href={"/meetings/" + item.id} className={s.link}>{item.title}</Link>
         <small>{date.format(new Date(item.created))} · {item.status.startsWith("PREVIEW_") && t["usage.preview"] + " · "}
           {item.seconds === null ? "—" : duration(item.seconds)}</small>
-        <span>{item.payStatus === "PAID" ? t["usage.paid"] : item.payStatus === "REFUNDED" ? t["usage.refunded"]
-          : item.payStatus === "FREE" ? t["usage.free"] : t["usage.unpaid"]}</span>
+        <Settlement row={item} locale={locale}/>
+        {!item.cents && !item.free && <span>{item.payStatus === "PAID" ? t["usage.paid"] : item.payStatus === "REFUNDED" ? t["usage.refunded"]
+          : item.payStatus === "FREE" ? t["usage.free"] : t["usage.unpaid"]}</span>}
         {item.paid && <small>{t["usage.paid"]} · {date.format(new Date(item.paid))}</small>}
       </li>)}</ul>
       {data.payments.length > 0 && <>

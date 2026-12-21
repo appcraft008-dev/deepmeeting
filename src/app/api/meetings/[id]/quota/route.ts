@@ -15,6 +15,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       meetingId: id, userId, meeting: { userId, archivedAt: null, status: { in: ["QUOTA_REQUIRED", "QUOTA_PENDING"] } },
     }, include: { meeting: { select: { payStatus: true, createdAt: true, paidAt: true } } } });
     if (!item || (meetingAudioExpiresAt(item.meeting)?.getTime() ?? 0) <= Date.now()) return null;
+    if (item.batchId && item.batchId !== id) {
+      if (input.action !== "resume") return null;
+      return tx.transcription.findFirst({ where: { meetingId: item.batchId, userId, attempt: { not: null } } });
+    }
     if (item.attempt) return ["cancel", "resume"].includes(input.action) ? item : null;
     const quote = await currentQuote(tx, userId, item.minutes);
     const { month, free, cents, extra } = quote;

@@ -26,6 +26,7 @@ import ShareDialog from "./ShareDialog";
 import WordExport from "./WordExport";
 import MinutesEditor from "./MinutesEditor";
 import TranscriptEditor from "./TranscriptEditor";
+import Settlement, { type SettlementRow } from "../../Settlement";
 import QuotaDialog, { type QuotaMeeting } from "./QuotaDialog";
 import styles from "./result.module.css";
 
@@ -46,6 +47,7 @@ type Meeting = QuotaMeeting & MeetingMetadata & {
   paymentsEnabled: boolean;
   canUpgradePreview: boolean;
   createdAt: string;
+  settlement?: SettlementRow & { language?: string };
   expiresAt?: string | null;
   previewExpired?: boolean;
   minutesPreview?: string;
@@ -166,7 +168,7 @@ export default function MeetingPage() {
   const ready = previewReady || fullReady || briefReady;
   const upgrading = fullAccess && meeting?.status === "PREVIEW_DONE";
   const pendingMail = meeting?.delivery?.status === "PENDING" || meeting?.delivery?.status === "SENDING";
-  const shouldPoll = meeting?.status === "QUOTA_PENDING" || partialBusy || !meeting?.speakerReview && (!failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid)));
+  const shouldPoll = ["QUEUED","PENDING"].includes(meeting?.settlement?.refund ?? "") || meeting?.status === "QUOTA_PENDING" || partialBusy || !meeting?.speakerReview && (!failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid)));
   const audioAvailable = previewReady || Boolean((fullReady || briefReady) && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
   const segments = useMemo(() => {
     const transcript = meeting?.transcript;
@@ -314,6 +316,16 @@ export default function MeetingPage() {
     );
   }
 
+  if (meeting.status === "FAILED") {
+    const row = meeting.settlement;
+    const locale = systemLanguage(row?.language && row.language !== "system" ? row.language : navigator.language);
+    return <PageFrame><StatusPanel title={workspaceCopy[locale].failed}>
+      <p>{meeting.title}</p>
+      {row && <><div className={styles.actions} role="status"><Settlement row={row} locale={locale}/></div>
+        <a className="dm-primary" href={"/?usage="+id+"&month="+meeting.createdAt.slice(0,7)}>{workspaceCopy[locale]["usage.title"]}</a></>}
+      <Link className="dm-button" href="/my-meetings">{workspaceCopy[locale]["common.library"]}</Link>
+    </StatusPanel></PageFrame>;
+  }
   if (meeting.status === "QUOTA_REQUIRED" && (!meeting.quota || (meeting.expiresAt && new Date(meeting.expiresAt).getTime() <= now))) {
     return <PageFrame><StatusPanel title={tr("Recording unavailable", "录音已不可用")}>
       <Link className="dm-primary" href="/#upload">{tr("Upload again", "重新上传")}</Link>

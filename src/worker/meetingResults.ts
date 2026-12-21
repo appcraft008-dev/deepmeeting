@@ -1,3 +1,4 @@
+import { processingFailed } from "../lib/meetingSettlement";
 import { completeTrialMinutes } from "../lib/proTrial";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../generated/prisma/client";
@@ -104,6 +105,6 @@ export async function finishMeeting(id: string, resumed = false) {
       return;
     }
     const message = error instanceof Error ? error.message : String(error);
-    await prisma.meeting.updateMany({ where: active, data: { status: "ERROR", error: "minutes generation failed: " + message } });
+    await processingFailed(id, "minutes generation failed: " + message);
   }
 }

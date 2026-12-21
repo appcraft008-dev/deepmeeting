@@ -3,7 +3,8 @@ import https from "node:https";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 if (process.env.STRIPE_SECRET_KEY !== "sk_test_isolated_fixture" || !/^file:\/private\/tmp\/dm-quota-/.test(process.env.DATABASE_URL)) throw Error("Isolated test only");
-const sessions = new Map();
+export const sessions = new Map();
+export const refunds = new Map();
 const request = https.request;
 https.request = function (opts, ...args) {
   if (opts.host !== "api.stripe.com") return request.call(this, opts, ...args);
@@ -12,6 +13,17 @@ https.request = function (opts, ...args) {
   let data;
   req.write = body => { data = new URLSearchParams(body); };
   req.end = () => {
+    if (opts.path === "/v1/refunds") {
+      const id = data.get("metadata[refundMeeting]");
+      const refund = { id:"re_"+id, amount:Number(data.get("amount")), payment_intent:data.get("payment_intent"),
+        currency:"eur",status:"pending",metadata:{ refundMeeting:id } };
+      refunds.set(id,refund);
+      const response = Readable.from([JSON.stringify(refund)]);
+      response.statusCode = 200;
+      response.headers = {};
+      req.emit("response",response);
+      return;
+    }
     const [, id, expire] = opts.path.match(/sessions(?:\/([^/]+))?(\/expire)?$/);
     let session = sessions.get(id);
     if (!id) {

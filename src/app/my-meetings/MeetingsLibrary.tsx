@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetFile, pendingFiles, uploadBatchFile, type PendingFile } from "@/lib/batchRecovery";
 import { hasFullResults } from "@/lib/meetingPayments";
 import { signOut } from "next-auth/react";
 import Link from "next/link";
@@ -15,6 +16,7 @@ type MeetingRow = {
   favorite: boolean;
   durationMinutes: number | null;
   status: string;
+  batchId?: string;
   createdAt: string;
   archivedAt: string | null;
   payStatus: string;
@@ -72,10 +74,12 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
   const [working, setWorking] = useState("");
   const [error, setError] = useState(false);
   const preference = "dm.library.grid." + (owner || "guest");
+  const [pending,setPending] = useState<PendingFile[]>([]);
   const [rows, setRows] = useState<MeetingRow[] | "error" | null>(null);
   const date = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { dateStyle: "medium" });
 
   const load = useCallback(async (signal?: AbortSignal) => {
+    if (owner) void pendingFiles(owner).then(files=>{ if (!signal?.aborted) setPending(files); }).catch(()=>{});
     try {
       const response = await fetch("/api/meetings?includeArchived=1", { cache: "no-store", signal });
       if (!response.ok) throw new Error("Could not load meetings");
@@ -87,7 +91,7 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
     } catch {
       if (!signal?.aborted) setRows("error");
     }
-  }, [preference]);
+  }, [preference,owner]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -115,6 +119,18 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
     const created = new Date(item.createdAt);
     return !day || new Date(created.getTime() - created.getTimezoneOffset()*60000).toISOString().slice(0,10) === day;
   });
+  const retryable = visible.filter(item=>item.batchId && item.status === "ERROR" && !item.archivedAt);
+  async function retryFailed() {
+    setWorking("retry");
+    setError(false);
+    try {
+      for (const item of retryable) {
+        const res = await fetch("/api/meetings/"+item.id+"/retry", {method:"POST"});
+        if (!res.ok) setError(true);
+      }
+    } catch { setError(true); }
+    finally { await load(); setWorking(""); }
+  }
   if (order === "oldest") visible.reverse();
   if (order === "longest") visible.sort((a,b) => (b.durationMinutes || 0) - (a.durationMinutes || 0));
   const filtering = !!(status || duration || day);
@@ -151,6 +167,20 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
         </div>
       </div>
 
+      {tab === "all" && pending.filter(f=>f.owner===owner).map(f=><div className="dm-panel flex flex-wrap items-center gap-2" key={f.key}>
+        <span className="break-all">{f.file.name} · {tr("Upload interrupted · on this device","上传中断 · 本机可用")}</span>
+        <button className="dm-button" disabled={!!working} onClick={async ()=>{
+          setWorking(f.key);
+          const result = await uploadBatchFile(f);
+          setWorking("");
+          if (result.id) location.assign("/meetings/"+result.id);
+          else setError(true);
+        }}>{tr("Retry upload","重试上传")}</button>
+        <button className="dm-button" disabled={!!working} onClick={async ()=>{
+          await forgetFile(f.owner,f.key);
+          await load();
+        }}>{tr("Remove local copy","移除本机副本")}</button>
+      </div>)}
       {guestCount > 0 && (
         <div className="dm-panel grid justify-items-start gap-3">
           <p className="text-sm text-dm-muted">{signedIn ? copy.syncMeetings : copy.keepMeetings}</p>
@@ -170,6 +200,9 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
               </button>))}
           </div>}
           {!!scope.length && <>
+            {!!retryable.length && <button className="dm-button" disabled={!!working} onClick={retryFailed}>
+              {tr("Retry failed files","重试失败项")} · {retryable.length}
+            </button>}
             <div className={styles.tools}>
               <input type="search" className="dm-field" placeholder={tr("Search library", "搜索资料库")}
                 aria-label={tr("Search library", "搜索资料库")} value={query} onChange={e => setQuery(e.target.value)} />
@@ -200,7 +233,7 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
               <label>{tr("Created","创建日期")}<input type="date" className="dm-field" value={day} onChange={e => setDay(e.target.value)} /></label>
             </div>}
           </>}
-          {!visible.length ? <section className={styles.empty}>
+          {!visible.length && !pending.length ? <section className={styles.empty}>
             {scope.length ? <h2>{tr("No matching results", "没有匹配的结果")}</h2>
               : tab === "trash" ? <p>{tr("Meetings you move to trash appear here for recovery.", "移入回收站的会议可在这里恢复。")}</p>
               : tab === "favorites" ? <p>{tr("Star a meeting to find it here.", "为会议加星后可在这里找到。")}</p>

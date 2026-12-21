@@ -1,3 +1,4 @@
+import type { SettlementRow } from "../app/Settlement";
 export const dailyPreviewLimit = 3;
 
 export function previewDay(now: Date) {
@@ -12,12 +13,12 @@ export function usageMonth(value: string | null, now: Date) {
 }
 
 type Usage = { status: string; payStatus: string; seconds: number | null };
-export type UsageRow = Usage & { id: string; title: string; created: string; paid: string | null };
+export type UsageRow = Usage & SettlementRow & { id: string; title: string; created: string; paid: string | null };
 
 export function usageSummary<T extends Usage>(rows: T[]) {
   let total = 0, paid = 0, refunded = 0;
   const items = rows.map(row => {
-    const complete = ["DONE", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(row.status);
+    const complete = ["DONE", "BRIEF_READY", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(row.status);
     const seconds = complete && row.seconds !== null && row.seconds > 0 && Number.isFinite(row.seconds)
       ? row.seconds : null;
     total += seconds ?? 0;

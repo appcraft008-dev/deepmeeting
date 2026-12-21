@@ -1,4 +1,4 @@
-import { currentQuote } from "@/lib/transcriptionQuota";
+import { currentQuote, availableQuota } from "@/lib/transcriptionQuota";
 import { getAudioDurationSec } from "@/lib/audioInfo";
 import { fullMeetingStatuses, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
@@ -142,7 +142,9 @@ export async function POST(req: NextRequest) {
   const pilot = !paymentsEnabled && userId && await prisma.proTrial.findUnique({ where: { userId }, select: { userId: true } });
   const metered = !paymentsEnabled && userId && await prisma.transcriptionQuota.findUnique({ where: { userId } });
   if ((pilot || metered) && resultEmail) return NextResponse.json({ error: "Email delivery requires full minutes" }, { status: 409 });
-  const existing = await prisma.meeting.findFirst({
+  const batch = form.get("batch") === "1";
+  if (batch && (!metered || !uploadId)) return NextResponse.json({ error: "Batch unavailable" }, { status: 409 });
+  const existing = batch ? null : await prisma.meeting.findFirst({
     where: {
       audioHash,
       archivedAt: null,
@@ -206,8 +208,8 @@ export async function POST(req: NextRequest) {
     return prisma.$transaction(async tx => {
       const { month, extra } = await currentQuote(tx, metered.userId, minutes);
       return tx.meeting.create({ select, data: {
-        ...data, status: extra ? "QUOTA_REQUIRED" : "UPLOADED",
-        transcription: { create: { userId: metered.userId, minutes, ...(!extra && { month, free: minutes }) } },
+        ...data, status: extra || batch ? "QUOTA_REQUIRED" : "UPLOADED",
+        transcription: { create: { userId: metered.userId, minutes, ...(!batch && !extra && { month, free: minutes }) } },
       } });
     });
   }
@@ -260,6 +262,7 @@ export async function GET(req: NextRequest) {
         durationMinutes: true,
         archivedAt: true,
         favorite: true,
+        transcription: { select: { batchId: true } },
         payStatus: true,
         resultEmail: true,
         userId: true,
@@ -270,9 +273,11 @@ export async function GET(req: NextRequest) {
     const grant = workspace && userId && !meetingPaymentsEnabled()
       ? await prisma.proTrial.findUnique({ where: { userId } }) : null;
     return NextResponse.json({
+      batch: workspace && userId && !meetingPaymentsEnabled() ? await availableQuota(prisma, userId) : null,
       trialSeconds: grant && !grant.meetingId ? grant.maxSeconds : null,
-      meetings: meetings.map(({ userId: owner, guestId: browser, favorite, ...meeting }) => ({
+      meetings: meetings.map(({ userId: owner, guestId: browser, favorite, transcription, ...meeting }) => ({
         ...meeting,
+        batchId: owner && owner === userId ? transcription?.batchId : undefined,
         favorite: owner === userId && !!userId && favorite,
         saved: !!owner && owner === userId,
         canSave: !owner && !!guestId && guestId === browser && (!userId || !meeting.resultEmail || meeting.resultEmail === email),

@@ -97,3 +97,12 @@
   .usage dl > div { flex-direction: row; align-items: center; }
   .usage li span { grid-area: auto; justify-self: start; }
 }
+
+.batch { display: grid; gap: 12px; overflow-wrap: anywhere; }
+.batch > div { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+.batch span { flex: 1; min-width: 0; }
+.batch small { display: block; color: var(--muted); }
+.batch input[type=checkbox] { width: 22px; height: 44px; accent-color: var(--accent); }
+.batch button { min-width: 44px; min-height: 44px; white-space: normal; }
+.workspace dialog .batch label { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; }
+.batch input[type=file] { max-width: 100%; }

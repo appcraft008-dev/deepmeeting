@@ -1,3 +1,4 @@
+import { processingFailed, processRefund } from "../lib/meetingSettlement";
 import "../lib/env";
 import { dailyPreviewLimit, previewDay } from "../lib/accountUsage";
 import { finishMeeting } from "./meetingResults";
@@ -19,6 +20,7 @@ const dataDir = path.join(process.cwd(), "data");
 const uploadsDir = path.join(dataDir, "uploads");
 
 export async function processOnce() {
+  if (await processRefund()) return true;
   if (await deliverNextMeetingEmail()) return true;
 
   // Lightweight maintenance: enforce preview TTL/quota by deleting unpaid audio ASAP.
@@ -499,7 +501,7 @@ export async function processOnce() {
       const quality = validateTranscriptCompleteness({ durationSec: targetDur, segments: mergedSegs });
       if (!quality.ok && (fullAccess || mergedSegs.length === 0)) {
         const error = `transcript quality gate failed: ${quality.reason}`;
-        await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error } });
+        await processingFailed(next.id, error);
         console.error(`[worker] ${error}`, quality.metrics);
         return true;
       }
@@ -983,7 +985,7 @@ export async function processOnce() {
     const quality = validateTranscriptCompleteness({ durationSec: audioDurationSec, segments: qualitySegments });
     if (!quality.ok) {
       const error = `transcript quality gate failed: ${quality.reason}`;
-      await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error } });
+      await processingFailed(next.id, error);
       console.error(`[worker] ${error}`, quality.metrics);
       return true;
     }
@@ -994,7 +996,7 @@ export async function processOnce() {
     return true;
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
-    await prisma.meeting.update({ where: { id: next.id }, data: { status: "ERROR", error: msg } });
+    await processingFailed(next.id, msg);
     return true;
   } finally {
     if (clip) await fs.unlink(clip).catch(() => undefined);

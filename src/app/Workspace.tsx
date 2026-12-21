@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { languages, systemLanguage, type Language } from "@/lib/workspaceLanguage";
 import quotaCopy from "./quotaCopy.json";
+import BatchUpload from "./BatchUpload";
+import type { Balance } from "@/lib/batch";
 import AccountUsage from "./AccountUsage";
 import copy from "./workspaceCopy.json";
 import { sampleRate } from "@/lib/localRecording";
@@ -46,7 +48,9 @@ function statusText(item: Item, t: typeof copy.en) {
 export default function Workspace(props: Props) {
   const { user, uploadView, uploading } = props;
   const recorder = useRecorder();
-  const busy = props.busy || recorder.busy;
+  const [batch,setBatch] = useState<Balance | null>(null);
+  const [batchBusy,setBatchBusy] = useState(false);
+  const busy = batchBusy || props.busy || recorder.busy;
   const { setLang } = useI18n();
   const [speakerMode, setSpeakerMode] = useState(user.speakerMode || "exceptions");
   const [language, setLanguage] = useState(user.uiLanguage || "system");
@@ -65,7 +69,7 @@ export default function Workspace(props: Props) {
     item.details.title.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)));
   const hideKey = "dm.sample.hidden." + user.id;
   const [hidden, setHidden] = useState(() => localStorage.getItem(hideKey) === "1");
-  const [panel, setPanel] = useState<"menu" | "account" | "usage" | "settings" | "sample" | "rules" | "create">();
+  const [panel, setPanel] = useState<"menu" | "account" | "usage" | "settings" | "sample" | "rules" | "create" | undefined>(() => new URLSearchParams(location.search).has("usage") ? "usage" : undefined);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
     if (panel !== "settings" || !navigator.mediaDevices) return;
@@ -107,8 +111,9 @@ export default function Workspace(props: Props) {
       try {
         const res = await fetch("/api/meetings?workspace=" + encodeURIComponent(user.id), { signal: controller.signal, cache: "no-store" });
         if (!res.ok) throw new Error();
-        const data: { meetings: Item[]; trialSeconds: number | null } = await res.json();
+        const data: { batch: Balance | null; meetings: Item[]; trialSeconds: number | null } = await res.json();
         if (controller.signal.aborted) return;
+        setBatch(data.batch);
         setItems(data.meetings);
         setTrialSeconds(data.trialSeconds);
         setLoadError(false);
@@ -230,10 +235,12 @@ export default function Workspace(props: Props) {
       </section>}
       {!loadError && !example && !local.length && matches?.length === 0 && <p>{search.trim() ? t["common.empty"] : t["library.empty"]}</p>}
     </main>
-    <dialog ref={upload} aria-label={t["common.upload"]} onCancel={e => { if (uploading) e.preventDefault(); }}
+    <dialog ref={upload} aria-label={t["common.upload"]} onCancel={e => { if (uploading || batchBusy) e.preventDefault(); }}
       onClose={() => { if (location.hash === "#upload") location.hash = ""; }}>
       <header><h2>{t["common.upload"]}</h2><button className={s.link} onClick={() => setPanel("account")}>{languages[locale]}</button>
-        <button disabled={uploading} aria-label={t["common.close"]} onClick={() => upload.current?.close()}>×</button></header>
+        <button disabled={uploading || batchBusy} aria-label={t["common.close"]} onClick={() => upload.current?.close()}>×</button></header>
+      {batch && !uploading ? <BatchUpload initial={batch} owner={user.id} locale={locale} single={props.selectFile}
+        accept={props.uploadAccept} onBusy={setBatchBusy}/> : <>
       <button className={s.drop} disabled={busy} onClick={() => file.current?.click()} onDragOver={e => e.preventDefault()}
         onDrop={e => {
           e.preventDefault();
@@ -246,6 +253,7 @@ export default function Workspace(props: Props) {
         if (selected) { setMultiple(false); props.selectFile(selected); }
       }}/>
       {multiple && <p role="alert">{t.single}</p>}
+      </>}
       {props.filename && <p>{props.filename}</p>}
       {uploading && <><p role="status">{t["capture.uploading"]} {props.progress}%</p>
         <progress value={props.progress} max={100}/><button onClick={props.cancel}>{t["capture.cancel"]}</button></>}
