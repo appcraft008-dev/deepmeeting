@@ -29,6 +29,7 @@ export function usageSummary<T extends Usage>(rows: T[]) {
 }
 
 export type AccountUsage = ReturnType<typeof usageSummary<UsageRow>> & {
+  payments: { meetingId: string; title: string; euroCents: number; confirmedAt: string }[];
   month: string;
   current: string;
   previews: { used: number; limit: number } | null;

@@ -30,6 +30,20 @@ export async function GET(request: Request) {
     used: await prisma.meeting.count({ where: { userId, previewUsedAt: previewDay(now) } }),
     limit: dailyPreviewLimit,
   } : null;
-  const result: AccountUsage = { month, current: now.toISOString().slice(0, 7), previews, ...usageSummary(rows) };
+  // Payment month can differ from meeting creation month. Only show verified amounts.
+  const start = new Date(month + "-01T00:00:00Z");
+  const end = new Date(start);
+  end.setUTCMonth(end.getUTCMonth() + 1);
+  const receipts = await prisma.meetingCheckout.findMany({
+    where: { meeting: { userId }, confirmedAt: { gte: start, lt: end }, euroCents: { not: null } },
+    orderBy: { confirmedAt: "desc" },
+    select: { meetingId: true, meeting: { select: { title: true } }, euroCents: true, confirmedAt: true },
+  });
+  const result: AccountUsage = {
+    month, current: now.toISOString().slice(0, 7), previews, ...usageSummary(rows),
+    payments: receipts.map(r => ({
+      meetingId: r.meetingId, title: r.meeting.title, euroCents: r.euroCents!, confirmedAt: r.confirmedAt!.toISOString(),
+    })),
+  };
   return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
 }

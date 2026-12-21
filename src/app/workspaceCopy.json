@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "usage.payments": "当月确认付款（退款前）",
     "usage.preview": "预览",
     "usage.month": "会议创建月份",
     "usage.duration": "已完成转写时长",
@@ -90,6 +91,7 @@
     "automatic": "自动生成"
   },
   "en": {
+    "usage.payments": "Payments confirmed this month, before refunds",
     "usage.preview": "Preview",
     "usage.month": "Meeting creation month",
     "usage.duration": "Completed transcription time",
@@ -180,6 +182,7 @@
     "automatic": "Automatic"
   },
   "de": {
+    "usage.payments": "Im Monat bestätigte Zahlungen vor Erstattungen",
     "usage.preview": "Vorschau",
     "usage.month": "Erstellungsmonat",
     "usage.duration": "Transkribierte Zeit",
@@ -270,6 +273,7 @@
     "automatic": "Automatisch"
   },
   "ja": {
+    "usage.payments": "この月に確認された支払い（返金前）",
     "usage.preview": "プレビュー",
     "usage.month": "会議の作成月",
     "usage.duration": "文字起こし完了時間",
@@ -360,6 +364,7 @@
     "automatic": "自動生成"
   },
   "fr": {
+    "usage.payments": "Paiements confirmés du mois avant remboursements",
     "usage.preview": "Aperçu",
     "usage.month": "Mois de création",
     "usage.duration": "Durée transcrite",
@@ -450,6 +455,7 @@
     "automatic": "Automatique"
   },
   "it": {
+    "usage.payments": "Pagamenti confermati nel mese prima dei rimborsi",
     "usage.preview": "Anteprima",
     "usage.month": "Mese di creazione",
     "usage.duration": "Tempo trascritto",
@@ -540,6 +546,7 @@
     "automatic": "Automatico"
   },
   "es": {
+    "usage.payments": "Pagos confirmados del mes antes de reembolsos",
     "usage.preview": "Vista previa",
     "usage.month": "Mes de creación",
     "usage.duration": "Tiempo transcrito",
@@ -630,6 +637,7 @@
     "automatic": "Automático"
   },
   "pt-BR": {
+    "usage.payments": "Pagamentos confirmados no mês antes de reembolsos",
     "usage.preview": "Prévia",
     "usage.month": "Mês de criação",
     "usage.duration": "Tempo transcrito",
@@ -720,6 +728,7 @@
     "automatic": "Automático"
   },
   "pl": {
+    "usage.payments": "Płatności potwierdzone w miesiącu przed zwrotami",
     "usage.preview": "Podgląd",
     "usage.month": "Miesiąc utworzenia",
     "usage.duration": "Czas transkrypcji",
@@ -810,6 +819,7 @@
     "automatic": "Automatycznie"
   },
   "el": {
+    "usage.payments": "Πληρωμές μήνα πριν από επιστροφές",
     "usage.preview": "Προεπισκόπηση",
     "usage.month": "Μήνας δημιουργίας",
     "usage.duration": "Χρόνος μεταγραφής",
@@ -900,6 +910,7 @@
     "automatic": "Αυτόματα"
   },
   "ru": {
+    "usage.payments": "Платежи за месяц до вычета возвратов",
     "usage.preview": "Просмотр",
     "usage.month": "Месяц создания",
     "usage.duration": "Время расшифровки",
@@ -990,6 +1001,7 @@
     "automatic": "Автоматически"
   },
   "zh-Hant": {
+    "usage.payments": "當月確認付款（退款前）",
     "usage.preview": "預覽",
     "usage.month": "會議建立月份",
     "usage.duration": "已完成轉寫時長",
@@ -1080,6 +1092,7 @@
     "automatic": "自動產生"
   },
   "ko": {
+    "usage.payments": "해당 월 결제 확인 내역(환불 전)",
     "usage.preview": "미리보기",
     "usage.month": "회의 생성 월",
     "usage.duration": "완료된 전사 시간",

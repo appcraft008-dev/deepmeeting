@@ -41,6 +41,7 @@ export default function AccountUsage({ owner, locale }: { owner: string; locale:
     onClick={() => { setFailed(false); setRetry(retry + 1); }}>{t["usage.retry"]}</button></div>;
   const current = new Date().toISOString().slice(0, 7);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const amount = new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" });
   return <section className={s.usage}>
     <label>{t["usage.month"]} (UTC)
       <input type="month" placeholder="YYYY-MM" required defaultValue={month || data?.month || current}
@@ -60,7 +61,7 @@ export default function AccountUsage({ owner, locale }: { owner: string; locale:
         <div><dt>{t["usage.refunded"]}</dt><dd>{data.refunded}</dd></div>
       </dl>
       <p>{t["usage.basis"]}</p>
-      {!data.items.length && <p>{t["usage.empty"]}</p>}
+      {!data.items.length && !data.payments.length && <p>{t["usage.empty"]}</p>}
       <ul>{data.items.map(item => <li key={item.id}>
         <Link href={"/meetings/" + item.id} className={s.link}>{item.title}</Link>
         <small>{date.format(new Date(item.created))} · {item.status.startsWith("PREVIEW_") && t["usage.preview"] + " · "}
@@ -69,6 +70,14 @@ export default function AccountUsage({ owner, locale }: { owner: string; locale:
           : item.payStatus === "FREE" ? t["usage.free"] : t["usage.unpaid"]}</span>
         {item.paid && <small>{t["usage.paid"]} · {date.format(new Date(item.paid))}</small>}
       </li>)}</ul>
+      {data.payments.length > 0 && <>
+        <h3>{t["usage.payments"]}</h3>
+        <ul>{data.payments.map((payment, index) => <li key={index}>
+          <Link href={"/meetings/" + payment.meetingId} className={s.link}>{payment.title}</Link>
+          <small>{date.format(new Date(payment.confirmedAt))}</small>
+          <span>{amount.format(payment.euroCents / 100)}</span>
+        </li>)}</ul>
+      </>}
     </>}
   </section>;
 }

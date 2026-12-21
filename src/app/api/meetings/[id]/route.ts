@@ -1,3 +1,4 @@
+import { confirmCheckout } from "@/lib/meetingCheckout";
 import { previewSegments, type EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import { getPartialTranscript } from "@/lib/partialTranscript";
 import { hasFullResults, meetingAudioExpiresAt, meetingPaymentsEnabled } from "@/lib/meetingPayments";
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // When user returns from Stripe with ?paid=1 but webhook forwarding is down,
   // verify the Checkout Session and mark PAID.
   const paidFlag = req.nextUrl.searchParams.get("paid") === "1";
-  if (paidFlag && !hasFullResults(meeting.payStatus) && meeting.stripeSessionId) {
+  if (paidFlag && meeting.payStatus === "UNPAID" && meeting.stripeSessionId) {
     try {
       const { default: Stripe } = await import("stripe");
       const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -37,13 +38,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       const stripe = new Stripe(stripeKey);
       const session = await stripe.checkout.sessions.retrieve(meeting.stripeSessionId);
 
-      if (session.payment_status === "paid") {
-        const paidAt = session.created ? new Date(session.created * 1000) : new Date();
-        await prisma.meeting.update({
-          where: { id: meeting.id },
-          data: { payStatus: "PAID", paidAt },
-        });
-
+      if (session.id === meeting.stripeSessionId && session.payment_status === "paid") {
+        await confirmCheckout(session, id);
         // Re-fetch after update so response includes unlocked content.
         meeting = await prisma.meeting.findUnique({
           where: { id },
@@ -162,6 +158,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   }
   const safeMeeting = {
     ...meetingDetails,
+    stripeSessionId: undefined,
     favorite: saved && meeting.favorite,
     canSave,
     speakerReview: access.userId && access.userId === meeting.userId &&

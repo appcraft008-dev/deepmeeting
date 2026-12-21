@@ -1,3 +1,4 @@
+import { checkoutUrl } from "@/lib/meetingCheckout";
 import { hasFullResults, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -53,32 +54,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(`${getOrigin(req)}/meetings/${meetingId}?canceled=1&reason=preview_expired`);
     }
 
-    const stripe = getStripe();
-    const origin = getOrigin(req);
-
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: "eur",
-            unit_amount: 399,
-            product_data: {
-              name: "DeepMeeting (One-time, €3.99)",
-            },
-          },
-        },
-      ],
-      metadata: { meetingId },
-      success_url: `${origin}/checkout/success?meetingId=${meetingId}`,
-      cancel_url: `${origin}/checkout/cancel?meetingId=${meetingId}`,
-    });
-
-    await prisma.meeting.update({ where: { id: meetingId }, data: { stripeSessionId: session.id } });
-
-    // Redirect the popup window to Stripe
-    return NextResponse.redirect(session.url || `${origin}/meetings/${meetingId}?canceled=1`);
+    if (meeting.payStatus !== "UNPAID") return NextResponse.json({ error: "checkout unavailable" }, { status: 409 });
+    const url = await checkoutUrl(getStripe(), meeting, getOrigin(req));
+    return NextResponse.redirect(url);
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("GET /checkout/start failed", e);

@@ -62,6 +62,7 @@ model Meeting {
   stripeSessionId String?
   paidAt          DateTime?
 
+  checkouts MeetingCheckout[]
   shares MeetingShare[]
   privateNotes PrivateNote[]
   transcript Transcript?
@@ -72,6 +73,17 @@ model Meeting {
   @@unique([userId, uploadId])
   @@index([resultEmail])
   @@index([deliveryStatus, deliveryNextAt])
+}
+
+model MeetingCheckout {
+  sessionId   String    @id
+  meetingId   String
+  meeting     Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  euroCents   Int?
+  confirmedAt DateTime?
+  failedAt    DateTime?
+
+  @@index([meetingId])
 }
 
 model MeetingShare {

@@ -32,8 +32,12 @@ const meeting = fixture(owner,"Sprint","PAID","DONE",90);
 fixture(owner,"Audio","UNPAID","PREVIEW_DONE",700);
 fixture(owner,"Refund","REFUNDED","ERROR",440);
 fixture(owner,"Free","FREE","DONE",32);
-fixture(owner,"Earlier","FREE","DONE",42,previous);
-fixture(other,"Not owned","PAID","DONE",550);
+const earlier = fixture(owner,"Earlier","PAID","DONE",42,previous);
+const outside = fixture(other,"Not owned","PAID","DONE",550);
+for (const meetingId of [earlier,outside]) {
+  db.prepare("INSERT INTO MeetingCheckout(sessionId,meetingId,euroCents,confirmedAt) VALUES(?,?,399,?)")
+    .run("private-session-"+meetingId,meetingId,now.toISOString());
+}
 fixture(null,"Guest only","FREE","DONE",850);
 const query = (id, viewer, suffix = "") => fetch(base+"/api/usage?owner="+id+suffix, {
   headers: viewer ? { Cookie: "next-auth.session-token="+viewer } : {},
@@ -45,8 +49,12 @@ const response = await query(owner,owner);
 assert.equal(response.status,200);
 assert.match(response.headers.get("cache-control"), /no-store/);
 const data = await response.json();
-assert.doesNotMatch(JSON.stringify(data), /private-body|private-session|Not owned|Guest only|Earlier/);
+assert.doesNotMatch(JSON.stringify(data), /private-body|private-session|Not owned|Guest only/);
 assert.equal(data.items.length,4);
+assert.ok(!data.items.some(item => item.id === earlier));
+assert.equal(data.payments.length,1);
+assert.equal(data.payments[0].meetingId,earlier);
+assert.equal(data.payments[0].euroCents,399);
 assert.equal(data.seconds,134);
 assert.equal(data.paid,1);
 assert.equal(data.refunded,1);
@@ -77,6 +85,7 @@ try {
   await click("::-p-aria(Billing & usage)");
   await click('dialog[open] [role=alert] button');
   await page.waitForSelector('dialog[open] a[href="/meetings/'+meeting+'"]');
+  assert.ok((await page.$eval("dialog[open]",d=>d.innerText)).includes("€3.99"));
   assert.equal(await page.$eval("dialog dd",e=>e.textContent),"00:02:14");
   assert.ok((await page.$eval("dialog[open]", d => d.innerText)).includes("Preview · 00:00:12"));
   await page.$eval('input[type=month]',(input,value)=>{
