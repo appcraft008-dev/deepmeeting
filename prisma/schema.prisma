@@ -91,6 +91,10 @@ model MeetingCheckout {
 }
 
 model MeetingShare {
+  publicRead Boolean @default(false)
+  audio      Boolean @default(false)
+  download   Boolean @default(false)
+  transcript String?
   id        String    @id @default(uuid())
   meetingId String
   meeting   Meeting   @relation(fields: [meetingId], references: [id], onDelete: Cascade)

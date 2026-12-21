@@ -22,6 +22,7 @@ import workspaceCopy from "../../workspaceCopy.json";
 import type { SpeakerReview } from "@/lib/speakerReview";
 import SpeakerReviewPanel from "./SpeakerReviewPanel";
 import PrivateNotes from "./PrivateNotes";
+import { transcriptText } from "@/lib/meetingShare";
 import ShareDialog from "./ShareDialog";
 import WordExport from "./WordExport";
 import MinutesEditor from "./MinutesEditor";
@@ -357,7 +358,7 @@ export default function MeetingPage() {
           </div>
           <h1 className={styles.meetingTitle}>{meeting.title}</h1>
           {fullReady && view !== "notes" && <div className={styles.actions}>
-            {meeting.saved && !meeting.archivedAt && meeting.minutes?.minutesText && <ShareDialog path={path} title={meeting.title}
+            {meeting.saved && !meeting.archivedAt && meeting.minutes?.minutesText && <ShareDialog transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
               minutes={meeting.minutes.minutesText} brief={meeting.briefText}
               initial={view === "brief" ? "brief" : "minutes"} disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
             <WordExport path={path} view={view} hasBrief={!!meeting.briefText}

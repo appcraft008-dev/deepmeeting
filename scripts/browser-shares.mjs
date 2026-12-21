@@ -108,6 +108,9 @@ try {
   await wait("#brief-heading");
   await press("Share");
   await press("Review update");
+  assert.equal(await page.$eval("dialog[open] input[type=checkbox]",el=>el.checked),false);
+  const review = await page.$eval("dialog[open]",d=>d.innerText);
+  assert.ok(review.includes("王丽") && review.includes("陈珂"));
   await press("Confirm update");
   await page.waitForFunction(()=>document.body.innerText.includes("Updated the same link."));
   assert.deepEqual(await snapshot(),{...first,content:payload.content});
