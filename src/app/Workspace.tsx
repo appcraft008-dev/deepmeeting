@@ -6,6 +6,7 @@ import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { languages, systemLanguage, type Language } from "@/lib/workspaceLanguage";
+import AccountUsage from "./AccountUsage";
 import copy from "./workspaceCopy.json";
 import { sampleRate } from "@/lib/localRecording";
 import { clock, useRecorder } from "./LocalRecorder";
@@ -62,7 +63,7 @@ export default function Workspace(props: Props) {
     item.details.title.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)));
   const hideKey = "dm.sample.hidden." + user.id;
   const [hidden, setHidden] = useState(() => localStorage.getItem(hideKey) === "1");
-  const [panel, setPanel] = useState<"menu" | "account" | "settings" | "sample" | "rules" | "create">();
+  const [panel, setPanel] = useState<"menu" | "account" | "usage" | "settings" | "sample" | "rules" | "create">();
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
     if (panel !== "settings" || !navigator.mediaDevices) return;
@@ -249,10 +250,11 @@ export default function Workspace(props: Props) {
       {props.retry && <button className={s.primary} onClick={props.retry}>{t["capture.retry"]}</button>}
     </dialog>
     <dialog ref={modal} aria-label={t["common.more"]} onClose={() => { player.current?.pause(); setPanel(undefined); }}>
-      <header><h2>{panel === "sample" ? sampleTitle : panel === "settings" ? t.general : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
+      <header><h2>{panel === "usage" ? t["usage.title"] : panel === "sample" ? sampleTitle : panel === "settings" ? t.general : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
         <button aria-label={t["common.close"]} onClick={() => modal.current?.close()}>×</button></header>
       {panel === "menu" && <nav>{nav}</nav>}
       {panel === "create" && actions}
+      {panel === "usage" && <AccountUsage owner={user.id} locale={locale} />}
       {(panel === "account" || panel === "settings") && <>
         <label>{t.language}<select value={language} disabled={saving} onChange={e => void changePreference("language", e.target.value)}>
           <option value="system">{t["common.system"]} · {languages[device]}</option>
@@ -278,6 +280,7 @@ export default function Workspace(props: Props) {
         </label>}
         {panel === "account" && <nav>
           <button onClick={() => setPanel("settings")}>{t.settings}</button>
+          <button onClick={() => setPanel("usage")}>{t["usage.title"]}</button>
           <button onClick={() => setPanel("sample")}>{t["library.open"]}</button>
           {!busy && !uploadView && <button onClick={() => signOut({ callbackUrl: "/" })}>{t.signOut}</button>}
         </nav>}
