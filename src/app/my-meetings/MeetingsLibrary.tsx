@@ -46,7 +46,7 @@ function stateOf(meeting: MeetingRow) {
   if (meeting.status === "ERROR" || meeting.status === "FAILED") return "failed";
   if (meeting.status === "PREVIEW_EXPIRED") return "expired";
   if (meeting.status === "PREVIEW_LIMIT") return "previewUnavailable";
-  if (meeting.status === "DONE" && hasFullResults(meeting.payStatus)) return "ready";
+  if (["DONE", "BRIEF_READY"].includes(meeting.status) && hasFullResults(meeting.payStatus)) return "ready";
   if (hasFullResults(meeting.payStatus)) return "preparing";
   if (meeting.status === "PREVIEW_DONE" || meeting.status === "DONE") return "preview";
   return "processing";

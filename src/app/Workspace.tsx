@@ -27,11 +27,11 @@ const clips = [
   ["31:05", "林楠", "新版工作台的设计稿我来出，周五之前发给大家。"],
 ];
 const sampleTitle = "产品设计周会 · 工作台改版";
-const complete = (item: Item) => ["DONE", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(item.status);
+const complete = (item: Item) => ["DONE", "BRIEF_READY", "PREVIEW_DONE", "PREVIEW_EXPIRED"].includes(item.status);
 
 function statusText(item: Item, t: typeof copy.en) {
   switch (item.status) {
-    case "DONE": case "PREVIEW_DONE": return "";
+    case "DONE": case "BRIEF_READY": case "PREVIEW_DONE": return "";
     case "ERROR": case "FAILED": return t.failed;
     case "PREVIEW_EXPIRED": case "PREVIEW_LIMIT": return t.unavailable;
     case "SPEAKER_REVIEW": return t["library.review"];
@@ -54,6 +54,7 @@ export default function Workspace(props: Props) {
   const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "system");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [trialSeconds, setTrialSeconds] = useState<number | null>(null);
   const [items, setItems] = useState<Item[]>();
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -104,9 +105,10 @@ export default function Workspace(props: Props) {
       try {
         const res = await fetch("/api/meetings?workspace=" + encodeURIComponent(user.id), { signal: controller.signal, cache: "no-store" });
         if (!res.ok) throw new Error();
-        const data: { meetings: Item[] } = await res.json();
+        const data: { meetings: Item[]; trialSeconds: number | null } = await res.json();
         if (controller.signal.aborted) return;
         setItems(data.meetings);
+        setTrialSeconds(data.trialSeconds);
         setLoadError(false);
         if (data.meetings.some(item => !complete(item) && !["SPEAKER_REVIEW", "ERROR", "FAILED", "PREVIEW_LIMIT"].includes(item.status))) {
           timer = window.setTimeout(refresh, 4000);
@@ -194,7 +196,7 @@ export default function Workspace(props: Props) {
       <header>
         <button className={s.menu} aria-label={t["common.more"]} onClick={() => setPanel("menu")}>☰</button>
         <h1>{t["common.home"]}</h1>
-        {first && <button className={s.link} onClick={() => setPanel("rules")}>{t["trial.rules"]}</button>}
+        {(first || trialSeconds) && <button className={s.link} onClick={() => setPanel("rules")}>{trialSeconds ? "🎁 " + t["trial.homeHint"] : t["trial.rules"]}</button>}
         <input type="search" aria-label={t["common.search"]} placeholder={t["common.search"]} value={search} onChange={e => setSearch(e.target.value)} />
       </header>
       {actions}
@@ -282,7 +284,7 @@ export default function Workspace(props: Props) {
           {!busy && !uploadView && <button onClick={() => signOut({ callbackUrl: "/" })}>{t.signOut}</button>}
         </nav>}
       </>}
-      {panel === "rules" && <p>{t["library.free"]} {t.rules} {props.price}</p>}
+      {panel === "rules" && <p>{t["library.free"]} {trialSeconds ? t["trial.homeHint"] + " (≤ " + new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(trialSeconds / 60) + "). " + t["options.trialUse"] : t.rules} {props.price}</p>}
       {panel === "sample" && <section lang="zh-CN">
         <h2>{t["meeting.minutes"]}</h2>
         <p>一、基本信息　产品设计周会，线上，陈远、林楠等</p>

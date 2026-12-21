@@ -17,6 +17,8 @@ import MeetingDetails, { type MeetingMetadata } from "./MeetingDetails";
 import ResultDelivery, { type Delivery } from "./ResultDelivery";
 import ResultMinutes, { formatTime } from "./ResultMinutes";
 import { minutesExportText } from "@/lib/minutesBlocks";
+import { systemLanguage } from "@/lib/workspaceLanguage";
+import workspaceCopy from "../../workspaceCopy.json";
 import type { SpeakerReview } from "@/lib/speakerReview";
 import SpeakerReviewPanel from "./SpeakerReviewPanel";
 import PrivateNotes from "./PrivateNotes";
@@ -31,6 +33,9 @@ type Meeting = MeetingMetadata & {
   status: string;
   speakerReview?: SpeakerReview;
   briefText?: string;
+  trialState?: string;
+  cancelRevision?: number;
+  trial?: { language?: string | null; eligible: boolean; maxSeconds: number; revision: number };
   partialTranscript?: { lastEndSec: number; tailGapSec: number | null } | null;
   canSave: boolean;
   saved: boolean;
@@ -152,11 +157,16 @@ export default function MeetingPage() {
   const partialAudioAvailable = Boolean(partial && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
   const previewReady = !fullAccess && meeting?.status === "PREVIEW_DONE" && !expired;
   const fullReady = fullAccess && meeting?.status === "DONE";
-  const ready = previewReady || fullReady;
+  const briefReady = fullAccess && meeting?.status === "BRIEF_READY";
+  const trial = meeting?.trial;
+  const trialLocale = trial ? systemLanguage(trial.language && trial.language !== "system" ? trial.language : navigator.language)
+    : lang === "zh" ? "zh-CN" : "en";
+  const trialLabels = workspaceCopy[trialLocale];
+  const ready = previewReady || fullReady || briefReady;
   const upgrading = fullAccess && meeting?.status === "PREVIEW_DONE";
   const pendingMail = meeting?.delivery?.status === "PENDING" || meeting?.delivery?.status === "SENDING";
   const shouldPoll = partialBusy || !meeting?.speakerReview && (!failed && !expired && !overLimit && Boolean(stage || upgrading || pendingMail || (paidFlag && !paid)));
-  const audioAvailable = previewReady || Boolean(fullReady && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
+  const audioAvailable = previewReady || Boolean((fullReady || briefReady) && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
   const segments = useMemo(() => {
     const transcript = meeting?.transcript;
     // The composed view takes precedence over stored segments, so repairs and speaker names are visible.
@@ -259,8 +269,9 @@ export default function MeetingPage() {
     try {
       await request(`${path}/${suffix}`, "POST", body);
       await refresh();
-      setNotice({ text: success });
+      if (success) setNotice({ text: success });
     } catch (reason) {
+      if (action === "trial") await refresh();
       setNotice({ text: `${error} ${reason instanceof Error ? reason.message : ""}`.trim(), error: true });
     } finally {
       setWorking("");
@@ -320,7 +331,7 @@ export default function MeetingPage() {
         <header className={styles.heading}>
           <div className={styles.headingMeta}>
             <time dateTime={meeting.meetingAt}>{new Date(meeting.meetingAt).toLocaleDateString(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric", year: "numeric" })}</time>
-            {ready && <span className={styles.status}>{fullReady ? tr("Full results", "完整结果") : tr("Free preview", "免费预览")}</span>}
+            {ready && <span className={styles.status}>{briefReady ? tr("Summary and transcript", "总结与逐字稿") : fullReady ? tr("Full results", "完整结果") : tr("Free preview", "免费预览")}</span>}
           </div>
           <h1 className={styles.meetingTitle}>{meeting.title}</h1>
           {fullReady && view !== "notes" && <div className={styles.actions}>
@@ -378,7 +389,12 @@ export default function MeetingPage() {
               </div>
               {Boolean(meeting.queueAheadPaid) && <p className="text-sm text-dm-muted">{meeting.queueAheadPaid} {t("meeting.queueAhead")}</p>}
             </div>
-            <ResultDelivery meetingId={meeting.id} delivery={meeting.delivery} ready={false} updatingMinutes={false} onUpdate={onDeliveryUpdated} />
+            {meeting.cancelRevision !== undefined && <button className="dm-button" disabled={!!working} onClick={() =>
+              void runAction("trial", "trial", "", tr("Could not cancel. Check the latest result.", "未能取消，请查看最新结果。"),
+                { action: "cancel", revision: meeting.cancelRevision })}>
+              {tr("Cancel and keep trial", "取消生成并保留体验")}
+            </button>}
+            {(!meeting.trialState || meeting.trialState === "USED") && <ResultDelivery meetingId={meeting.id} delivery={meeting.delivery} ready={false} updatingMinutes={false} onUpdate={onDeliveryUpdated} />}
           </section>
         )}
 
@@ -473,7 +489,7 @@ export default function MeetingPage() {
           <div className={styles.resultContent} onMouseUp={captureSelection} onKeyUp={captureSelection}>
           <div className={styles.tabs} role="group" aria-label={tr("Meeting results", "会议结果")}>
             {meeting.briefText && <button type="button" aria-pressed={view === "brief"} onClick={() => openView("brief")}>{tr("Summary", "总结")}</button>}
-            <button type="button" aria-pressed={view === "minutes"} aria-controls={view === "minutes" ? "meeting-minutes" : undefined} onClick={() => openView("minutes")}>{tr("Minutes", "会议纪要")}</button>
+            {!briefReady && <button type="button" aria-pressed={view === "minutes"} aria-controls={view === "minutes" ? "meeting-minutes" : undefined} onClick={() => openView("minutes")}>{tr("Minutes", "会议纪要")}</button>}
             <button type="button" aria-pressed={view === "transcript"} aria-controls={editing ? "editor-heading" : "meeting-transcript"} onClick={() => openView("transcript")}>{tr("Transcript", "转写稿")}</button>
             {meeting.saved && <button type="button" aria-pressed={view === "notes"} onClick={() => openView("notes")}>{tr("Notes", "笔记")}</button>}
           </div>
@@ -496,6 +512,27 @@ export default function MeetingPage() {
               {previewReady && <p>{tr("Based on the first five minutes only.", "仅根据前五分钟生成。")}</p>}
               {minutesOutdated && <p>{tr("Transcript changed. Update the minutes to refresh this summary.", "逐字稿有变动，请更新会议纪要以刷新总结。")}</p>}
               <ResultMinutes text={meeting.briefText} segments={segments} onListen={audioAvailable ? time => listen(time, true) : undefined} />
+              {briefReady && trial && <div lang={trialLocale} className="dm-alert">
+                {meeting.trialState === "FAILED" && <p role="alert">{tr("Generation failed. Your trial is still available.", "生成失败，体验次数已保留。")}</p>}
+                {meeting.trialState === "LATER" ? <p>{trialLabels["trial.save"]}</p> : <>
+                  <strong>{trialLabels["trial.homeHint"]} · ≤ {new Intl.NumberFormat(trialLocale, { style: "unit", unit: "minute" }).format(trial.maxSeconds / 60)}</strong>
+                  <p>{trialLabels["options.trialUse"]}</p>
+                </>}
+                {!trial.eligible ? <p>{tr("Choose a meeting within the time limit.", "请选择时长符合条件的会议。")}</p> :
+                  <div className={styles.actions}>
+                    <button className="dm-primary" disabled={!!working || notesDirty || transcriptDirty} onClick={() =>
+                      void runAction("trial", "trial", "", tr("Refresh and try again.", "请刷新后重试。"), { action: "generate", revision: trial.revision })}>
+                      {meeting.trialState === "LATER" ? trialLabels["trial.use"] : trialLabels["trial.generate"]}
+                    </button>
+                    {meeting.trialState !== "LATER" && <button className="dm-button" disabled={!!working} onClick={() =>
+                      void runAction("trial", "trial", "", tr("Could not save your choice.", "未能保存选择。"), { action: "later", revision: trial.revision })}>
+                      {trialLabels["trial.later"]}
+                    </button>}
+                  </div>}
+              </div>}
+              {fullReady && meeting.trialState === "USED" && <button className="dm-button" onClick={() => openView("minutes")}>
+                {trialLabels["trial.ready"]} →
+              </button>}
             </section>
           )}
           {writing && meeting.minutes && <div hidden={view !== "minutes"}>
@@ -649,7 +686,7 @@ export default function MeetingPage() {
           )}
 
           </div>
-          <aside className={styles.resultTools}>
+          {!briefReady && <aside className={styles.resultTools}>
           <details className={styles.disclosure} open={!meeting.delivery || pendingMail || meeting.delivery.status === "FAILED" ? true : undefined}>
             <summary>{tr("Email minutes and transcript", "邮件发送纪要和逐字稿")}</summary>
             <ResultDelivery meetingId={meeting.id} delivery={meeting.delivery} ready updatingMinutes={Boolean(working)} onUpdate={onDeliveryUpdated} />
@@ -658,7 +695,7 @@ export default function MeetingPage() {
           {fullReady && audioAvailable && <a className="dm-button" href={path + "/audio?format=mp3"} download>
             {tr("Audio (MP3)", "音频（MP3）")}
           </a>}
-          </aside>
+          </aside>}
         </div>}
 
         {meeting.paymentsEnabled && (previewReady || (!fullAccess && meeting.status === "DONE")) && (

@@ -1,5 +1,12 @@
 {
   "zh-CN": {
+    "trial.homeHint": "免费体验 1 次专业纪要",
+    "trial.later": "留到下次",
+    "trial.use": "本场使用",
+    "trial.generate": "免费生成专业纪要",
+    "trial.save": "已为你保留 1 次免费体验",
+    "trial.ready": "专业纪要已生成",
+    "options.trialUse": "只有生成成功才使用这次机会。无需绑卡，不会自动续费。",
     "capture.uploading": "正在上传",
     "capture.failed": "上传失败",
     "capture.retry": "重试上传",
@@ -78,6 +85,13 @@
     "automatic": "自动生成"
   },
   "en": {
+    "trial.homeHint": "One free Pro report",
+    "trial.later": "Save for later",
+    "trial.use": "Use now",
+    "trial.generate": "Create free Pro notes",
+    "trial.save": "Free trial saved",
+    "trial.ready": "Pro notes ready",
+    "options.trialUse": "Only a successful result uses the trial. No card or auto-renewal.",
     "capture.uploading": "Uploading",
     "capture.failed": "Upload failed",
     "capture.retry": "Retry",
@@ -156,6 +170,13 @@
     "automatic": "Automatic"
   },
   "de": {
+    "trial.homeHint": "1 Pro-Protokoll gratis",
+    "trial.later": "Später",
+    "trial.use": "Jetzt nutzen",
+    "trial.generate": "Pro-Protokoll gratis",
+    "trial.save": "Test verfügbar",
+    "trial.ready": "Pro-Protokoll fertig",
+    "options.trialUse": "Nur bei Erfolg verbraucht. Keine Karte oder automatische Verlängerung.",
     "capture.uploading": "Wird hochgeladen",
     "capture.failed": "Upload fehlgeschlagen",
     "capture.retry": "Erneut versuchen",
@@ -234,6 +255,13 @@
     "automatic": "Automatisch"
   },
   "ja": {
+    "trial.homeHint": "プロ議事録を1回無料体験",
+    "trial.later": "次回にする",
+    "trial.use": "今回使う",
+    "trial.generate": "プロ議事録を無料作成",
+    "trial.save": "体験を保存しました",
+    "trial.ready": "プロ議事録が完成",
+    "options.trialUse": "成功時のみ消費。カード不要、自動更新なし。",
     "capture.uploading": "アップロード中",
     "capture.failed": "アップロード失敗",
     "capture.retry": "再試行",
@@ -312,6 +340,13 @@
     "automatic": "自動生成"
   },
   "fr": {
+    "trial.homeHint": "1 compte rendu Pro offert",
+    "trial.later": "Plus tard",
+    "trial.use": "Utiliser ici",
+    "trial.generate": "Essayer Pro gratuitement",
+    "trial.save": "Essai conservé",
+    "trial.ready": "Compte rendu prêt",
+    "options.trialUse": "Seul un résultat réussi utilise l’essai. Sans carte ni renouvellement.",
     "capture.uploading": "Import en cours",
     "capture.failed": "Échec de l’import",
     "capture.retry": "Réessayer",
@@ -390,6 +425,13 @@
     "automatic": "Automatique"
   },
   "it": {
+    "trial.homeHint": "1 verbale Pro gratis",
+    "trial.later": "Più tardi",
+    "trial.use": "Usa ora",
+    "trial.generate": "Prova Pro gratis",
+    "trial.save": "Prova conservata",
+    "trial.ready": "Verbale pronto",
+    "options.trialUse": "La prova si usa solo in caso di successo. Senza carta né rinnovo.",
     "capture.uploading": "Caricamento",
     "capture.failed": "Caricamento non riuscito",
     "capture.retry": "Riprova",
@@ -468,6 +510,13 @@
     "automatic": "Automatico"
   },
   "es": {
+    "trial.homeHint": "1 acta Pro gratis",
+    "trial.later": "Más tarde",
+    "trial.use": "Usar ahora",
+    "trial.generate": "Crear acta Pro gratis",
+    "trial.save": "Prueba guardada",
+    "trial.ready": "Acta lista",
+    "options.trialUse": "Solo se usa si se genera el acta. Sin tarjeta ni renovación.",
     "capture.uploading": "Subiendo",
     "capture.failed": "Error de carga",
     "capture.retry": "Reintentar",
@@ -546,6 +595,13 @@
     "automatic": "Automático"
   },
   "pt-BR": {
+    "trial.homeHint": "1 ata Pro grátis",
+    "trial.later": "Mais tarde",
+    "trial.use": "Usar agora",
+    "trial.generate": "Gerar ata Pro grátis",
+    "trial.save": "Teste reservado",
+    "trial.ready": "Ata pronta",
+    "options.trialUse": "O teste só é usado se a ata for gerada. Sem cartão nem renovação.",
     "capture.uploading": "Enviando",
     "capture.failed": "Falha no envio",
     "capture.retry": "Tentar novamente",
@@ -624,6 +680,13 @@
     "automatic": "Automático"
   },
   "pl": {
+    "trial.homeHint": "1 protokół Pro gratis",
+    "trial.later": "Później",
+    "trial.use": "Użyj teraz",
+    "trial.generate": "Protokół Pro gratis",
+    "trial.save": "Zachowano próbę",
+    "trial.ready": "Protokół gotowy",
+    "options.trialUse": "Próba liczy się po sukcesie. Bez karty i odnowień.",
     "capture.uploading": "Przesyłanie",
     "capture.failed": "Błąd przesyłania",
     "capture.retry": "Ponów",
@@ -702,6 +765,13 @@
     "automatic": "Automatycznie"
   },
   "el": {
+    "trial.homeHint": "1 πρακτικό Pro δωρεάν",
+    "trial.later": "Αργότερα",
+    "trial.use": "Χρήση τώρα",
+    "trial.generate": "Δωρεάν πρακτικά Pro",
+    "trial.save": "Η δοκιμή διατηρήθηκε",
+    "trial.ready": "Έτοιμα πρακτικά",
+    "options.trialUse": "Η δοκιμή μετρά μόνο σε επιτυχία. Χωρίς κάρτα ή ανανέωση.",
     "capture.uploading": "Μεταφόρτωση",
     "capture.failed": "Αποτυχία",
     "capture.retry": "Επανάληψη",
@@ -780,6 +850,13 @@
     "automatic": "Αυτόματα"
   },
   "ru": {
+    "trial.homeHint": "1 протокол Pro бесплатно",
+    "trial.later": "Позже",
+    "trial.use": "Применить",
+    "trial.generate": "Создать протокол бесплатно",
+    "trial.save": "Проба сохранена",
+    "trial.ready": "Протокол готов",
+    "options.trialUse": "Проба списывается только при успехе. Без карты и продления.",
     "capture.uploading": "Загрузка",
     "capture.failed": "Ошибка загрузки",
     "capture.retry": "Повторить",
@@ -858,6 +935,13 @@
     "automatic": "Автоматически"
   },
   "zh-Hant": {
+    "trial.homeHint": "免費體驗 1 次專業會議紀錄",
+    "trial.later": "留到下次",
+    "trial.use": "本場使用",
+    "trial.generate": "免費產生專業會議紀錄",
+    "trial.save": "已保留一次免費體驗",
+    "trial.ready": "專業紀錄已產生",
+    "options.trialUse": "僅成功產生才使用機會。無須綁卡，不自動續訂。",
     "capture.uploading": "上傳中",
     "capture.failed": "上傳失敗",
     "capture.retry": "重試上傳",
@@ -936,6 +1020,13 @@
     "automatic": "自動產生"
   },
   "ko": {
+    "trial.homeHint": "프로 회의록 1회 무료",
+    "trial.later": "다음에",
+    "trial.use": "지금 사용",
+    "trial.generate": "프로 회의록 무료 생성",
+    "trial.save": "체험 보관됨",
+    "trial.ready": "회의록 완성",
+    "options.trialUse": "성공할 때만 사용됩니다. 카드나 자동 갱신은 없습니다.",
     "capture.uploading": "업로드 중",
     "capture.failed": "업로드 실패",
     "capture.retry": "다시 시도",

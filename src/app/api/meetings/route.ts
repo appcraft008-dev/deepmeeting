@@ -137,6 +137,8 @@ export async function POST(req: NextRequest) {
   // Reuse work already running or an existing result with the requested outputs.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const paymentsEnabled = meetingPaymentsEnabled();
+  const pilot = !paymentsEnabled && userId && await prisma.proTrial.findUnique({ where: { userId }, select: { userId: true } });
+  if (pilot && resultEmail) return NextResponse.json({ error: "Email delivery requires full minutes" }, { status: 409 });
   const existing = await prisma.meeting.findFirst({
     where: {
       audioHash,
@@ -156,7 +158,7 @@ export async function POST(req: NextRequest) {
           { status: "PREVIEW_DONE", resultEmail: { not: null }, minutes: { isNot: null } },
           { status: "PREVIEW_DONE", userId: { not: null }, minutes: { isNot: null } },
         ] : []),
-        { status: { in: ["PREVIEW_DONE", "DONE"] }, payStatus: { in: fullMeetingStatuses } },
+        { status: { in: ["PREVIEW_DONE", "DONE", "BRIEF_READY"] }, payStatus: { in: fullMeetingStatuses } },
       ],
       ...(resultEmail ? { resultEmail } : {}),
       ...(userId ? { userId } : { guestId, userId: null }),
@@ -192,6 +194,7 @@ export async function POST(req: NextRequest) {
       ...(resultEmail ? { deliveryStatus: "PENDING", deliveryNextAt: new Date() } : {}),
       asrOutputLang,
       status: "UPLOADED",
+      trialState: pilot ? "BRIEF" : null,
       payStatus: paymentsEnabled ? "UNPAID" : "FREE",
     },
     select: { id: true },
@@ -251,7 +254,10 @@ export async function GET(req: NextRequest) {
       },
     });
 
+    const grant = workspace && userId && !meetingPaymentsEnabled()
+      ? await prisma.proTrial.findUnique({ where: { userId } }) : null;
     return NextResponse.json({
+      trialSeconds: grant && !grant.meetingId ? grant.maxSeconds : null,
       meetings: meetings.map(({ userId: owner, guestId: browser, favorite, ...meeting }) => ({
         ...meeting,
         favorite: owner === userId && !!userId && favorite,

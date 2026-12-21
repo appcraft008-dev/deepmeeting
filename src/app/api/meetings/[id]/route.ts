@@ -1,3 +1,4 @@
+import { eligibleForTrial } from "@/lib/proTrial";
 import { previewSegments, type EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import { getPartialTranscript } from "@/lib/partialTranscript";
 import { hasFullResults, meetingAudioExpiresAt, meetingPaymentsEnabled } from "@/lib/meetingPayments";
@@ -73,7 +74,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   // Unpaid users can see preview transcript when available.
   const canShowPreview = !unlocked && meeting.status === "PREVIEW_DONE";
   const partialTranscript = getPartialTranscript(meeting);
-  let transcriptView = (unlocked && meeting.status === "DONE") || canShowPreview || partialTranscript ? meeting.transcript : null;
+  const briefReady = unlocked && meeting.status === "BRIEF_READY";
+  let transcriptView = briefReady || (unlocked && meeting.status === "DONE") || canShowPreview || partialTranscript ? meeting.transcript : null;
   if (transcriptView) {
     try {
       const { composeTranscriptView } = await import("@/lib/composeTranscriptView");
@@ -160,8 +162,17 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const doc = meeting.minutes.minutesJson as { meta?: Record<string, unknown> };
     if (doc.meta) delete doc.meta.previousText;
   }
+  const grant = saved && briefReady && !meeting.archivedAt
+    ? await prisma.proTrial.findUnique({ where: { userId: access.userId! } }) : null;
   const safeMeeting = {
     ...meetingDetails,
+    trialState: saved ? meeting.trialState : undefined,
+    cancelRevision: saved && meeting.trialState === "RESERVED" ? meeting.minutes?.revision : undefined,
+    trial: grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
+      language: access.session?.user?.uiLanguage,
+      eligible: eligibleForTrial(meeting.transcript?.rawJson, grant.maxSeconds),
+      maxSeconds: grant.maxSeconds, revision: meeting.minutes.revision,
+    } : null,
     favorite: saved && meeting.favorite,
     canSave,
     speakerReview: access.userId && access.userId === meeting.userId &&
@@ -169,7 +180,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         token: meeting.transcript.reviewToken,
         rows: (meeting.transcript.editedJson as { speakerDraft?: unknown })?.speakerDraft,
       } : null,
-    briefText: !previewExpired && ((unlocked && meeting.status === "DONE" && !isPreviewMinutes) ||
+    briefText: !previewExpired && (briefReady || (unlocked && meeting.status === "DONE" && !isPreviewMinutes) ||
       (canShowPreview && isPreviewMinutes)) ? meeting.minutes?.briefText : null,
     saved,
     signedIn: !!access.userId && !!access.email,

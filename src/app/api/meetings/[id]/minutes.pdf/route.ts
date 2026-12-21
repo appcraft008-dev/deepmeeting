@@ -38,6 +38,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   if (!meeting) return new Response("not found", { status: 404 });
   if (!hasFullResults(meeting.payStatus)) return new Response("payment required", { status: 402 });
+  if (meeting.trialState && meeting.trialState !== "USED") return new Response(null, { status: 409 });
   // NOTE: Paid users can download minutes indefinitely.
 
   const minutesText = meeting.minutes?.minutesText || "(minutes not ready)";

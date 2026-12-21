@@ -204,6 +204,7 @@ button.timestamp:hover { text-decoration: underline; }
 .resultTools .disclosure summary { min-height: 2.75rem; padding-block: .72rem; }
 @media (min-width: 54rem) {
   .result { width: min(100%, 61rem); }
+  .resultContent:only-child { grid-column: 1 / -1; }
   .resultsGrid { grid-template-columns: minmax(0, 1fr) minmax(13rem, 15rem); gap: 1.15rem; }
   .resultTools { padding-top: 3.5rem; }
   .resultTools .actions { display: grid; }
@@ -272,3 +273,6 @@ button.timestamp:hover { text-decoration: underline; }
 .share section { border-top: 1px solid var(--line); padding-top: 1rem; }
 .share button { min-height: 44px; }
 .share section p { color: var(--muted); font-size: .85rem; margin-block: .4rem; }
+
+.minutes :global(.dm-alert) .actions { margin-top: .75rem; }
+.minutes :global(.dm-alert) button { min-height: 44px; }

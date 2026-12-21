@@ -47,6 +47,7 @@ model Meeting {
   deliveryNextAt DateTime?
 
   // Preview anti-abuse + TTL
+  trialState       String?
   previewUsedAt    DateTime?
   previewExpiresAt DateTime?
 
@@ -197,6 +198,7 @@ model User {
   email         String?   @unique
   uiLanguage    String?
   speakerMode   String    @default("exceptions")
+  proTrial      ProTrial?
   emailVerified DateTime?
   image         String?
 
@@ -204,6 +206,15 @@ model User {
   sessions Session[]
   meetings Meeting[]
   privateNotes PrivateNote[]
+}
+
+// Only explicitly enrolled accounts have a grant. No automatic signup entitlement.
+model ProTrial {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  maxSeconds Int
+  meetingId  String?  @unique
+  usedAt     DateTime?
 }
 
 model Account {
