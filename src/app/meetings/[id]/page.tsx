@@ -351,7 +351,7 @@ export default function MeetingPage() {
 
   return (
     <PageFrame wide>
-      <article className={styles.result}>
+      <article className={styles.result} data-reading-size={session?.user?.readingSize}>
         <Link onNavigate={event => {
           if ((minutesDirty || notesDirty || dirty.current) && !window.confirm(tr("Leave without saving changes?", "放弃尚未保存的修改并离开？"))) event.preventDefault();
         }} className={`dm-link ${styles.back}`} href={meeting.saved ? "/" : "/my-meetings"}>← {meeting.saved ? tr("Home", "首页") : tr("My meetings", "我的会议")}</Link>
@@ -362,7 +362,7 @@ export default function MeetingPage() {
           </div>
           <h1 className={styles.meetingTitle}>{meeting.title}</h1>
           {(fullReady || briefReady) && view !== "notes" && <div className={styles.actions}>
-            {meeting.saved && !meeting.archivedAt && (meeting.minutes?.minutesText || meeting.briefText) && <ShareDialog transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
+            {meeting.saved && !meeting.archivedAt && (meeting.minutes?.minutesText || meeting.briefText) && <ShareDialog defaultDays={session?.user?.shareDays ?? 7} transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
               minutes={meeting.minutes?.minutesText ?? ""} brief={meeting.briefText}
               initial={briefReady || view === "brief" ? "brief" : "minutes"} disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
             {fullReady && <WordExport path={path} view={view} brief={meeting.briefText} minutes={meeting.minutes?.minutesText ?? ""} segments={segments} title={meeting.title}

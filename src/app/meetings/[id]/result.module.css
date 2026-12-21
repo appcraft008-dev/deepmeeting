@@ -48,6 +48,9 @@
 }
 .tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
 .tabs button:hover { color: var(--accent); }
+.result[data-reading-size="18"] { --reading-size: 1.125rem; }
+.result[data-reading-size="20"] { --reading-size: 1.25rem; }
+.minutesText, .transcriptList p, .minutesSections, .minutesDocument { font-size: var(--reading-size, 1rem); }
 .minutesText, .transcriptList p {
   max-width: 72ch;
   white-space: pre-wrap;
@@ -66,7 +69,7 @@
 .minutesBullet { padding-inline-start: 1rem; }
 .minutesBullet::before { content: "•"; margin-inline-start: -1rem; margin-inline-end: .5rem; }
 .minutesTable { overflow-x: auto; min-width: 0; }
-.minutesTable table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.minutesTable table { width: 100%; border-collapse: collapse; font-size: .9em; }
 .minutesTable th, .minutesTable td { border: 1px solid var(--line); padding: .5rem; text-align: start; vertical-align: top; }
 .minutesTable th { background: var(--soft); font-weight: 650; }
 .evidence { margin-top: .4rem; font-size: .835rem; }

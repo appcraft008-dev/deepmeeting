@@ -59,6 +59,8 @@
 .workspace dialog header { margin-bottom: 14px; }
 .workspace dialog header h2 { flex: 1; }
 .workspace dialog header button:last-child { min-width: 44px; font-size: 24px; }
+.workspace dialog form { margin-bottom: 16px; overflow-wrap: anywhere; }
+.workspace dialog form input { min-width: 0; }
 .workspace dialog label { display: grid; grid-template-columns: 1fr minmax(0,60%); align-items: center; gap: 12px; margin-bottom: 16px; }
 .workspace dialog :is(audio, progress) { width: 100%; accent-color: var(--accent); }
 .workspace dialog .cards button { padding: 14px; background-size: 45%, cover; background-position: top right; }

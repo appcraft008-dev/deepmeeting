@@ -9,9 +9,17 @@ import { prisma } from "@/lib/db";
 import { authSessionAge, findUserByEmail } from "@/lib/emailLogin";
 import { normalizeMeetingEmail } from "@/lib/meetingLink";
 
+type AccountPreferences = {
+  uiLanguage?: string | null;
+  timeZone?: string | null;
+  speakerMode?: string;
+  readingSize?: number;
+  shareDays?: number;
+};
+
 declare module "next-auth" {
   interface Session {
-    user?: NonNullable<DefaultSession["user"]> & { id: string; emailVerified: boolean; uiLanguage?: string | null; timeZone?: string | null; speakerMode?: string };
+    user?: NonNullable<DefaultSession["user"]> & AccountPreferences & { id: string; emailVerified: boolean };
   }
 }
 
@@ -63,8 +71,9 @@ export const authOptions: NextAuthOptions = {
       }));
     },
     async session({ session, user }) {
-      const preferences = user as { uiLanguage?: string | null; timeZone?: string | null; speakerMode?: string };
+      const preferences = user as AccountPreferences;
       if (session.user) session.user = { ...session.user, id: user.id, emailVerified: !!user.emailVerified,
+        readingSize: preferences.readingSize, shareDays: preferences.shareDays,
         timeZone: preferences.timeZone, uiLanguage: preferences.uiLanguage, speakerMode: preferences.speakerMode };
       return session;
     },

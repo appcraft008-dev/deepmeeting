@@ -218,6 +218,8 @@ model User {
   email         String?   @unique
   uiLanguage    String?
   timeZone      String?
+  readingSize   Int @default(16)
+  shareDays     Int @default(7)
   organization  LibraryEntry[]
   speakerMode   String    @default("exceptions")
   proTrial      ProTrial?

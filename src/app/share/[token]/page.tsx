@@ -1,6 +1,7 @@
 "use client";
 
 import copy from "../shareCopy.json";
+import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -55,6 +56,7 @@ function VerifyInvite({ url, refresh }: { url: string; refresh: () => void }) {
 }
 
 export default function SharedReading() {
+  const { data: session } = useSession();
   const { token } = useParams<{ token: string }>();
   const t = copy[useI18n().locale];
   const [result, setResult] = useState<{ token: string; data?: Snapshot; status: number; reason?: string | null; guest?: boolean }>();
@@ -92,7 +94,7 @@ export default function SharedReading() {
   const refresh = () => setAttempt(n=>n+1);
   const status = result?.token === token ? result.status : 0;
   const data = result?.token === token ? result.data : undefined;
-  return <PageFrame wide><article className={styles.result}>
+  return <PageFrame wide><article className={styles.result} data-reading-size={session?.user?.readingSize}>
     {data ? <>
       <header className={styles.heading}>
         <p>{data.kind === "brief" ? t.summary : t.minutes} · {t.readonly}</p>

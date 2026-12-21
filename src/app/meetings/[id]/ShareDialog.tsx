@@ -1,3 +1,4 @@
+import ShareDuration, { durationText } from "../../ShareDuration";
 import copy from "../../share/shareCopy.json";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -6,12 +7,13 @@ import ResultMinutes from "./ResultMinutes";
 import styles from "./result.module.css";
 
 type Props = {
-  path: string; title: string; minutes: string; brief?: string;
+  defaultDays: number; path: string; title: string; minutes: string; brief?: string;
   transcript: string; audioAvailable: boolean; initial: ShareKind; disabled: boolean;
 };
 
-export default function ShareDialog({ path, title, minutes, brief, initial, disabled, transcript, audioAvailable }: Props) {
+export default function ShareDialog({ defaultDays, path, title, minutes, brief, initial, disabled, transcript, audioAvailable }: Props) {
   const { locale } = useI18n();
+  const [days, setDays] = useState(defaultDays);
   const t = copy[locale];
   const events = useRef<BroadcastChannel | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -78,7 +80,7 @@ export default function ShareDialog({ path, title, minutes, brief, initial, disa
     const { link, ...snapshot } = review;
     const response = await fetch(url, {
       method: link ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...snapshot, notify, lang: locale, id: link?.id, revision: link?.revision }),
+      body: JSON.stringify({ ...snapshot, days: link ? undefined : days, notify, lang: locale, id: link?.id, revision: link?.revision }),
     });
     if (!response.ok) {
       setMessage(response.status === 400 ? "invalidEmail" : "refresh");
@@ -128,6 +130,7 @@ export default function ShareDialog({ path, title, minutes, brief, initial, disa
       setDownload(false);
       setIncludeTranscript(false);
       setKind(initial);
+      setDays(defaultDays);
       dialog.current?.showModal();
       void run(load);
     }}>{t.share}</button>
@@ -141,7 +144,7 @@ export default function ShareDialog({ path, title, minutes, brief, initial, disa
       {fallback && <input readOnly className="dm-field" value={fallback} aria-label={t.link} onFocus={e => e.currentTarget.select()} />}
       {review ? <>
         <strong>{review.publicRead ? everyone : review.recipient} · {labels[review.kind]} · {review.link
-          ? t.savedExpiry : t.week}</strong>
+          ? t.savedExpiry : durationText(locale, days)}</strong>
         {review.link?.previous && <section>
           <h3>{t.previous} · {review.link.previous.title}</h3>
           <ResultMinutes text={review.link.previous.content} segments={[]} />
@@ -172,13 +175,14 @@ export default function ShareDialog({ path, title, minutes, brief, initial, disa
             {brief && <option value="brief">{labels.brief}</option>}
             {minutes && <option value="minutes">{labels.minutes}</option>}
           </select></label>
+          <ShareDuration locale={locale} days={days} disabled={busy} onChange={setDays} />
           {transcript && <label className={styles.permission}><input type="checkbox" checked={includeTranscript}
             onChange={e=>setIncludeTranscript(e.target.checked)}/>{t.transcript}</label>}
           {audioAvailable && <label className={styles.permission}><input type="checkbox" checked={audio}
             onChange={e=>setAudio(e.target.checked)}/>{t.play}</label>}
           <label className={styles.permission}><input type="checkbox" checked={download}
             onChange={e=>setDownload(e.target.checked)}/>{t.allow}</label>
-          <button className="dm-primary" type="submit" disabled={busy}>{t.preview} · {t.week}</button>
+          <button className="dm-primary" type="submit" disabled={busy}>{t.preview} · {durationText(locale, days)}</button>
         </form>
         {links.map(link => <section key={link.id}>
           <strong>{link.publicRead ? everyone : link.recipient} · {labels[link.kind]}</strong>

@@ -43,6 +43,9 @@ for (const tab of [reader,page]) {
 const cookie = value => ({name:"next-auth.session-token",value,url:base});
 const links = path+"/shares";
 try {
+  for (const [user,fields] of [[owner,{readingSize:20}],[owner,{shareDays:1}],[invited,{readingSize:18}]]) {
+    assert.equal((await api(base+"/api/preferences",user,"PUT",{owner:user,...fields})).status,204);
+  }
   await browser.setCookie(cookie(owner));
   await context.setCookie(cookie(invited));
   await browser.defaultBrowserContext().overridePermissions(base,["clipboard-read","clipboard-sanitized-write","clipboard-write"]);
@@ -52,6 +55,10 @@ try {
   const input = "dialog[open] input[type=email]";
   await wait(input);
   assert.equal(await page.$eval("dialog[open] select",el => el.value),"brief");
+  await wait('article[data-reading-size="20"]');
+  const duration = "dialog[open] select[name=shareDays]";
+  assert.equal(await page.$eval(duration,el=>el.value),"1");
+  await page.select(duration,"7");
   await page.type(input,email);
   await press("Preview · 7 days");
   assert.ok(!(await page.$eval("dialog[open]",el=>el.innerText)).includes("王丽"));
@@ -92,6 +99,8 @@ try {
   }
   await reader.goto(address);
   await reader.waitForFunction(()=>document.body.innerText.includes("王丽"));
+  await reader.waitForSelector('article[data-reading-size="18"]');
+  assert.equal(await reader.$eval("article section p",el=>getComputedStyle(el).fontSize),"18px");
   assert.equal(await reader.$("audio, a[download], a[href*='/meetings/']"),null);
   for (const width of [320,390,768,1440]) for (const dark of [true,false]) {
     await reader.setViewport({width,height:900});
@@ -127,7 +136,11 @@ try {
   await reader.evaluate(() => window.dispatchEvent(new Event("focus")));
   await reader.waitForFunction(()=>document.body.innerText.includes("unavailable"));
   assert.ok(!(await reader.evaluate(()=>document.body.innerText)).includes(title));
-  const expired = await (await api(links,owner,"POST",payload)).json();
+  assert.equal((await api(links,owner,"POST",{...payload,days:2})).status,400);
+  const expired = await (await api(links,owner,"POST",{...payload,days:30})).json();
+  const created = (await (await api(links,owner)).json()).find(item=>item.id===expired.id);
+  assert.ok(Math.abs(Date.parse(created.expiresAt)-Date.now()-30*86400000)<60000);
+  console.log("PASS personal reading sizes, default and overridden share duration, unchanged update expiry");
   db.prepare("UPDATE MeetingShare SET expiresAt=? WHERE id=?").run(Date.now()-10000,expired.id);
   assert.equal((await api(base+"/api/share/"+expired.id,invited)).status,410);
   assert.equal((await api(links,owner,"PATCH",{...update,id:expired.id})).status,409);

@@ -1,3 +1,4 @@
+import { shareDurations } from "@/lib/readingPreferences";
 import copy from "@/app/share/shareCopy.json";
 import { systemLanguage } from "@/lib/workspaceLanguage";
 import { auth } from "@/auth";
@@ -84,9 +85,11 @@ async function publish(req: Request, ctx: Context, update: boolean) {
     }
     return Response.json({ id: body.id, notified });
   }
+  const days = body.days === undefined ? 7 : body.days;
+  if (!shareDurations.includes(days)) return new Response(null, { status: 400 });
   if (audio && !current.audioAvailable) return conflict();
   const link = await prisma.meetingShare.create({
-    data: { ...scope, title, content, transcript, expiresAt: new Date(now.getTime() + 7 * 86400000) },
+    data: { ...scope, title, content, transcript, expiresAt: new Date(now.getTime() + days * 86400000) },
     select: { id: true },
   });
   return Response.json(link, { status: 201 });

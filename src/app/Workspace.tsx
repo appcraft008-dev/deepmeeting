@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "next-auth";
-import { signOut } from "next-auth/react";
+import ShareDuration from "./ShareDuration";
+import { displayName, readingSizes } from "@/lib/readingPreferences";
+import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { languages, systemLanguage, type Language } from "@/lib/workspaceLanguage";
@@ -43,6 +45,8 @@ function statusText(item: Item, t: typeof copy.en) {
 
 export default function Workspace(props: Props) {
   const { user, uploadView, uploading } = props;
+  const { update } = useSession();
+  const [draftName, setDraftName] = useState(user.name ?? "");
   const recorder = useRecorder();
   const [batch,setBatch] = useState<Balance | null>(null);
   const [batchBusy,setBatchBusy] = useState(false);
@@ -147,15 +151,20 @@ export default function Workspace(props: Props) {
     else modal.current?.close();
   }, [panel]);
 
-  async function changePreference(key: "language" | "speakerMode" | "timeZone", value: string) {
+  async function changePreference(key: "language" | "speakerMode" | "timeZone" | "name" | "readingSize" | "shareDays", value: string) {
     setSaving(true);
     setSaveError(false);
     try {
       const response = await fetch("/api/preferences", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ owner: user.id, [key]: value }),
+        body: JSON.stringify({ owner: user.id, [key]: key === "readingSize" || key === "shareDays" ? Number(value) : value }),
       });
       if (!response.ok) throw new Error();
+      if (key === "name" || key === "readingSize" || key === "shareDays") {
+        if (!await update()) throw new Error();
+        if (key === "name") setDraftName(value.trim());
+        return;
+      }
       if (key === "timeZone") return setZone(value);
       if (key === "speakerMode") return setSpeakerMode(value);
       setLanguage(value);
@@ -175,7 +184,7 @@ export default function Workspace(props: Props) {
   }
 
   const account = <button className={s.account} onClick={() => setPanel("account")}>
-    <b>{(user.name || user.email || "D")[0].toUpperCase()}</b><span>{user.name || user.email}</span>⌄
+    <b>{Array.from(user.name || user.email || "D")[0].toUpperCase()}</b><span>{user.name || user.email}</span>⌄
   </button>;
   const brand = <Link href="/" className={s.brand}>DeepMeeting</Link>;
   const nav = <>
@@ -274,6 +283,27 @@ export default function Workspace(props: Props) {
         <label>{t["common.appearance"]}<select value={theme} onChange={e => { localStorage.setItem("theme", e.target.value); setTheme(e.target.value); }}>
           <option value="system">{t["common.system"]}</option><option value="light">{t["common.light"]}</option><option value="dark">{t["common.dark"]}</option>
         </select></label>
+        {panel === "settings" && <>
+          <form onSubmit={event => { event.preventDefault(); void changePreference("name", draftName); }}>
+            <small>{user.email}</small>
+            <label>{launchCopy[locale].profileName}
+              <input className="dm-field" name="name" maxLength={80} value={draftName} disabled={saving}
+                onChange={event => setDraftName(event.target.value)} />
+            </label>
+            <button type="submit" disabled={saving || !displayName(draftName) || draftName.trim() === user.name}>
+              {launchCopy[locale].save}
+            </button>
+          </form>
+          <label>{launchCopy[locale].readingSize}
+            <select name="readingSize" value={user.readingSize ?? 16} disabled={saving}
+              onChange={event => void changePreference("readingSize", event.target.value)}>
+              {readingSizes.map(size => <option key={size} value={size}>{size} px</option>)}
+            </select>
+          </label>
+          <h3>{launchCopy[locale].sharing}</h3>
+          <ShareDuration locale={locale} days={user.shareDays ?? 7} disabled={saving}
+            onChange={days => void changePreference("shareDays", String(days))} />
+        </>}
         {panel === "settings" && <label>{t.reviewMode}
           <select value={speakerMode} disabled={saving} onChange={e => void changePreference("speakerMode", e.target.value)}>
             <option value="exceptions">{t.exceptions}</option>

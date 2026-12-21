@@ -477,7 +477,7 @@ export default function Home({ previewSeconds, uploadAccept }: { previewSeconds:
     </fieldset>
   </details>;
 
-  if (authStatus === "loading" && capture === "idle") {
+  if (authStatus === "loading" && !user && capture === "idle") {
     return <div className="dm-centered" aria-busy="true">
       <Brand />
       {paymentsEnabled && <p className={styles.price}>{offer}</p>}

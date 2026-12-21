@@ -39,7 +39,14 @@
     "export.edit": "点击正文可修改导出副本，原纪要保持不变。",
     "options.font": "正文字体",
     "export.save": "保存为模板",
-    "export.custom": "自定义排版"
+    "export.custom": "自定义排版",
+    "readingSize": "阅读字号",
+    "profileName": "姓名",
+    "sharing": "分享默认值",
+    "term": "链接有效期",
+    "day": "1 天",
+    "week": "7 天",
+    "month": "30 天"
   },
   "en": {
     "export.advanced": "Advanced export",
@@ -81,7 +88,14 @@
     "export.edit": "Edit the export copy here. The original stays unchanged.",
     "options.font": "Font",
     "export.save": "Save template",
-    "export.custom": "Custom layout"
+    "export.custom": "Custom layout",
+    "readingSize": "Reading size",
+    "profileName": "Name",
+    "sharing": "Sharing defaults",
+    "term": "Link expires in",
+    "day": "1 day",
+    "week": "7 days",
+    "month": "30 days"
   },
   "de": {
     "export.advanced": "Exportoptionen",
@@ -123,7 +137,14 @@
     "export.edit": "Nur die Exportkopie wird bearbeitet.",
     "options.font": "Schrift",
     "export.save": "Vorlage speichern",
-    "export.custom": "Eigenes Layout"
+    "export.custom": "Eigenes Layout",
+    "readingSize": "Leseschriftgröße",
+    "profileName": "Name",
+    "sharing": "Freigaben",
+    "term": "Link gültig für",
+    "day": "1 Tag",
+    "week": "7 Tage",
+    "month": "30 Tage"
   },
   "ja": {
     "export.advanced": "詳細出力",
@@ -165,7 +186,14 @@
     "export.edit": "出力用コピーのみ編集します。",
     "options.font": "書体",
     "export.save": "テンプレート保存",
-    "export.custom": "書式を調整"
+    "export.custom": "書式を調整",
+    "readingSize": "閲覧時の文字サイズ",
+    "profileName": "名前",
+    "sharing": "共有の既定値",
+    "term": "リンクの有効期限",
+    "day": "1日",
+    "week": "7日",
+    "month": "30日"
   },
   "fr": {
     "export.advanced": "Export avancé",
@@ -207,7 +235,14 @@
     "export.edit": "Modifiez la copie sans toucher à l’original.",
     "options.font": "Police",
     "export.save": "Enregistrer le modèle",
-    "export.custom": "Personnaliser"
+    "export.custom": "Personnaliser",
+    "readingSize": "Taille de lecture",
+    "profileName": "Nom",
+    "sharing": "Partage par défaut",
+    "term": "Expiration",
+    "day": "1 jour",
+    "week": "7 jours",
+    "month": "30 jours"
   },
   "it": {
     "export.advanced": "Esporta",
@@ -249,7 +284,14 @@
     "export.edit": "Modifica la copia senza cambiare l’originale.",
     "options.font": "Font",
     "export.save": "Salva modello",
-    "export.custom": "Personalizza"
+    "export.custom": "Personalizza",
+    "readingSize": "Dimensione del testo",
+    "profileName": "Nome",
+    "sharing": "Condivisione",
+    "term": "Scadenza",
+    "day": "1 giorno",
+    "week": "7 giorni",
+    "month": "30 giorni"
   },
   "es": {
     "export.advanced": "Exportación",
@@ -291,7 +333,14 @@
     "export.edit": "Edita la copia sin modificar el original.",
     "options.font": "Fuente",
     "export.save": "Guardar plantilla",
-    "export.custom": "Personalizar"
+    "export.custom": "Personalizar",
+    "readingSize": "Tamaño de lectura",
+    "profileName": "Nombre",
+    "sharing": "Opciones de uso compartido",
+    "term": "Caducidad",
+    "day": "1 día",
+    "week": "7 días",
+    "month": "30 días"
   },
   "pt-BR": {
     "export.advanced": "Exportação",
@@ -333,7 +382,14 @@
     "export.edit": "Edite a cópia sem alterar o original.",
     "options.font": "Fonte",
     "export.save": "Salvar modelo",
-    "export.custom": "Personalizar"
+    "export.custom": "Personalizar",
+    "readingSize": "Tamanho da leitura",
+    "profileName": "Nome",
+    "sharing": "Compartilhamento padrão",
+    "term": "Validade",
+    "day": "1 dia",
+    "week": "7 dias",
+    "month": "30 dias"
   },
   "pl": {
     "export.advanced": "Eksport",
@@ -375,7 +431,14 @@
     "export.edit": "Edytuj kopię bez zmiany oryginału.",
     "options.font": "Czcionka",
     "export.save": "Zapisz szablon",
-    "export.custom": "Własny układ"
+    "export.custom": "Własny układ",
+    "readingSize": "Rozmiar tekstu",
+    "profileName": "Imię i nazwisko",
+    "sharing": "Udostępnianie",
+    "term": "Ważność linku",
+    "day": "1 dzień",
+    "week": "7 dni",
+    "month": "30 dni"
   },
   "el": {
     "export.advanced": "Εξαγωγή",
@@ -417,7 +480,14 @@
     "export.edit": "Επεξεργασία αντιγράφου χωρίς αλλαγή του πρωτοτύπου.",
     "options.font": "Γραμματοσειρά",
     "export.save": "Αποθήκευση",
-    "export.custom": "Προσαρμογή"
+    "export.custom": "Προσαρμογή",
+    "readingSize": "Μέγεθος κειμένου",
+    "profileName": "Όνομα",
+    "sharing": "Κοινή χρήση",
+    "term": "Ισχύς συνδέσμου",
+    "day": "1 ημέρα",
+    "week": "7 ημέρες",
+    "month": "30 ημέρες"
   },
   "ru": {
     "export.advanced": "Экспорт",
@@ -459,7 +529,14 @@
     "export.edit": "Изменения затронут только копию.",
     "options.font": "Шрифт",
     "export.save": "Сохранить шаблон",
-    "export.custom": "Настроить"
+    "export.custom": "Настроить",
+    "readingSize": "Размер текста",
+    "profileName": "Имя",
+    "sharing": "Общий доступ",
+    "term": "Срок действия",
+    "day": "1 день",
+    "week": "7 дней",
+    "month": "30 дней"
   },
   "zh-Hant": {
     "export.advanced": "進階匯出",
@@ -501,7 +578,14 @@
     "export.edit": "點選內文修改匯出副本，原始紀錄不變。",
     "options.font": "字型",
     "export.save": "儲存為範本",
-    "export.custom": "自訂排版"
+    "export.custom": "自訂排版",
+    "readingSize": "閱讀字級",
+    "profileName": "姓名",
+    "sharing": "分享預設值",
+    "term": "連結有效期限",
+    "day": "1 天",
+    "week": "7 天",
+    "month": "30 天"
   },
   "ko": {
     "export.advanced": "고급 내보내기",
@@ -543,6 +627,13 @@
     "export.edit": "원본을 유지하고 내보낼 사본만 편집합니다.",
     "options.font": "글꼴",
     "export.save": "템플릿 저장",
-    "export.custom": "서식 조정"
+    "export.custom": "서식 조정",
+    "readingSize": "읽기 글자 크기",
+    "profileName": "이름",
+    "sharing": "공유 기본값",
+    "term": "링크 유효 기간",
+    "day": "1일",
+    "week": "7일",
+    "month": "30일"
   }
 }
