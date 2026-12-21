@@ -59,22 +59,8 @@ export async function redeemEmailLoginCode(
     previousSessionToken?: string;
   },
 ) {
-  const emailKey = digest(secret, "email-login-address", email);
-  const codeHash = digest(secret, "email-login-code", emailKey, challenge, code);
-  const activeCode = { emailKey, challenge, expiresAt: { gt: now }, attempts: { lt: maxAttempts } };
-
   return db.$transaction(async (tx) => {
-    const consumed = await tx.emailLoginCode.updateMany({
-      where: { ...activeCode, codeHash },
-      data: { codeHash: "" },
-    });
-    if (!consumed.count) {
-      await tx.emailLoginCode.updateMany({
-        where: { ...activeCode, codeHash: { not: "" } },
-        data: { attempts: { increment: 1 } },
-      });
-      return null;
-    }
+    if (!await consumeEmailCode(tx, { email, secret, challenge, code, now })) return null;
 
     const existing = await findUserByEmail(tx, email);
     const user = existing
@@ -86,4 +72,24 @@ export async function redeemEmailLoginCode(
       data: { userId: user.id, sessionToken: randomUUID(), expires: new Date(now.getTime() + authSessionAge * 1000) },
     });
   });
+}
+
+export async function consumeEmailCode(tx: Prisma.TransactionClient,
+  { email, secret, challenge, code, now = new Date() }: CodeRequest & { challenge: string; code: string }) {
+  const emailKey = digest(secret, "email-login-address", email);
+  const codeHash = digest(secret, "email-login-code", emailKey, challenge, code);
+  const activeCode = { emailKey, challenge, expiresAt: { gt: now }, attempts: { lt: maxAttempts } };
+
+  const consumed = await tx.emailLoginCode.updateMany({
+    where: { ...activeCode, codeHash },
+    data: { codeHash: "" },
+  });
+  if (!consumed.count) {
+    await tx.emailLoginCode.updateMany({
+      where: { ...activeCode, codeHash: { not: "" } },
+      data: { attempts: { increment: 1 } },
+    });
+    return false;
+  }
+  return true;
 }

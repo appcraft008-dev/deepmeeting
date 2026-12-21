@@ -272,3 +272,7 @@ button.timestamp:hover { text-decoration: underline; }
 .share section { border-top: 1px solid var(--line); padding-top: 1rem; }
 .share button { min-height: 44px; }
 .share section p { color: var(--muted); font-size: .85rem; margin-block: .4rem; }
+
+.share .permission { display: flex; gap: .65rem; min-height: 44px; align-items: center; }
+.permission input { width: 18px; height: 18px; accent-color: var(--accent); }
+.share audio, .result audio { max-width: 100%; }
