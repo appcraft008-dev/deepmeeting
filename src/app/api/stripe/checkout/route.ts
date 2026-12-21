@@ -1,3 +1,5 @@
+import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
+import { checkoutUrl } from "@/lib/meetingCheckout";
 import { hasFullResults, meetingPaymentsEnabled } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -32,6 +34,7 @@ export async function POST(req: NextRequest) {
 
     if (!meetingId) return NextResponse.json({ error: "meetingId required" }, { status: 400 });
 
+    if (!await requireMeetingAccess(req, meetingId)) return NextResponse.json({ error: "meeting not found" }, { status: 404 });
     const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
     if (!meeting) return NextResponse.json({ error: "meeting not found" }, { status: 404 });
 
@@ -40,36 +43,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "already paid" }, { status: 409 });
     }
 
-    const stripe = getStripe();
-    const origin = getOrigin(req);
-
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: "eur",
-            unit_amount: 399,
-            product_data: {
-              name: "DeepMeeting (One-time, €3.99)",
-            },
-          },
-        },
-      ],
-      // Let Stripe send us meetingId via webhook.
-      metadata: { meetingId },
-      // Popup-friendly success/cancel: close popup and refresh opener.
-      success_url: `${origin}/checkout/success?meetingId=${meetingId}`,
-      cancel_url: `${origin}/checkout/cancel?meetingId=${meetingId}`,
-    });
-
-    await prisma.meeting.update({
-      where: { id: meetingId },
-      data: { stripeSessionId: session.id },
-    });
-
-    return NextResponse.json({ url: session.url });
+    if (meeting.payStatus !== "UNPAID") return NextResponse.json({ error: "checkout unavailable" }, { status: 409 });
+    const url = await checkoutUrl(getStripe(), meeting, getOrigin(req));
+    return NextResponse.json({ url });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("POST /api/stripe/checkout failed", e);

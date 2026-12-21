@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 
 import Stripe from "stripe";
 import { prisma } from "@/lib/db";
+import { confirmCheckout } from "@/lib/meetingCheckout";
 
 function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -41,21 +42,20 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ received: true });
       }
     }
-    if (event.type === "checkout.session.completed") {
-      const session = event.data.object as Stripe.Checkout.Session;
-      const meetingId = session.metadata?.meetingId;
-      if (meetingId) {
-        await prisma.meeting.update({
-          where: { id: meetingId },
-          data: {
-            payStatus: "PAID",
-            paidAt: new Date(),
-            stripeSessionId: session.id,
-          },
+    if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
+      const session = event.data.object;
+      if (session.metadata?.meetingId) await confirmCheckout(session, session.metadata.meetingId);
+    }
+
+    if (event.type === "checkout.session.async_payment_failed") {
+      const session = event.data.object;
+      if (session.id && session.metadata?.meetingId) {
+        await prisma.meetingCheckout.updateMany({
+          where: { sessionId: session.id, meetingId: session.metadata.meetingId, confirmedAt: null, failedAt: null },
+          data: { failedAt: new Date() },
         });
       }
     }
-
     return NextResponse.json({ received: true });
   } catch (e) {
     console.error("stripe webhook handler failed", e);

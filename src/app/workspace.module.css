@@ -84,3 +84,16 @@
   .item { grid-template-columns: auto 1fr; }
   .item span { grid-column: 1/-1; }
 }
+
+.usage input { min-width: 0; width: 100%; color: var(--ink); background: var(--side); border: 1px solid var(--line); padding: 8px; min-height: 44px; border-radius: 10px; }
+.usage dl { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 12px; background: var(--side); border-radius: 12px; padding: 16px; }
+.usage dl > div { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.usage dd { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.usage dt, .usage small, .workspace .usage p { color: var(--muted); font-size: 13px; line-height: 20px; }
+.usage li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 0 14px; border-top: 1px solid var(--line); }
+.usage li span { grid-area: 1 / 2; justify-self: end; }
+@media (max-width: 520px) {
+  .usage dl, .usage li { grid-template-columns: 1fr; }
+  .usage dl > div { flex-direction: row; align-items: center; }
+  .usage li span { grid-area: auto; justify-self: start; }
+}

@@ -1,4 +1,5 @@
 import "../lib/env";
+import { dailyPreviewLimit, previewDay } from "../lib/accountUsage";
 import { finishMeeting } from "./meetingResults";
 import { getPartialTranscript, partialMinutesFailure, partialMinutesProcessing, partialMinutesRequested } from "../lib/partialTranscript";
 import { fullMeetingStatuses, hasFullResults } from "../lib/meetingPayments";
@@ -270,19 +271,15 @@ export async function processOnce() {
       if (!fullAccess) {
         const userId = next.userId || "";
         const guestId = next.guestId || "";
-        const now = new Date();
-        const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
-        const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0));
-
         const whereIdentity = userId ? ({ userId } as const) : guestId ? ({ guestId, userId: null } as const) : null;
         if (whereIdentity) {
           const used = await prisma.meeting.count({
             where: {
               ...whereIdentity,
-              previewUsedAt: { gte: start, lt: end },
+              previewUsedAt: previewDay(new Date()),
             },
           });
-          if (used >= 3) {
+          if (used >= dailyPreviewLimit) {
             await prisma.meeting.update({
               where: { id: next.id },
               data: {
