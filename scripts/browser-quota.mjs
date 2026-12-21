@@ -7,7 +7,8 @@ import Database from "better-sqlite3";
 import puppeteer from "puppeteer-core";
 import Stripe from "stripe";
 
-const base = "http://127.0.0.1:4203";
+const base = process.argv[2] || "http://127.0.0.1:4203";
+assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 const require = createRequire(import.meta.url);
 assert.match(process.env.DATABASE_URL, /^file:\/private\/tmp\/dm-quota-[\w-]+\.db$/);
 assert.equal(process.env.STRIPE_SECRET_KEY, "sk_test_isolated_fixture");

@@ -48,3 +48,6 @@
   .items .actions { width: 100%; }
   .items a { flex-basis: 100%; }
 }
+.organize { display: grid; flex-basis: 100%; gap: .75rem; min-width: 0; padding: .8rem; background: var(--soft); border-radius: .75rem; }
+.organize label { display: grid; min-width: 0; gap: .3rem; }
+.organize input { min-width: 0; width: 100%; }

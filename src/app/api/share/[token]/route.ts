@@ -1,3 +1,5 @@
+import copy from "@/app/share/shareCopy.json";
+import { systemLanguage } from "@/lib/workspaceLanguage";
 import { NextRequest, NextResponse } from "next/server";
 import path from "node:path";
 import { auth } from "@/auth";
@@ -80,9 +82,9 @@ export async function POST(req: NextRequest, ctx: Context) {
     const issued = await issueEmailLoginCode(prisma, scope);
     if (!issued) return stop(429);
     try {
-      await sendDeepMeetingMail({ to: recipient, subject: "DeepMeeting · Share",
-        text: body.lang === "zh" ? `本次分享阅读验证码为 ${issued.code}，10 分钟内有效。请勿转发。`
-          : `Your code to read this share is ${issued.code}. It expires in 10 minutes. Do not forward it.` }, "login");
+      const t = copy[systemLanguage(typeof body.lang === "string" ? body.lang : "en")];
+      await sendDeepMeetingMail({ to: recipient, subject: "DeepMeeting · " + t.mailCode,
+          text: [t.mailCode, issued.code, t.valid, t.warning].join("\n") }, "login");
     } catch { return stop(503); }
     return Response.json({ challenge: issued.challenge }, { headers });
   }

@@ -66,6 +66,7 @@ try {
       code,
     );
   };
+  await click("dialog[open] nav button:first-child");
   const appearance = "dialog[open] label:nth-of-type(2) select";
   for (const code of Object.keys(JSON.parse(readFileSync("src/app/workspaceCopy.json", "utf8")))) {
     await select(code);
@@ -90,7 +91,35 @@ try {
     }
   }
   console.log("104 preference layouts passed");
-  await click("dialog[open] nav button:first-child");
+  const zone = "dialog[open] select[name=timeZone]";
+  await wait(zone);
+  for (const value of ["America/New_York","system","Europe/Madrid"]) {
+    const saved = page.waitForResponse(r=>r.url()===base+"/api/preferences" && r.ok());
+    await page.select(zone,value);
+    await saved;
+    await page.waitForFunction((selector, v)=>document.querySelector(selector).value===v && !document.querySelector(selector).disabled,{},zone,value);
+    assert.equal(db.prepare("SELECT timeZone FROM User WHERE id=?").get(id).timeZone,value==="system"?null:value);
+  }
+  assert.equal(await page.evaluate(async owner=>(await fetch("/api/preferences",{
+    method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({owner,timeZone:"invalid/timezone"}),
+  })).status,id),400);
+  console.log("PASS account timezone selection, automatic reset and invalid timezone rejection");
+  const nameInput = "dialog[open] input[name=name]";
+  await page.type(nameInput,"  QA 李明  ");
+  await click("dialog[open] form button");
+  await until(() => document.querySelector("input[name=name]")?.value === "QA 李明");
+  for (const [field, value] of [["readingSize","20"],["shareDays","30"]]) {
+    const selector = "dialog[open] select[name="+field+"]";
+    await page.select(selector,value);
+    await page.waitForFunction((s,v)=>document.querySelector(s)?.value===v && !document.querySelector(s).disabled,{},selector,value);
+  }
+  assert.deepEqual(db.prepare("SELECT name,email,readingSize,shareDays FROM User WHERE id=?").get(id),
+    {name:"QA 李明",email:"tester"+id+"@example.invalid",readingSize:20,shareDays:30});
+  for (const body of [{name:" "},{readingSize:19},{shareDays:31},{owner:"wrong",name:"Other"}]) {
+    assert.equal(await page.evaluate(async (owner,body)=>(await fetch("/api/preferences",{
+      method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({owner,...body}),
+    })).status,id,body),body.owner?401:400);
+  }
   await select("de");
   await page.keyboard.press("Escape");
   await page.reload();
@@ -100,6 +129,10 @@ try {
   await click("dialog[open] nav button:last-child");
   await wait(lang);
   assert.equal(await page.$eval(lang, (el) => el.value), "de");
+  await click("dialog[open] nav button:first-child");
+  await wait(nameInput);
+  assert.deepEqual(await page.$$eval("dialog[open] [name]",els=>els.slice(0,3).map(el=>el.value)),["QA 李明","20","30"]);
+  console.log("PASS profile, reading size, share duration, persistence and owner checks");
   await page.keyboard.press("Escape");
   await click("main div button:nth-child(2)");
   await wait("dialog[open]");

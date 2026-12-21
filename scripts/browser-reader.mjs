@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { copyFileSync, mkdtempSync, existsSync, rmSync } from "node:fs";
+import { readFileSync, copyFileSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import Database from "better-sqlite3";
 
@@ -51,6 +51,7 @@ const tab = n => click('[role=group] > button[aria-pressed]:nth-child('+n+')');
 try {
   const session = await page.createCDPSession();
   await session.send("Page.setDownloadBehavior",{behavior:"allow",downloadPath:folder});
+  await browser.setCookie({name:"ui.lang",value:"en",url:base});
   await browser.setCookie({ name:"next-auth.session-token",value:owner,url:base });
   await page.goto(base+"/meetings/"+id);
   await wait("#brief-heading");
@@ -70,7 +71,48 @@ try {
   }
   await click('button[aria-label="Choose export content"]');
   await wait('a[href$="transcript.docx"]');
+  await page.locator("::-p-aria(CSV)").click();
+  const csv = join(folder,"Reader QA.minutes.csv");
+  for (let i=0; i<60 && !existsSync(csv); i++) await delay(100);
+  assert.match(readFileSync(csv,"utf8"),/王丽/);
+  await page.reload();
+  await wait("#brief-heading");
+  await tab(2);
+  await page.waitForFunction(()=>document.querySelector("article header").innerText.includes("CSV"));
+  console.log("PASS action CSV download and remembered format");
+  const formal = await word("/minutes.docx?paper=Letter&pages=1&stamps=0&margin=25");
+  assert.match(formal,/12240/);
+  assert.match(formal,/footerReference/);
+  assert.ok(!formal.includes("[0:02]") && formal.includes("王丽"));
+  assert.ok((await word("/minutes.docx")).includes("[0:02]"));
+  await click('button[aria-label="Choose export content"]');
+  await page.locator("::-p-aria(Advanced export)").click();
+  await wait("dialog[open] select[name=paper]");
+  await page.select("dialog[open] select[name=paper]","Letter");
+  for (const width of [320,390,768,1440]) {
+    await page.setViewport({width,height:900});
+    assert.ok(await page.$eval("dialog[open]",d=>d.scrollWidth<=d.clientWidth+1), "Export overflow "+width);
+  }
+  await click("dialog[open] button.dm-link");
+  await page.type("dialog[open] textarea","ExportCopyOnly ");
+  const pdfReady = page.waitForResponse(r=>r.url().includes("/minutes.pdf?") && new URL(r.url()).searchParams.get("paper")==="Letter");
+  await page.locator("::-p-aria(Preview · PDF)").click();
+  const pdf = await pdfReady;
+  assert.equal(pdf.status(),200);
+  assert.equal((await pdf.buffer()).subarray(0,5).toString(),"%PDF-");
+  await wait("dialog[open] iframe");
+  assert.ok(pdf.request().postData().includes("ExportCopyOnly"));
+  const editedWord = page.waitForResponse(r=>r.url().includes("/minutes.docx?") && r.request().method()==="POST");
+  await page.locator("::-p-aria(↓ Word)").click();
+  const copy = await editedWord;
+  assert.equal(copy.status(),200);
+  const copyText = execFileSync("python3", ["-c", "import io,sys,zipfile;print(zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).read('word/document.xml').decode())"],
+    {input:await copy.buffer(),encoding:"utf8"});
+  assert.match(copyText,/ExportCopyOnly/);
+  assert.ok(!(await word("/minutes.docx")).includes("ExportCopyOnly"));
+  assert.ok(!(await (await api("")).text()).includes("ExportCopyOnly"));
   await page.keyboard.press("Escape");
+  console.log("PASS custom Word, original unchanged, four widths and actual PDF preview");
   const summary = await word("/minutes.docx?content=summary");
   assert.ok(summary.includes("Summary") && !summary.includes("王丽"));
   console.log("PASS direct Word download, five chapters, Chinese font, table and isolated summary");
@@ -107,6 +149,7 @@ try {
   await wait(name);
   await page.$eval(name, el => el.select());
   await page.keyboard.type("Rina");
+  assert.equal(await page.$eval(name, el => el.value),"Rina");
   const button = async label => {
     const handle = await page.evaluateHandle(text => [...document.querySelectorAll("button")].find(el => el.innerText.trim().startsWith(text)),label);
     await handle.click();
@@ -158,6 +201,7 @@ try {
   await Promise.all([saved("/notes"),button("Add task")]);
   await button("Preview");
   await Promise.all([saved("/notes"),click('section[aria-labelledby="notes-heading"] input[type=checkbox]')]);
+  await page.waitForFunction(()=>document.querySelector('section[aria-labelledby="notes-heading"] [role=status]')?.innerText==="Saved");
   await page.reload();
   await wait("#brief-heading");
   await tab(4);
@@ -185,6 +229,28 @@ try {
   assert.ok((await page.$eval(field,el=>el.value)).includes("local edit"));
   assert.equal((await (await api("/notes")).json()).content,"Saved on tablet");
   console.log("PASS quote, offline retry, task, reload, 8 layouts, private notes isolation, conflict and export exclusion");
+  const sample = await browser.newPage();
+  const languages = JSON.parse(readFileSync("src/app/launchCopy.json","utf8"));
+  for (const [locale,labels] of Object.entries(languages)) {
+    await browser.setCookie({name:"ui.lang",value:locale,url:base});
+    await sample.goto(base+"/meetings/"+id);
+    await sample.waitForSelector("#brief-heading");
+    await sample.waitForSelector("article header button[aria-expanded]",{visible:true,timeout:5000});
+    await sample.click("article header button[aria-expanded]");
+    await sample.locator("::-p-aria("+labels["export.advanced"]+")").click();
+    await sample.waitForSelector("dialog[open] select[name=paper]");
+    for (const width of [320,390,768,1440]) {
+      await sample.setViewport({width,height:900});
+      for (const dark of [true,false]) {
+        assert.ok(await sample.$eval("dialog[open]",(d,mode)=>{
+          document.documentElement.classList.toggle("dark",mode);
+          return d.scrollWidth<=d.clientWidth+1;
+        },dark),locale+" "+width);
+      }
+    }
+    await sample.keyboard.press("Escape");
+  }
+  console.log("PASS 104 export layouts");
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

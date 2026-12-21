@@ -10,7 +10,7 @@ export default async function MyMeetingsPage({ searchParams }: { searchParams: P
 
   return (
     <PageFrame wide>
-      <MeetingsLibrary owner={session?.user?.id} email={session?.user?.email} signedIn={!!session?.user?.emailVerified} openSave={save === "1"} />
+      <MeetingsLibrary timeZone={session?.user?.timeZone ?? undefined} owner={session?.user?.id} email={session?.user?.email} signedIn={!!session?.user?.emailVerified} openSave={save === "1"} />
     </PageFrame>
   );
 }

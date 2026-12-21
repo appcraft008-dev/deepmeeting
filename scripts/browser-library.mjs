@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
 import Database from "better-sqlite3";
@@ -31,6 +32,7 @@ const first = crypto.randomUUID(), second = crypto.randomUUID(), token = crypto.
 const endpoint = base+"/api/meetings/"+first;
 const headers = {Cookie:"next-auth.session-token="+other};
 try {
+  await browser.setCookie({name:"ui.lang",value:"en",url:base});
   await browser.setCookie({name:"next-auth.session-token",value:owner,url:base});
   await page.goto(base+"/my-meetings");
   await wait("main section h2");
@@ -67,6 +69,28 @@ try {
   await layout();
   await page.reload();
   await wait('ul[data-grid="true"]');
+  await press("Organize Sprint");
+  await page.type("input[name=folder]","Launch");
+  await page.type("input[name=tags]","team,team,  legal");
+  await press("Save");
+  await page.waitForFunction(()=>document.body.innerText.includes("Launch · team, legal"));
+  await page.reload();
+  await wait(search);
+  await page.type(search,"legal");
+  assert.equal((await page.$$("li")).length,1);
+  await press("Clear all");
+  await press("Filter");
+  await page.select('select[name=folderFilter]',"Launch");
+  assert.equal((await page.$$("li")).length,1);
+  await press("Clear all");
+  const denied = await fetch(endpoint+"/organization",{headers,method:"PUT",body:JSON.stringify({folder:"other",tags:""})});
+  assert.equal(denied.status,404);
+  for (const url of [endpoint,base+"/api/meetings?includeArchived=1"]) {
+    const response = await fetch(url,{headers});
+    assert.equal(response.status,200);
+    assert.ok(!(await response.text()).includes("team, legal"));
+  }
+  console.log("PASS owner folder, tag deduplication, persistence, search, filters and recipient isolation");
   await press("Favorite Sprint");
   await wait('button[aria-label="Favorite Sprint"][aria-pressed=true]');
   await press("Favorites");
@@ -84,6 +108,25 @@ try {
   assert.equal((await fetch(base+"/api/share/"+token,{headers})).status,410);
   await press("Favorites");
   await wait('a[href="/meetings/'+first+'"]');
+  const locales = JSON.parse(readFileSync("src/app/launchCopy.json","utf8"));
+  for (const [locale,labels] of Object.entries(locales)) {
+    await browser.setCookie({name:"ui.lang",value:locale,url:base});
+    await page.goto(base+"/my-meetings",{waitUntil:"networkidle2"});
+    await page.waitForFunction(label=>document.querySelector("input[type=search]")?.placeholder===label,{},labels["library.search"]);
+    await press(labels["library.filter"]);
+    await press(labels.organize+" Sprint");
+    await wait("input[name=tags]");
+    await layout();
+  }
+  const language = "footer select";
+  await page.waitForSelector(language+":enabled");
+  await page.select(language,"es");
+  await page.waitForFunction(()=>document.documentElement.lang==="es" && !document.querySelector("footer select").disabled);
+  assert.equal(db.prepare("SELECT uiLanguage FROM User WHERE id=?").get(owner).uiLanguage,"es");
+  await page.reload({waitUntil:"networkidle2"});
+  assert.equal(await page.$eval(language,s=>s.value),"es");
+  console.log("PASS footer language switch, account preference and reload");
+  console.log("PASS 104 localized library layouts with filters and organization form");
   assert.deepEqual(errors,[]);
   console.log("PASS empty record/upload, search, filters, reset, grid persistence, 24 layouts, favorites, owner-only trash, restore without link revival");
 } finally {

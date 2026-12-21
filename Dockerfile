@@ -29,10 +29,11 @@ RUN DATABASE_URL=file:/app/data/build.db npm run build -- --webpack
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
+ENV CHROME_BIN=/usr/bin/chromium
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     openssl \
-    ffmpeg \
+    ffmpeg chromium fonts-noto-cjk fonts-liberation \
   && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production

@@ -16,6 +16,7 @@ model Meeting {
   updatedAt  DateTime @updatedAt
   archivedAt DateTime?
   favorite   Boolean @default(false)
+  organization LibraryEntry[]
 
   title     String
   meetingAt DateTime // manual input
@@ -216,6 +217,10 @@ model User {
   name          String?
   email         String?   @unique
   uiLanguage    String?
+  timeZone      String?
+  readingSize   Int @default(16)
+  shareDays     Int @default(7)
+  organization  LibraryEntry[]
   speakerMode   String    @default("exceptions")
   proTrial      ProTrial?
   emailVerified DateTime?
@@ -319,4 +324,15 @@ model MeetingRefund {
   state String
   createdAt DateTime @default(now())
   nextAttempt DateTime @default(now())
+}
+
+model LibraryEntry {
+  meetingId String
+  userId String
+  folder String
+  tags String
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([meetingId, userId])
 }

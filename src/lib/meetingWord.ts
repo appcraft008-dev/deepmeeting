@@ -1,4 +1,5 @@
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
+import type { Layout } from "./launchExport";
+import { Footer, PageNumber, AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import { attendeesDisplayString } from "./attendees";
 import { minutesEmphasis, minutesExportText, parseMinutesBlocks } from "./minutesBlocks";
 
@@ -24,30 +25,40 @@ function fmtClock(sec: number) {
   return hh > 0 ? `${hh}:${pad2(mm)}:${pad2(ss)}` : `${mm}:${pad2(ss)}`;
 }
 
-function wordDocument(children: Array<Paragraph | Table>) {
+function wordDocument(children: Array<Paragraph | Table>, layout?: Layout) {
+  const margin = layout ? Math.round(layout.margin*1440/25.4) : undefined;
   return new Document({
     styles: {
       default: {
         document: {
           run: {
-            font: { ascii: "Arial", hAnsi: "Arial", eastAsia: "Microsoft YaHei" },
-            size: 22, // 11pt
+            font: { ascii: layout?.font ?? "Arial", hAnsi: layout?.font ?? "Arial", eastAsia: layout?.font === "Times New Roman" ? "SimSun" : "Microsoft YaHei" },
+            size: (layout?.size ?? 11) * 2,
           },
           paragraph: {
-            spacing: { line: 276 }, // ~1.15
+            spacing: { line: Math.round((layout?.line ?? 1.15) * 240) },
           },
         },
       },
     },
-    sections: [{ children }],
+    sections: [{
+      children,
+      properties: layout && { page: {
+        size: layout.paper === "Letter" ? { width: 12240, height: 15840 } : { width: 11906, height: 16838 },
+        margin: { top: margin, bottom: margin, left: margin, right: margin, footer: 420 },
+      } },
+      footers: layout?.pages ? { default: new Footer({ children: [
+        new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT] })] }),
+      ] }) } : undefined,
+    }],
   });
 
 }
 
-async function wordAttachment(meeting: MeetingDetails, kind: "minutes" | "transcript" | "summary", preview: boolean, children: Array<Paragraph | Table>) {
+async function wordAttachment(meeting: MeetingDetails, kind: "minutes" | "transcript" | "summary", preview: boolean, children: Array<Paragraph | Table>, layout?: Layout) {
   return {
     filename: `${meeting.title || kind}.${kind}${preview ? ".preview" : ""}.docx`,
-    content: await Packer.toBuffer(wordDocument(children)),
+    content: await Packer.toBuffer(wordDocument(children, layout)),
     contentType: wordContentType,
   };
 }
@@ -57,6 +68,7 @@ export async function buildMinutesWord(
   minutes: { minutesText: string; outputLang: string; minutesJson: unknown } | null,
   preview = false,
   summary = false,
+  layout?: Layout,
 ) {
   const partial = (minutes?.minutesJson as { partialTranscript?: boolean } | null)?.partialTranscript === true;
   const minutesText = minutes?.minutesText || "";
@@ -151,13 +163,14 @@ export async function buildMinutesWord(
     }));
   }
 
-  return wordAttachment(meeting, summary ? "summary" : "minutes", preview, children);
+  return wordAttachment(meeting, summary ? "summary" : "minutes", preview, children, layout);
 }
 
 export async function buildTranscriptWord(
   meeting: MeetingDetails,
   segments: Segment[],
   { partial = false, preview = false } = {},
+  layout?: Layout,
 ) {
   const sortedSegments = segments.slice().sort((a, b) => a.startSec - b.startSec);
   const children: Paragraph[] = [];
@@ -213,7 +226,7 @@ export async function buildTranscriptWord(
         spacing: { after: 60 },
         children: [
           new TextRun({ text: `${speaker} · `, bold: true }),
-          new TextRun({ text: `[${ts}]`, color: "666666" }),
+          ...(layout?.stamps === false ? [] : [new TextRun({ text: `[${ts}]`, color: "666666" })]),
         ],
       }),
     );
@@ -226,5 +239,5 @@ export async function buildTranscriptWord(
     );
   }
 
-  return wordAttachment(meeting, "transcript", preview, children);
+  return wordAttachment(meeting, "transcript", preview, children, layout);
 }

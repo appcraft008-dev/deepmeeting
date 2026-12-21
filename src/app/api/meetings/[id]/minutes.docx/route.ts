@@ -1,3 +1,4 @@
+import { exportSource } from "@/lib/exportSource";
 import { NextRequest, NextResponse } from "next/server";
 import { hasFullResults } from "@/lib/meetingPayments";
 import { prisma } from "@/lib/db";
@@ -21,14 +22,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (!hasFullResults(meeting.payStatus)) return NextResponse.json({ error: "payment required" }, { status: 402 });
 
-  const summary = req.nextUrl.searchParams.get("content") === "summary";
-  const meta = meeting.minutes?.minutesJson as { preview?: boolean; partialTranscript?: boolean } | null;
-  if (!meeting.minutes || meta?.preview || (meeting.status !== "DONE" && !meta?.partialTranscript) ||
-      (summary && (!meeting.minutes.briefText || meeting.status !== "DONE"))) {
-    return NextResponse.json({ error: "Document unavailable" }, { status: 409 });
-  }
-  const document = await buildMinutesWord(meeting, summary
-    ? { ...meeting.minutes, minutesText: meeting.minutes.briefText! } : meeting.minutes, false, summary);
+  if (!meeting.minutes) return new Response(null,{status:409});
+  const result = await exportSource(req, { ...meeting, minutes: meeting.minutes });
+  if (result instanceof Response) return result;
+  const { minutesText, layout, summary } = result;
+  const document = await buildMinutesWord(meeting, { ...meeting.minutes, minutesText }, false, summary, layout);
   return new NextResponse(new Uint8Array(document.content), {
     headers: {
       "Content-Type": document.contentType,
@@ -37,3 +35,5 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     },
   });
 }
+
+export { GET as POST };

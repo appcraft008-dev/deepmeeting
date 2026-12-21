@@ -6,6 +6,8 @@ import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRecorder } from "../LocalRecorder";
+import libraryCopy from "./libraryCopy.json";
+import launchCopy from "../launchCopy.json";
 import styles from "./library.module.css";
 import MeetingSave from "../MeetingSave";
 import { useI18n } from "@/lib/i18n";
@@ -14,6 +16,7 @@ type MeetingRow = {
   id: string;
   title: string;
   favorite: boolean;
+  organization?: {folder:string; tags:string};
   durationMinutes: number | null;
   status: string;
   batchId?: string;
@@ -22,27 +25,6 @@ type MeetingRow = {
   payStatus: string;
   saved: boolean;
   canSave: boolean;
-};
-
-const labels = {
-  en: {
-    title: "Library", signOut: "Sign out", newMeeting: "New meeting", loading: "Loading meetings…",
-    signIn: "Sign in", browserMeetings: "Meetings on this browser", keepMeetings: "Sign in to find your saved meetings on other devices.",
-    syncMeetings: "These recordings were made as a guest. Sync them to find them on your other devices.",
-    loadError: "Could not load your meetings.", retry: "Try again", empty: "Your meetings will appear here when you record or upload audio.",
-    quota: "Choose transcription length", pending: "Confirming payment",
-    review: "Confirm speakers", archived: "Archived", ready: "Ready", preview: "Preview ready", expired: "Preview expired", processing: "Processing", failed: "Needs attention",
-    previewUnavailable: "Preview unavailable", preparing: "Preparing full results",
-  },
-  zh: {
-    title: "资料库", signOut: "退出登录", newMeeting: "新会议", loading: "正在加载会议…",
-    signIn: "登录", browserMeetings: "此浏览器的会议", keepMeetings: "登录后，可在其他设备找回已保存的会议。",
-    syncMeetings: "这些录音是在访客模式下创建的。同步到账号后，其他设备也能看到。",
-    loadError: "无法加载你的会议。", retry: "重试", empty: "录制或上传音频后，你的会议会显示在这里。",
-    quota: "选择转写范围", pending: "正在确认支付",
-    review: "待确认发言人", archived: "已归档", ready: "已完成", preview: "可查看预览", expired: "预览已过期", processing: "正在处理", failed: "处理失败",
-    previewUnavailable: "无法预览", preparing: "正在生成完整结果",
-  },
 };
 
 function stateOf(meeting: MeetingRow) {
@@ -58,10 +40,12 @@ function stateOf(meeting: MeetingRow) {
   return "processing";
 }
 
-export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { owner?: string; email?: string | null; signedIn: boolean; openSave: boolean }) {
-  const { lang } = useI18n();
-  const copy = labels[lang];
-  const tr = (en: string, zh: string) => lang === "zh" ? zh : en;
+export default function MeetingsLibrary({ timeZone, owner, email, signedIn, openSave }: { timeZone?: string; owner?: string; email?: string | null; signedIn: boolean; openSave: boolean }) {
+  const { locale } = useI18n();
+  const t = launchCopy[locale];
+  const [organizing,setOrganizing] = useState("");
+  const [folder,setFolder] = useState("");
+  const copy = libraryCopy[locale];
   const recorder = useRecorder();
   const [tab, setTab] = useState<"all" | "favorites" | "trash">("all");
   const [query, setQuery] = useState("");
@@ -76,7 +60,9 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
   const preference = "dm.library.grid." + (owner || "guest");
   const [pending,setPending] = useState<PendingFile[]>([]);
   const [rows, setRows] = useState<MeetingRow[] | "error" | null>(null);
-  const date = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { dateStyle: "medium" });
+  const date = new Intl.DateTimeFormat(locale, { timeZone, dateStyle: "medium" });
+  const minutes = new Intl.NumberFormat(locale,{style:"unit",unit:"minute",unitDisplay:"short"});
+  const calendarDay = new Intl.DateTimeFormat("sv-SE", { timeZone });
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (owner) void pendingFiles(owner).then(files=>{ if (!signal?.aborted) setPending(files); }).catch(()=>{});
@@ -110,14 +96,16 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
   const scope = items.filter(item => !owner || (tab === "trash" ? item.archivedAt :
     !item.archivedAt && (tab !== "favorites" || item.favorite)));
   const options = { ready: copy.ready, preview: copy.preview, review: copy.review, processing: copy.processing, failed: copy.failed };
+  const folders = [...new Set(scope.map(item=>item.organization?.folder).filter(Boolean))].sort();
   const visible = scope.filter(item => {
-    if (!item.title.toLowerCase().includes(query.trim().toLowerCase())) return false;
+    if (folder && folder !== item.organization?.folder) return false;
+    if (![item.title,item.organization?.folder,item.organization?.tags].some(text=>text?.toLowerCase().includes(query.trim().toLowerCase()))) return false;
     const state = stateOf(item);
     const category = state === "expired" || state === "previewUnavailable" ? "failed" : state === "preparing" ? "processing" : state;
     if (status && status !== category) return false;
     if (duration && (item.durationMinutes == null || (duration === "short") !== (item.durationMinutes < 30))) return false;
     const created = new Date(item.createdAt);
-    return !day || new Date(created.getTime() - created.getTimezoneOffset()*60000).toISOString().slice(0,10) === day;
+    return !day || calendarDay.format(created) === day;
   });
   const retryable = visible.filter(item=>item.batchId && item.status === "ERROR" && !item.archivedAt);
   async function retryFailed() {
@@ -133,11 +121,24 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
   }
   if (order === "oldest") visible.reverse();
   if (order === "longest") visible.sort((a,b) => (b.durationMinutes || 0) - (a.durationMinutes || 0));
-  const filtering = !!(status || duration || day);
-  function reset() { setQuery(""); setStatus(""); setDuration(""); setDay(""); }
+  const filtering = !!(status || duration || day || folder);
+  function reset() { setFolder(""); setOrganizing(""); setQuery(""); setStatus(""); setDuration(""); setDay(""); }
+  async function organize(item: MeetingRow, form: FormData) {
+    setError(false);
+    setWorking(item.id);
+    try {
+      const result = await fetch("/api/meetings/"+item.id+"/organization",{
+        method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(Object.fromEntries(form)),
+      });
+      if (!result.ok) throw new Error();
+      setOrganizing("");
+      setFolder("");
+      await load();
+    } catch { setError(true); }
+    finally { setWorking(""); }
+  }
   async function change(item: MeetingRow, action: "favorite" | "archive" | "restore") {
-    if (action === "archive" && !window.confirm(tr("Move to trash and revoke read-only share links? Restoring won't reactivate those links.",
-      "移入回收站并撤销只读分享链接？恢复会议不会重新启用旧链接。"))) return;
+    if (action === "archive" && !window.confirm(copy.confirm)) return;
     setWorking(item.id);
     setError(false);
     try {
@@ -156,7 +157,7 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1>{copy.title}</h1>
+          <h1>{t["common.library"]}</h1>
           <p className="mt-2 break-all text-sm text-dm-muted">{email || copy.browserMeetings}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -168,18 +169,18 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
       </div>
 
       {tab === "all" && pending.filter(f=>f.owner===owner).map(f=><div className="dm-panel flex flex-wrap items-center gap-2" key={f.key}>
-        <span className="break-all">{f.file.name} · {tr("Upload interrupted · on this device","上传中断 · 本机可用")}</span>
+        <span className="break-all">{f.file.name} · {copy.interrupted}</span>
         <button className="dm-button" disabled={!!working} onClick={async ()=>{
           setWorking(f.key);
           const result = await uploadBatchFile(f);
           setWorking("");
           if (result.id) location.assign("/meetings/"+result.id);
           else setError(true);
-        }}>{tr("Retry upload","重试上传")}</button>
+        }}>{copy.retryUpload}</button>
         <button className="dm-button" disabled={!!working} onClick={async ()=>{
           await forgetFile(f.owner,f.key);
           await load();
-        }}>{tr("Remove local copy","移除本机副本")}</button>
+        }}>{copy.removeLocal}</button>
       </div>)}
       {guestCount > 0 && (
         <div className="dm-panel grid justify-items-start gap-3">
@@ -188,82 +189,97 @@ export default function MeetingsLibrary({ owner, email, signedIn, openSave }: { 
         </div>
       )}
 
-      {error && <p className="dm-alert" role="alert">{tr("Could not update this meeting. Try again.", "无法更新会议，请重试。")}</p>}
+      {error && <p className="dm-alert" role="alert">{copy.updateError}</p>}
       {rows === null ? <p className="dm-panel text-dm-muted" role="status">{copy.loading}</p>
         : rows === "error" ? <div className="dm-alert" role="alert">{copy.loadError}
           <button className="dm-button" type="button" onClick={() => void load()}>{copy.retry}</button>
         </div> : <>
-          {owner && <div className={styles.tabs} role="group" aria-label={copy.title}>
+          {owner && <div className={styles.tabs} role="group" aria-label={t["common.library"]}>
             {(["all","favorites","trash"] as const).map(key => (
               <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); reset(); }}>
-                {{ all: tr("All items", "全部内容"), favorites: tr("Favorites", "收藏"), trash: tr("Trash", "回收站") }[key]}
+                {{ all: t["library.all"], favorites: t["library.favorites"], trash: t["library.trash"] }[key]}
               </button>))}
           </div>}
           {!!scope.length && <>
             {!!retryable.length && <button className="dm-button" disabled={!!working} onClick={retryFailed}>
-              {tr("Retry failed files","重试失败项")} · {retryable.length}
+              {copy.retryFiles} · {retryable.length}
             </button>}
             <div className={styles.tools}>
-              <input type="search" className="dm-field" placeholder={tr("Search library", "搜索资料库")}
-                aria-label={tr("Search library", "搜索资料库")} value={query} onChange={e => setQuery(e.target.value)} />
+              <input type="search" className="dm-field" placeholder={t["library.search"]}
+                aria-label={t["library.search"]} value={query} onChange={e => setQuery(e.target.value)} />
               <button className="dm-button" aria-expanded={filters} onClick={() => setFilters(!filters)}>
-                {tr("Filter","筛选")}{filtering && " · " + [status,day,duration].filter(Boolean).length}
+                {t["library.filter"]}{filtering && " · " + [status,day,duration,folder].filter(Boolean).length}
               </button>
-              <select className="dm-field" aria-label={tr("Sort", "排序")} value={order} onChange={e => setOrder(e.target.value)}>
-                <option value="newest">{tr("Newest", "最新创建")}</option>
-                <option value="oldest">{tr("Oldest", "最早创建")}</option>
-                <option value="longest">{tr("Longest", "时长最长")}</option>
+              <select className="dm-field" aria-label={copy.sort} value={order} onChange={e => setOrder(e.target.value)}>
+                <option value="newest">{t["library.newest"]}</option>
+                <option value="oldest">{copy.oldest}</option>
+                <option value="longest">{copy.longest}</option>
               </select>
               <button className="dm-button" onClick={() => {
                 setGrid(!grid);
                 try { localStorage.setItem(preference,grid ? "0" : "1"); } catch { /* Device storage disabled */ }
-              }}>{grid ? tr("List","列表") : tr("Grid","网格")}</button>
-              {(filtering || query) && <button className="dm-link" onClick={reset}>{tr("Clear all","清除全部")}</button>}
+              }}>{grid ? copy.list : copy.grid}</button>
+              {(filtering || query) && <button className="dm-link" onClick={reset}>{copy.clear}</button>}
             </div>
             {filters && <div className={styles.filters}>
-              <label>{tr("Status","状态")}<select className="dm-field" value={status} onChange={e => setStatus(e.target.value)}>
-                <option value="">{tr("Any","不限")}</option>
+              <label>{copy.status}<select className="dm-field" value={status} onChange={e => setStatus(e.target.value)}>
+                <option value="">{copy.any}</option>
                 {Object.entries(options).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
               </select></label>
-              <label>{tr("Duration","时长")}<select className="dm-field" value={duration} onChange={e => setDuration(e.target.value)}>
-                <option value="">{tr("Any","不限")}</option>
-                <option value="short">{tr("Under 30 min","不到 30 分钟")}</option>
-                <option value="long">{tr("30 min or more","30 分钟及以上")}</option>
+              <label>{t["common.duration"]}<select className="dm-field" value={duration} onChange={e => setDuration(e.target.value)}>
+                <option value="">{copy.any}</option>
+                <option value="short">{copy.short}</option>
+                <option value="long">{copy.long}</option>
               </select></label>
-              <label>{tr("Created","创建日期")}<input type="date" className="dm-field" value={day} onChange={e => setDay(e.target.value)} /></label>
+              {owner && (folders.length > 0 || folder) && <label>{t.folder}<select className="dm-field" name="folderFilter" value={folder} onChange={e=>setFolder(e.target.value)}>
+                <option value="">{t["library.all"]}</option>
+                {folders.map(name=><option key={name}>{name}</option>)}
+              </select></label>}
+              <label>{t["library.created"]}<input type="date" className="dm-field" value={day} onChange={e => setDay(e.target.value)} /></label>
             </div>}
           </>}
           {!visible.length && !pending.length ? <section className={styles.empty}>
-            {scope.length ? <h2>{tr("No matching results", "没有匹配的结果")}</h2>
-              : tab === "trash" ? <p>{tr("Meetings you move to trash appear here for recovery.", "移入回收站的会议可在这里恢复。")}</p>
-              : tab === "favorites" ? <p>{tr("Star a meeting to find it here.", "为会议加星后可在这里找到。")}</p>
+            {scope.length ? <h2>{t["common.empty"]}</h2>
+              : tab === "trash" ? <p>{copy.trashHint}</p>
+              : tab === "favorites" ? <p>{copy.starHint}</p>
               : owner ? <>
-                <h2>{tr("Your library is empty","资料库里还没有内容")}</h2>
-                <p>{tr("Your recordings and uploads will appear here.","录音和上传的文件会显示在这里。")}</p>
+                <h2>{copy.emptyLibrary}</h2>
+                <p>{copy.emptyHint}</p>
                 <div className={styles.actions}>
-                  <button className="dm-primary" disabled={recorder.busy} onClick={() => recorder.start({title:"",meetingAt:""},lang === "zh" ? "zh-CN" : "en")}>
-                    {tr("Start recording","开始录音")}
+                  <button className="dm-primary" disabled={recorder.busy} onClick={() => recorder.start({title:"",meetingAt:""},locale)}>
+                    {copy.record}
                   </button>
-                  <Link className="dm-button" href="/#upload">{tr("Upload files","上传文件")}</Link>
+                  <Link className="dm-button" href="/#upload">{t["common.upload"]}</Link>
                 </div>
               </> : <p>{copy.empty}</p>}
           </section> : <ul className={styles.items} data-grid={grid}>
             {visible.map(item => <li key={item.id}>
               <Link href={"/meetings/"+item.id}>
                 <strong title={item.title}>{item.title}</strong>
-                <small>{tr("Audio","音频")} · {item.archivedAt ? copy.archived : copy[stateOf(item)]}
-                  {item.durationMinutes != null && " · " + item.durationMinutes + tr(" min"," 分钟")} · <time dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time>
+                {item.organization && <small>{[item.organization.folder,item.organization.tags].filter(Boolean).join(" · ")}</small>}
+                <small>{copy.audio} · {item.archivedAt ? copy.archived : copy[stateOf(item)]}
+                  {item.durationMinutes != null && " · " + minutes.format(item.durationMinutes)} · <time dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time>
                   {signedIn && item.canSave && " · " + copy.browserMeetings}
                 </small>
               </Link>
               {item.saved && <div className={styles.actions}>
-                {item.archivedAt ? <button disabled={!!working} onClick={() => void change(item,"restore")}>{tr("Restore","恢复")}</button> :
+                {item.archivedAt ? <button disabled={!!working} onClick={() => void change(item,"restore")}>{copy.restore}</button> :
                   <>
-                    <button aria-pressed={item.favorite} aria-label={tr("Favorite ","收藏 ") + item.title} disabled={!!working}
+                    <button disabled={!!working} aria-label={t.organize+" "+item.title} aria-expanded={organizing===item.id}
+                      onClick={()=>setOrganizing(organizing===item.id?"":item.id)}>{t.organize}</button>
+                    <button aria-pressed={item.favorite} aria-label={copy.favorite+" " + item.title} disabled={!!working}
                       onClick={() => void change(item,"favorite")}>{item.favorite ? "★" : "☆"}</button>
-                    <button disabled={!!working} onClick={() => void change(item,"archive")}>{tr("Move to trash","移入回收站")}</button>
+                    <button disabled={!!working} onClick={() => void change(item,"archive")}>{copy.trash}</button>
                   </>}
               </div>}
+              {organizing===item.id && item.saved && !item.archivedAt && <form className={styles.organize}
+                onSubmit={e=>{ e.preventDefault(); void organize(item,new FormData(e.currentTarget)); }}>
+                <label>{t.folder}<input className="dm-field" name="folder" list="folders" maxLength={60} defaultValue={item.organization?.folder}/></label>
+                <datalist id="folders">{folders.map(name=><option key={name} value={name}/>)}</datalist>
+                <label>{t.tags}<input className="dm-field" name="tags" maxLength={240} defaultValue={item.organization?.tags}/></label>
+                <div className={styles.actions}><button type="submit" disabled={!!working}>{t.save}</button>
+                  <button type="button" disabled={!!working} onClick={()=>setOrganizing("")}>{t.cancel}</button></div>
+              </form>}
             </li>)}
           </ul>}
         </>}

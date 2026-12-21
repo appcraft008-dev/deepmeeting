@@ -6,51 +6,11 @@ import { Suspense, useState, type FormEvent } from "react";
 import { useI18n } from "@/lib/i18n";
 import { signinDestination } from "@/lib/signinDestination";
 import { PageFrame, StatusPanel } from "../PageFrame";
-
-const labels = {
-  en: {
-    title: "Sign in",
-    description: "Open My Meetings to find your recordings, transcripts, and minutes.",
-    email: "Email address",
-    send: "Send sign-in code",
-    sending: "Sending…",
-    code: "6-digit code",
-    sent: (email: string) => `Enter the code we sent to ${email}. It expires in 10 minutes.`,
-    verify: "Sign in",
-    verifying: "Signing in…",
-    change: "Change email",
-    resend: "Resend code",
-    google: "Continue with Google",
-    googleError: "Google sign-in failed. Try again or use your email address.",
-    invalidEmail: "Enter a valid email address.",
-    invalidCode: "This code is incorrect, expired, or used. Check the code or request another one.",
-    limit: "Too many code requests. Wait before requesting another one.",
-    unavailable: "Email sign-in is unavailable right now. Try again shortly.",
-  },
-  zh: {
-    title: "登录",
-    description: "在「我的会议」中查看录音、转写和会议纪要。",
-    email: "电子邮箱",
-    send: "发送登录验证码",
-    sending: "正在发送…",
-    code: "6 位验证码",
-    sent: (email: string) => `请输入发送至 ${email} 的验证码，10 分钟内有效。`,
-    verify: "登录",
-    verifying: "正在登录…",
-    change: "更换邮箱",
-    resend: "重新发送",
-    google: "使用 Google 账号继续",
-    googleError: "Google 登录失败，请重试或使用邮箱登录。",
-    invalidEmail: "请输入有效的邮箱地址。",
-    invalidCode: "验证码错误、已过期或已使用。请检查验证码或重新发送。",
-    limit: "验证码请求过多，请稍后再试。",
-    unavailable: "邮箱登录暂时无法使用，请稍后重试。",
-  },
-};
+import labels from "./signinCopy.json";
 
 function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
-  const { lang } = useI18n();
-  const copy = labels[lang];
+  const { locale } = useI18n();
+  const copy = labels[locale];
   const [email, setEmail] = useState("");
   const [challenge, setChallenge] = useState("");
   const [code, setCode] = useState("");
@@ -71,7 +31,7 @@ function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
       const response = await fetch("/api/auth/otp/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, lang }),
+        body: JSON.stringify({ email, lang:locale }),
       });
       const result = await response.json() as { challenge?: string; error?: string };
       if (response.ok && result.challenge) {
@@ -113,7 +73,7 @@ function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
 
   return (
     <StatusPanel title={copy.title}>
-      <p role={challenge ? "status" : undefined}>{challenge ? copy.sent(email.trim()) : copy.description}</p>
+      <p role={challenge ? "status" : undefined}>{challenge ? email.trim() + " · " + copy.valid : copy.description}</p>
 
       <form className="mt-6 grid gap-3" onSubmit={submit}>
         {message ? <div role="alert" className="dm-alert text-sm" data-tone="error">{message}</div> : null}
@@ -150,7 +110,7 @@ function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
           </label>
         )}
         <button className="dm-primary w-full" type="submit" disabled={!!pending || (challenge ? code.length !== 6 : !email.trim())}>
-          {pending === "verify" ? copy.verifying : pending === "send" ? copy.sending : challenge ? copy.verify : copy.send}
+          {pending ? "…" : challenge ? copy.title : copy.send}
         </button>
         {challenge ? (
           <div className="flex flex-wrap justify-between gap-2 text-sm">
@@ -172,10 +132,10 @@ function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
 }
 
 export default function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
-  const { lang } = useI18n();
+  const { locale } = useI18n();
   return (
     <PageFrame>
-      <Suspense fallback={<StatusPanel title={labels[lang].title} />}>
+      <Suspense fallback={<StatusPanel title={labels[locale].title} />}>
         <SignInInner googleEnabled={googleEnabled} />
       </Suspense>
     </PageFrame>
