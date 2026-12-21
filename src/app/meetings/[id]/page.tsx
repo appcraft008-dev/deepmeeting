@@ -357,12 +357,12 @@ export default function MeetingPage() {
             {ready && <span className={styles.status}>{briefReady ? tr("Summary and transcript", "总结与逐字稿") : fullReady ? tr("Full results", "完整结果") : tr("Free preview", "免费预览")}</span>}
           </div>
           <h1 className={styles.meetingTitle}>{meeting.title}</h1>
-          {fullReady && view !== "notes" && <div className={styles.actions}>
-            {meeting.saved && !meeting.archivedAt && meeting.minutes?.minutesText && <ShareDialog transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
-              minutes={meeting.minutes.minutesText} brief={meeting.briefText}
-              initial={view === "brief" ? "brief" : "minutes"} disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
-            <WordExport path={path} view={view} hasBrief={!!meeting.briefText}
-              disabled={minutesDirty || transcriptDirty || Boolean(working)} />
+          {(fullReady || briefReady) && view !== "notes" && <div className={styles.actions}>
+            {meeting.saved && !meeting.archivedAt && (meeting.minutes?.minutesText || meeting.briefText) && <ShareDialog transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
+              minutes={meeting.minutes?.minutesText ?? ""} brief={meeting.briefText}
+              initial={briefReady || view === "brief" ? "brief" : "minutes"} disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
+            {fullReady && <WordExport path={path} view={view} hasBrief={!!meeting.briefText}
+              disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
           </div>}
           {ready && meeting.canSave && (
             <div className="mt-4 grid justify-items-start gap-2">

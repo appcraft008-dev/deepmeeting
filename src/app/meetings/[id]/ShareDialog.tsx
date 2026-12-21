@@ -171,7 +171,7 @@ export default function ShareDialog({ path, title, minutes, brief, initial, disa
             value={recipient} onChange={e => setRecipient(e.target.value)} /></label>}
           <label>{tr("Include only", "仅分享以下内容")}<select className="dm-field" value={kind} onChange={e => setKind(e.target.value as ShareKind)}>
             {brief && <option value="brief">{labels.brief}</option>}
-            <option value="minutes">{labels.minutes}</option>
+            {minutes && <option value="minutes">{labels.minutes}</option>}
           </select></label>
           {transcript && <label className={styles.permission}><input type="checkbox" checked={includeTranscript}
             onChange={e=>setIncludeTranscript(e.target.checked)}/>{tr("Include transcript","包含逐字稿")}</label>}

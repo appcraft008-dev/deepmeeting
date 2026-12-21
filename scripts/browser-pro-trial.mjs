@@ -5,7 +5,8 @@ import { createRequire } from "node:module";
 import puppeteer from "puppeteer-core";
 import Database from "better-sqlite3";
 
-const base = "http://127.0.0.1:4201";
+const base = process.argv[2] || "http://127.0.0.1:4201";
+assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 const require = createRequire(import.meta.url);
 const { processOnce } = require("../src/worker/processOnce.ts");
 assert.match(process.env.DATABASE_URL, /^file:\/private\/tmp\/dm-trial-[\w-]+\.db$/);
@@ -118,6 +119,25 @@ try {
     }
   }
   console.log("PASS trial layouts", languages.length * 8);
+  await press("Share");
+  await page.waitForSelector("dialog[open] input[type=email]");
+  assert.deepEqual(await page.$$eval("dialog[open] select option",opts=>opts.map(o=>o.value)),["brief"]);
+  await page.type("dialog[open] input[type=email]",other+"@example.invalid");
+  await press("Preview · 7 days");
+  await press("Create link");
+  await page.waitForFunction(()=>document.body.innerText.includes("Link ready."));
+  const shared = db.prepare("SELECT * FROM MeetingShare WHERE meetingId=?").get(one);
+  assert.equal(shared.kind,"brief");
+  assert.equal(shared.download,0);
+  const read = await fetch(base+"/api/share/"+shared.id,{headers:headers(other)});
+  assert.equal(read.status,200);
+  assert.equal((await read.json()).content,shared.content);
+  const denied = await fetch(endpoint(one)+"/shares",{method:"POST",headers:headers(),
+    body:JSON.stringify({kind:"minutes",recipient:shared.recipient,title:shared.title,content:shared.content})});
+  assert.equal(denied.status,409);
+  assert.equal(grant().meetingId,null);
+  await page.keyboard.press("Escape");
+  console.log("PASS free summary sharing without unlocking minutes or consuming trial");
   await press("Save for later");
   await page.waitForFunction(()=>document.body.innerText.includes("Free trial saved"));
   await page.reload();

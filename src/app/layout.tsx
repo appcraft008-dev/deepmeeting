@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -29,7 +30,10 @@ export default async function RootLayout({
 }>) {
   const cookieStore = await cookies();
   const langCookie = cookieStore.get("ui.lang")?.value;
-  const initialLang = systemLanguage(langCookie || (await headers()).get("accept-language")?.split(/[,;]/)[0] || "en");
+  const signedIn = cookieStore.has("next-auth.session-token") || cookieStore.has("__Secure-next-auth.session-token");
+  const preference = !langCookie && signedIn ? (await auth())?.user?.uiLanguage : null;
+  const initialLang = systemLanguage(langCookie || (preference && preference !== "system" ? preference : null)
+    || (await headers()).get("accept-language")?.split(/[,;]/)[0] || "en");
 
   return (
     <html lang={initialLang} suppressHydrationWarning>

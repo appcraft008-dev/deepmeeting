@@ -54,6 +54,7 @@ try {
   const invite = await (await manage("POST",payload)).json();
   const url = base+"/api/share/"+invite.id;
   const visit = base+"/share/"+invite.id;
+  await browser.setCookie({name:"ui.lang",value:"en",url:base});
   await page.goto(visit);
   await wait("Verify your invitation");
   assert.ok(!(await page.evaluate(()=>document.body.innerText)).includes(title));

@@ -36,7 +36,10 @@ async function press(label) {
   await el.click();
 }
 const errors = [];
-for (const tab of [reader,page]) tab.on("pageerror", e => errors.push(e.message));
+for (const tab of [reader,page]) {
+  await tab.setExtraHTTPHeaders({ "Accept-Language": "en" });
+  tab.on("pageerror", e => errors.push(e.message));
+}
 const cookie = value => ({name:"next-auth.session-token",value,url:base});
 const links = path+"/shares";
 try {

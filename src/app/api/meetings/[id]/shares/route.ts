@@ -15,15 +15,15 @@ async function source(ctx: Context) {
   const ownerId = (await auth())?.user?.id;
   if (!ownerId) return null;
   const meeting = await prisma.meeting.findUnique({
-    where: { id, userId: ownerId, archivedAt: null, status: "DONE", payStatus: { in: fullMeetingStatuses } },
-    select: { title: true, payStatus: true, createdAt: true, paidAt: true, transcript: { select: { id: true } }, minutes: { select: { minutesText: true, briefText: true, minutesJson: true } } },
+    where: { id, userId: ownerId, archivedAt: null, status: { in: ["DONE","BRIEF_READY"] }, payStatus: { in: fullMeetingStatuses } },
+    select: { title: true, status: true, payStatus: true, createdAt: true, paidAt: true, transcript: { select: { id: true } }, minutes: { select: { minutesText: true, briefText: true, minutesJson: true } } },
   });
   const doc = meeting?.minutes?.minutesJson as { preview?: boolean; partialTranscript?: boolean } | null;
   if (!meeting?.minutes || doc?.preview || doc?.partialTranscript) return null;
   const audioExpires = meetingAudioExpiresAt(meeting);
   const transcript = meeting.transcript ? transcriptText((await composeTranscriptView(id)).segments) : "";
   return { transcript, audioAvailable: !!audioExpires && audioExpires > new Date(), meetingId: id, ownerId, title: meeting.title,
-    minutes: shareText(meeting.minutes.minutesText), brief: shareText(meeting.minutes.briefText) };
+    minutes: meeting.status === "DONE" ? shareText(meeting.minutes.minutesText) : "", brief: shareText(meeting.minutes.briefText) };
 }
 
 export async function GET(_req: Request, ctx: Context) {
