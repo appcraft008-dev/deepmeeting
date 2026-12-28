@@ -122,7 +122,7 @@ export default function ShareDialog({ defaultDays, path, title, minutes, brief, 
   }
 
   return <>
-    <button className="dm-primary" type="button" disabled={disabled || busy} onClick={() => {
+    <button className="dm-button" type="button" disabled={disabled || busy} onClick={() => {
       setLinks([]);
       setReview(undefined);
       setPublicRead(false);
@@ -133,7 +133,12 @@ export default function ShareDialog({ defaultDays, path, title, minutes, brief, 
       setDays(defaultDays);
       dialog.current?.showModal();
       void run(load);
-    }}>{t.share}</button>
+    }}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d="M14 4h6v6M20 4l-10 10M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>
+      </svg>
+      {t.share}
+    </button>
     <dialog className={styles.share} ref={dialog} aria-labelledby="share-title">
       <div className={styles.sectionHeading}>
         <h2 className="dm-section-title" id="share-title">{review ? t.preview : t.ownerTitle}</h2>

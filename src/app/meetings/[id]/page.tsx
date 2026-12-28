@@ -13,6 +13,7 @@ import { attendeesDisplayString } from "@/lib/attendees";
 import launchCopy from "../../launchCopy.json";
 import { useSession } from "next-auth/react";
 import { speakerLabel } from "./speakerLabel";
+import transcriptCopy from "./transcriptCopy.json";
 import readerCopy from "./readerCopy.json";
 import copy from "./meetingCopy.json";
 import { useI18n } from "@/lib/i18n";
@@ -21,7 +22,7 @@ import type { EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import MeetingDetails, { type MeetingMetadata } from "./MeetingDetails";
 import ResultDelivery, { type Delivery } from "./ResultDelivery";
 import ResultMinutes, { formatTime } from "./ResultMinutes";
-import { minutesExportText } from "@/lib/minutesBlocks";
+import { minutesExportText, parseMinutesBlocks } from "@/lib/minutesBlocks";
 import workspaceCopy from "../../workspaceCopy.json";
 import type { SpeakerReview } from "@/lib/speakerReview";
 import SpeakerReviewPanel from "./SpeakerReviewPanel";
@@ -168,6 +169,13 @@ export default function MeetingPage() {
   const partialAudioAvailable = Boolean(partial && (!meeting?.expiresAt || new Date(meeting.expiresAt).getTime() > now));
   const previewReady = !fullAccess && meeting?.status === "PREVIEW_DONE" && !expired;
   const fullReady = fullAccess && meeting?.status === "DONE";
+  const chapters = useMemo(() => {
+    if (!fullReady || writing || view !== "minutes") return [];
+    const minutes = meeting?.minutes;
+    if (minutes?.minutesJson?.sections?.length) return minutes.minutesJson.sections.map(section => section.title);
+    return parseMinutesBlocks(minutes?.minutesText ?? "").flatMap(block =>
+      block.kind === "heading" ? [minutesExportText(block.text)] : []);
+  }, [fullReady, writing, view, meeting?.minutes]);
   const briefReady = fullAccess && meeting?.status === "BRIEF_READY";
   const trial = meeting?.trial;
   const trialLabels = workspaceCopy[locale];
@@ -349,18 +357,32 @@ export default function MeetingPage() {
   const previewLength = meeting.transcript?.rawJson?.previewSec;
   const elapsed = formatTime((now - new Date(meeting.createdAt).getTime()) / 1000);
 
+  const guard = (event: { preventDefault(): void }) => {
+    if ((minutesDirty || notesDirty || dirty.current) && !window.confirm(reader.leave)) event.preventDefault();
+  };
+  const seconds = new Intl.NumberFormat(locale, { style: "unit", unit: "second", signDisplay: "always" });
   return (
-    <PageFrame wide>
+    <main className={styles.workspace}>
+      <nav className={styles.rail}>
+        <Link href="/" onNavigate={guard} aria-label="DeepMeeting" className={styles.brand}>DeepMeeting</Link>
+        <Link href="/#upload" onNavigate={guard} title={trialLabels["common.upload"]} aria-label={trialLabels["common.upload"]} className={styles.create}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+        </Link>
+        <Link href="/" onNavigate={guard} title={ui.home} aria-label={ui.home}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H15v-7H9v7H3z"/></svg>
+        </Link>
+        <Link href="/my-meetings" onNavigate={guard} title={ui.library} aria-label={ui.library}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M9 4v16M14 4v16M17 5l4 14"/></svg>
+        </Link>
+      </nav>
       <article className={styles.result} data-reading-size={session?.user?.readingSize}>
-        <Link onNavigate={event => {
-          if ((minutesDirty || notesDirty || dirty.current) && !window.confirm(reader.leave)) event.preventDefault();
-        }} className={`dm-link ${styles.back}`} href={meeting.saved ? "/" : "/my-meetings"}>← {meeting.saved ? ui.home : ui.library}</Link>
         <header className={styles.heading}>
+          <h1 className={styles.meetingTitle}>{meeting.title}</h1>
           <div className={styles.headingMeta}>
             <time dateTime={meeting.meetingAt}>{new Date(meeting.meetingAt).toLocaleDateString(locale, { timeZone:session?.user?.timeZone ?? undefined, month: "short", day: "numeric", year: "numeric" })}</time>
+            {ready && meeting.saved && <span>{ui.saved}</span>}
             {ready && <span className={styles.status}>{briefReady ? ui.brief : fullReady ? ui.full : ui.preview}</span>}
           </div>
-          <h1 className={styles.meetingTitle}>{meeting.title}</h1>
           {(fullReady || briefReady) && view !== "notes" && <div className={styles.actions}>
             {meeting.saved && !meeting.archivedAt && (meeting.minutes?.minutesText || meeting.briefText) && <ShareDialog defaultDays={session?.user?.shareDays ?? 7} transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
               minutes={meeting.minutes?.minutesText ?? ""} brief={meeting.briefText}
@@ -375,7 +397,7 @@ export default function MeetingPage() {
               <p className="text-sm text-dm-muted">{ui.saveHint}</p>
             </div>
           )}
-          {ready && meeting.saved && <p className="mt-2 text-sm text-dm-muted">{ui.saved}</p>}
+          {(meeting.saved || meeting.canSave) && <MeetingDetails key={meeting.id} meeting={meeting} onSaved={onMetadataSaved} />}
         </header>
 
         {loadError && <p className="dm-alert text-sm" role="alert">{ui.refreshFailed} <button type="button" className="dm-link" onClick={refresh}>{ui.retry}</button></p>}
@@ -635,23 +657,7 @@ export default function MeetingPage() {
               </div>
               {(meeting.saved || meeting.canSave) && segments.length > 0 && <button type="button" className="dm-button" onClick={() => changeEditing(true)} disabled={Boolean(working)}>{reader.editTranscript}</button>}
             </div>}
-            {audioAvailable ? (
-              <div className={styles.player}>
-                <audio
-                  ref={audio}
-                  controls
-                  preload={view === "transcript" ? "metadata" : "none"}
-                  src={`${path}/audio`}
-                  aria-label={reader.recording}
-                  onError={() => setAudioError(true)}
-                  onTimeUpdate={({ currentTarget }) => {
-                    setAudioTime(currentTarget.currentTime);
-                    if (previewReady && typeof previewLength === "number" && currentTarget.currentTime > previewLength) currentTarget.pause();
-                  }}
-                />
-                {audioError && <p className="text-sm text-dm-muted" role="status">{reader.playError}</p>}
-              </div>
-            ) : <p className="text-sm text-dm-muted">{reader.expired}</p>}
+            {!audioAvailable && <p className="text-sm text-dm-muted">{reader.expired}</p>}
             {view === "transcript" && !editing && (segments.length ? (
               <ol className={styles.transcriptList}>
                 {segments.map((segment, index) => {
@@ -718,6 +724,18 @@ export default function MeetingPage() {
 
           </div>
           {!briefReady && <aside className={styles.resultTools}>
+          {chapters.length > 0 && <nav className={styles.outline} aria-label={reader.outline}>
+            <h2>{reader.outline}</h2>
+            {chapters.map((title, index) => <button key={index} type="button" onClick={() => {
+              const chapter = document.querySelectorAll("#meeting-minutes details[data-chapter], #meeting-minutes h3")[index];
+              if (chapter instanceof HTMLDetailsElement) chapter.open = true;
+              const target = chapter?.querySelector("summary") ?? chapter;
+              if (target instanceof HTMLElement) {
+                target.focus({ preventScroll: true });
+                target.scrollIntoView({ block: "start" });
+              }
+            }}>{title}</button>)}
+          </nav>}
           <details className={styles.disclosure} open={!meeting.delivery || pendingMail || meeting.delivery.status === "FAILED" ? true : undefined}>
             <summary>{ui.emailResults}</summary>
             <ResultDelivery meetingId={meeting.id} delivery={meeting.delivery} ready updatingMinutes={Boolean(working)} onUpdate={onDeliveryUpdated} />
@@ -743,8 +761,32 @@ export default function MeetingPage() {
             {ui.processFull}
           </button>
         ) : <Link className="dm-primary" href="/#upload">{ui.uploadFull}</Link>)}
-        {(meeting.saved || meeting.canSave) && <MeetingDetails key={meeting.id} meeting={meeting} onSaved={onMetadataSaved} />}
+        {ready && audioAvailable && <div className={styles.player} hidden={editing}>
+          {[-10, 10].map(delta => <button key={delta} type="button" aria-label={seconds.format(delta)}
+            onClick={() => {
+              const player = audio.current;
+              if (player) player.currentTime = Math.max(0, Math.min(player.duration || 0, player.currentTime + delta));
+            }}>{delta < 0 ? "↶" : "↷"} 10</button>)}
+          <audio
+            ref={audio}
+            controls
+            preload="metadata"
+            src={`${path}/audio`}
+            aria-label={reader.recording}
+            onError={() => setAudioError(true)}
+            onTimeUpdate={({ currentTarget }) => {
+              setAudioTime(currentTarget.currentTime);
+              if (previewReady && typeof previewLength === "number" && currentTarget.currentTime > previewLength) currentTarget.pause();
+            }}
+          />
+          {audioError && <p className="text-sm text-dm-muted" role="status">{reader.playError}</p>}
+          <select aria-label={transcriptCopy[locale].rate} defaultValue="1" onChange={event => {
+            if (audio.current) audio.current.playbackRate = Number(event.target.value);
+          }}>
+            {[0.75, 1, 1.25, 1.5, 2].map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+          </select>
+        </div>}
       </article>
-    </PageFrame>
+    </main>
   );
 }

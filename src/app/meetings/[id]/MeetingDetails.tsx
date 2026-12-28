@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { attendeesDisplayString } from "@/lib/attendees";
+import readerCopy from "./readerCopy.json";
 import copy from "./meetingCopy.json";
 import { useI18n } from "@/lib/i18n";
 import styles from "./result.module.css";
@@ -93,7 +94,7 @@ export default function MeetingDetails({
             {meeting.location && <div><dt>{ui.location}</dt><dd>{meeting.location}</dd></div>}
             {meeting.meetingBackground && <div><dt>{ui.meetingBackground}</dt><dd>{meeting.meetingBackground}</dd></div>}
             {meeting.recognitionTerms && <div><dt>{ui.recognitionTerms}</dt><dd>{meeting.recognitionTerms}</dd></div>}
-            <div><dt>{ui.recording}</dt><dd>{meeting.audioFilename}</dd></div>
+            <div><dt>{readerCopy[locale].recording}</dt><dd>{meeting.audioFilename}</dd></div>
           </dl>
           <button type="button" className="dm-button" onClick={() => setEditing(true)}>{ui.editDetails}</button>
         </div>
