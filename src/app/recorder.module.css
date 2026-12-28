@@ -1,11 +1,8 @@
 .panel, .bar {
-  --bg: white; --ink: #181c38; --muted: #626e87; --tint: #f7f8fc; --brand: #5046e5; --link: #5046e5;
+  --bg: var(--paper); --tint: var(--side); --brand: var(--action); --link: var(--accent);
   color: var(--ink); background: var(--bg); border-radius: 18px; padding: 24px;
   font: 16px/1.75 "Helvetica Neue", "PingFang SC", sans-serif; text-align: center;
   overflow-wrap: anywhere; box-shadow: 0 12px 64px #01051933;
-}
-:global(.dark) :is(.panel,.bar) {
-  --bg: #111925; --ink: #f0f4fc; --muted: #afbdd1; --tint: #161f2e; --brand: #5056d7; --link: #adbbff;
 }
 .panel { width: min(94vw, 600px); margin: auto; max-height: 94dvh; }
 .panel::backdrop { background: #070d27a6; }

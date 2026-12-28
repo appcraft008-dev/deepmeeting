@@ -1,19 +1,6 @@
-:global(body):has(.shell) {
-  --side: #f7f8fc; --ink: #181c38; --muted: #626e87; --paper: #fff; --line: #e6e9f2;
-  --accent: #5046e5; --action: #5046e5; --action-hover: #4338ca; --action-ink: white;
-  --soft: #eaeaff; --surface: var(--paper); --prose: #353e58;
-  color: var(--ink);
-  background: var(--paper);
-  font: 15px/1.5 "Helvetica Neue", "PingFang SC", sans-serif;
-}
-:global(.dark body):has(.shell) {
-  --side: #161f2e; --ink: #f0f4fc; --muted: #afbdd1; --paper: #111925; --line: #303e54;
-  --accent: #adbbff; --action: #5056d7; --action-hover: #4148c5; --soft: #293457; --prose: #dbe3f0;
-}
 .shell { flex: 1; min-width: 0; }
 .shell :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .shell :where(button, a, input, textarea, select, summary) { scroll-margin-block: 16px 110px; }
-.shell :global(.dm-section-title) { font-size: 17px; line-height: 26px; letter-spacing: normal; }
 .shell :global(.dm-primary), .shell :global(.dm-button), .shell :global(.dm-field) {
   min-height: 44px; border-radius: 10px; white-space: normal; overflow-wrap: anywhere;
 }

@@ -81,7 +81,7 @@ try {
   await page.setViewport({width:1440,height:940});
   await page.goto(base);
   const click = selector => page.locator(selector).click();
-  await click("aside button:last-child");
+  await click("aside > button:last-child");
   await click("::-p-aria(Billing & usage)");
   await click('dialog[open] [role=alert] button');
   await page.waitForSelector('dialog[open] a[href="/meetings/'+meeting+'"]');
@@ -101,14 +101,14 @@ try {
   await page.keyboard.press("Escape");
   await page.setViewport({width:390,height:844});
   await click("main header button:first-child");
-  await click("dialog[open] nav button:last-child");
+  await click("dialog[open] nav > button:last-child");
   await click("::-p-aria(Billing & usage)");
   await page.waitForSelector('dialog[open] a[href="/meetings/'+meeting+'"]');
   const labels = JSON.parse(readFileSync("src/app/workspaceCopy.json", "utf8"));
   for (const [locale, t] of Object.entries(labels)) {
     await page.keyboard.press("Escape");
     await page.setViewport({width:1440,height:940});
-    await click("aside button:last-child");
+    await click("aside > button:last-child");
     await page.select("dialog[open] select", locale);
     await page.waitForFunction(code => document.querySelector("main").parentElement.lang === code &&
       !document.querySelector("dialog[open] select").disabled, {}, locale);

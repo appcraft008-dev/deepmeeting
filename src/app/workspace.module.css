@@ -1,25 +1,35 @@
-.workspace {
-  --side: #f7f8fc; --ink: #181c38; --muted: #626e87; --paper: #fff; --line: #e6e9f2;
-  --accent: #5046e5; --action: #5046e5; --soft: #eaeaff; --surface: var(--paper);
-  min-height: 100dvh; color: var(--ink); background: var(--paper);
-  font: 15px/1.5 "Helvetica Neue", "PingFang SC", sans-serif; overflow-wrap: anywhere;
-}
-:global(.dark) .workspace {
-  --side: #161f2e; --ink: #f0f4fc; --muted: #afbdd1; --paper: #111925; --line: #303e54;
-  --accent: #adbbff; --action: #5056d7; --soft: #293457;
-}
+.workspace { min-height: 100dvh; overflow-wrap: anywhere; }
 :global(body):has(.workspace) :global(.dm-footer) { display: none; }
 .workspace :is(button, a, select) { min-height: 44px; cursor: pointer; border-radius: 10px; }
 .workspace :is(a, button):hover { text-decoration: underline; }
 .workspace :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .workspace button:disabled { cursor: wait; opacity: .6; }
-.workspace :is(aside, nav) { display: flex; flex-direction: column; gap: 8px; }
-.workspace aside { position: fixed; inset: 0 auto 0 0; width: 248px; overflow: auto; padding: 26px 20px; background: var(--side); border-right: 1px solid var(--line); }
-.workspace :is(aside, nav) > :is(button, a) { display: flex; align-items: center; padding: 0 14px; text-align: left; }
-.workspace .brand { font-size: 21px; font-weight: 700; letter-spacing: -.9px; gap: 9px; padding: 0 4px; margin-bottom: 20px; }
-.brand::before { content: ""; background: url(/workspace/brand.svg) center/contain no-repeat; width: 34px; height: 34px; }
+.workspace nav:not(.sidebar) { display: grid; gap: 8px; }
+.workspace nav:not(.sidebar) > button { text-align: left; padding-inline: 14px; }
+.sidebar { display: flex; flex-direction: column; gap: 8px; color: var(--prose); font-size: 15px; }
+aside.sidebar { position: fixed; inset: 0 auto 0 0; width: 248px; overflow: auto; padding: 26px 20px; background: var(--side); border-right: 1px solid var(--line); }
+.sidebar :is(button, a) { display: flex; align-items: center; min-height: 44px; gap: 12px; cursor: pointer; border-radius: 10px; text-align: left; }
+.sidebar :is(button, a):hover { color: var(--accent); background: var(--soft); }
+.sidebar > :is(button, a), .folders a { padding-inline: 14px; }
+.sidebar [aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.sidebar svg { flex: none; }
+.sidebar span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.logo, .folders > div { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+.logo { margin-bottom: 20px; }
+.logo :global(.dm-brand) { color: var(--ink); font-size: 19px; gap: 6px; }
+.logo button, .folders > div :is(a,button) { width: 44px; justify-content: center; padding: 0; }
+nav.sidebar .logo button { display: none; }
+.folders { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.folders > div { font-size: 13px; padding-left: 14px; }
+.folders > a { font-size: 14px; }
+.sidebar .primary:hover { background: var(--action-hover); color: white; }
+aside.sidebar[data-compact=true] { width: 76px; padding-inline: 12px; }
+.sidebar[data-compact=true] :is(span, .folders, .account svg, .logo a) { display: none; }
+.sidebar[data-compact=true] > * { justify-content: center; padding-inline: 0; }
+@media (min-width: 961px) {
+  .sidebar[data-compact=true] + main { margin-left: 76px; }
+}
 .primary { padding: 0 16px; background: var(--action); color: white; justify-content: center; font-weight: 600; margin-bottom: 14px; }
-.active { background: var(--soft); color: var(--accent); font-weight: 600; }
 .account { margin-top: auto; gap: 10px; border-top: 1px solid var(--line); padding-block: 12px !important; }
 .account span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .account b { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #e6ddfd; color: #5a4199; }
@@ -67,7 +77,7 @@
 .drop { width: 100%; padding: 40px 12px; border: 1px dashed var(--accent); color: var(--accent); background: var(--side); }
 .drop small { display: block; margin-top: 8px; }
 @media (max-width: 960px) {
-  .workspace aside { display: none; }
+  aside.sidebar { display: none; }
   .workspace main { margin: 0; padding: 22px 4vw; }
   .menu { display: block; min-width: 44px; font-size: 20px; }
   .item { grid-template-columns: 1fr auto auto; gap: 8px; }

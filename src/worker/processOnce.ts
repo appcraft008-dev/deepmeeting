@@ -463,6 +463,7 @@ export async function processOnce() {
           meetingId: next.id,
           provider,
           diarized,
+          durationSec: audioDurationSec,
           rawJson: {
             provider,
             diarized,
@@ -480,6 +481,7 @@ export async function processOnce() {
           revision: { increment: 1 },
           provider,
           diarized,
+          durationSec: audioDurationSec,
           rawJson: {
             provider,
             diarized,
@@ -943,6 +945,7 @@ export async function processOnce() {
         meetingId: next.id,
         provider: "deepgram",
         diarized: normalized.diarized,
+        durationSec: audioDurationSec,
         rawJson: {
           ...(normalized as unknown as Record<string, unknown>),
           durationSec: audioDurationSec,
@@ -962,6 +965,7 @@ export async function processOnce() {
         revision: { increment: 1 },
         provider: "deepgram",
         diarized: normalized.diarized,
+        durationSec: audioDurationSec,
         rawJson: {
           ...(normalized as unknown as Record<string, unknown>),
           durationSec: audioDurationSec,

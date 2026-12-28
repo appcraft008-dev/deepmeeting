@@ -1,17 +1,12 @@
 import { auth } from "@/auth";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ThemeToggle from "./ThemeToggle";
 import LanguageToggle from "./LanguageToggle";
 import Providers from "./Providers";
 import { systemLanguage } from "@/lib/workspaceLanguage";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -37,7 +32,7 @@ export default async function RootLayout({
 
   return (
     <html lang={initialLang} suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}>
+      <body className={`${geistMono.variable} antialiased bg-background text-foreground`}>
         {/* Apply persisted theme ASAP to reduce flash */}
         <script
           dangerouslySetInnerHTML={{
