@@ -66,7 +66,7 @@ export default function ResultMinutes({
     }
     return <div className={styles.minutesDocument}>
       {sections.map(({ title, content }, index) => title
-        ? <details key={index} open className={styles.chapter}>
+        ? <details key={index} data-chapter open className={styles.chapter}>
             <summary>{renderText(title)}</summary>
             <div className={styles.minutesDocument}>{renderBlocks(content)}</div>
           </details>
@@ -78,7 +78,7 @@ export default function ResultMinutes({
     <div className={styles.minutesSections}>
       {minutes.sections.map((section) => (
         <section key={section.key}>
-          <h3>{section.title}</h3>
+          <h3 tabIndex={-1}>{section.title}</h3>
           <ul>
             {section.items.map((item) => {
               const key = `${section.key}:${item.id}`;

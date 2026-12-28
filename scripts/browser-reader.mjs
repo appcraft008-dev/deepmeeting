@@ -118,6 +118,18 @@ try {
   console.log("PASS direct Word download, five chapters, Chinese font, table and isolated summary");
   await click("#meeting-minutes details summary");
   assert.equal(await page.$eval("#meeting-minutes details", el => el.open),false);
+  await page.setViewport({width:1440,height:940});
+  await click("article aside nav button");
+  assert.ok(await page.$eval("#meeting-minutes details", el => el.open && document.activeElement === el.querySelector("summary")));
+  await click("article header details summary");
+  await click("article header details button");
+  await page.type("article header input[name=location]", "Room 42");
+  await Promise.all([saved("/details"),click("article header details button[type=submit]")]);
+  await page.waitForFunction(()=>document.querySelector("article header details dl")?.textContent.includes("Room 42"));
+  await click("article header details summary");
+  await page.select('article > div > select[aria-label="Rate"]',"1.5");
+  assert.equal(await page.$eval("article audio[controls]", el => el.playbackRate),1.5);
+  console.log("PASS chapter focus, meeting details save and playback speed");
   await click("#meeting-minutes button.dm-button");
   const editor = 'textarea[aria-label="Minutes text"]';
   await wait(editor);
@@ -282,6 +294,25 @@ try {
     assert.equal(await sample.$eval("#brief-heading",el=>el.innerText),text.summary);
     assert.equal(await sample.$eval('section[aria-labelledby="brief-heading"] button[aria-label]',el=>el.getAttribute("aria-label")),
       text.evidence.replace("{time}","0:02"));
+    await sample.locator("article header details summary").click();
+    await sample.locator("article header details button").click();
+    await sample.waitForSelector("article header input[name=location]");
+    assert.equal(await sample.$eval("article header input[name=location]",el=>el.value),"Room 42");
+    for (const width of [320,390,768,1024,1440]) {
+      await sample.setViewport({width,height:900});
+      for (const dark of [true,false]) {
+        assert.ok(await sample.evaluate(mode=>{
+          document.documentElement.classList.toggle("dark",mode);
+          const title = getComputedStyle(document.querySelector("article h1"));
+          const audio = document.querySelector("article audio[controls]").getBoundingClientRect();
+          return title.fontSize==="24px" && title.lineHeight==="34px" &&
+            getComputedStyle(document.body).backgroundColor===(mode?"rgb(17, 25, 37)":"rgb(255, 255, 255)") &&
+            audio.bottom<=innerHeight && audio.top>innerHeight-100 &&
+            [document.documentElement,document.querySelector("article header details form")].every(el=>el.scrollWidth<=el.clientWidth+1);
+        },dark),locale+" details "+width);
+      }
+    }
+    await sample.click("article header details summary");
     await sample.waitForSelector("article header button[aria-expanded]",{visible:true,timeout:5000});
     await sample.click("article header button[aria-expanded]");
     await sample.locator("::-p-aria("+labels["export.advanced"]+")").click();
@@ -315,6 +346,7 @@ try {
       }
     }
   }
+  console.log("PASS 130 meeting detail layouts and saved location");
   console.log("PASS 104 layouts each for export, minutes editor and private notes");
   assert.deepEqual(errors,[]);
 } finally {

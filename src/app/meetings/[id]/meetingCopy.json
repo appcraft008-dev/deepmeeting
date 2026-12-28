@@ -138,7 +138,6 @@
     "pay": "Pay {price} to unlock",
     "ahead": "Paid users ahead",
     "quality": "Largest gap: {time}. Gaps: {gaps}. Sections without words: {empty}.",
-    "recording": "Recording",
     "cancel": "Cancel",
     "canceled": "Payment canceled",
     "loading": "Loading…"
@@ -282,7 +281,6 @@
     "pay": "支付 {price} 解锁",
     "ahead": "前方付费用户数",
     "quality": "最长间隔 {time}，间隔数 {gaps}，无词片段数 {empty}。",
-    "recording": "录音中",
     "cancel": "取消",
     "canceled": "已取消支付",
     "loading": "加载中…"
@@ -426,7 +424,6 @@
     "pay": "Für {price} freischalten",
     "ahead": "Zahlende Nutzer vor dir",
     "quality": "Größte Lücke {time} · Lücken {gaps} · Ohne Wörter {empty}",
-    "recording": "Besprechungsaufnahme",
     "cancel": "Abbrechen",
     "canceled": "Zahlung abgebrochen",
     "loading": "Laden…"
@@ -570,7 +567,6 @@
     "pay": "{price} で解除",
     "ahead": "先に待っている有料ユーザー数",
     "quality": "最大間隔 {time} · 間隔 {gaps} · 単語なし {empty}",
-    "recording": "会議の録音",
     "cancel": "キャンセル",
     "canceled": "支払いをキャンセルしました",
     "loading": "読み込み中…"
@@ -714,7 +710,6 @@
     "pay": "Débloquer pour {price}",
     "ahead": "Clients payants avant vous",
     "quality": "Écart maximal {time} · Écarts {gaps} · Sans mots {empty}",
-    "recording": "Enregistrement de la réunion",
     "cancel": "Annuler",
     "canceled": "Paiement annulé",
     "loading": "Chargement…"
@@ -858,7 +853,6 @@
     "pay": "Sblocca per {price}",
     "ahead": "Utenti paganti prima di te",
     "quality": "Intervallo massimo {time} · Intervalli {gaps} · Senza parole {empty}",
-    "recording": "Registrazione della riunione",
     "cancel": "Annulla",
     "canceled": "Pagamento annullato",
     "loading": "Caricamento…"
@@ -1002,7 +996,6 @@
     "pay": "Desbloquear por {price}",
     "ahead": "Usuarios de pago delante",
     "quality": "Pausa máxima {time} · Pausas {gaps} · Sin palabras {empty}",
-    "recording": "Grabación de la reunión",
     "cancel": "Cancelar",
     "canceled": "Pago cancelado",
     "loading": "Cargando…"
@@ -1146,7 +1139,6 @@
     "pay": "Desbloquear por {price}",
     "ahead": "Pagantes à frente",
     "quality": "Maior pausa {time} · Pausas {gaps} · Sem palavras {empty}",
-    "recording": "Gravação da reunião",
     "cancel": "Cancelar",
     "canceled": "Pagamento cancelado",
     "loading": "Carregando…"
@@ -1290,7 +1282,6 @@
     "pay": "Odblokuj za {price}",
     "ahead": "Płacący użytkownicy przed Tobą",
     "quality": "Najdłuższa przerwa {time} · Przerwy {gaps} · Bez słów {empty}",
-    "recording": "Nagranie spotkania",
     "cancel": "Anuluj",
     "canceled": "Płatność anulowana",
     "loading": "Wczytywanie…"
@@ -1434,7 +1425,6 @@
     "pay": "Ξεκλείδωμα με {price}",
     "ahead": "Πελάτες επί πληρωμή πριν από εσάς",
     "quality": "Μέγιστο κενό {time} · Κενά {gaps} · Χωρίς λέξεις {empty}",
-    "recording": "Ηχογράφηση συνάντησης",
     "cancel": "Ακύρωση",
     "canceled": "Η πληρωμή ακυρώθηκε",
     "loading": "Φόρτωση…"
@@ -1578,7 +1568,6 @@
     "pay": "Открыть за {price}",
     "ahead": "Платные пользователи впереди",
     "quality": "Наибольший разрыв {time} · Разрывы {gaps} · Без слов {empty}",
-    "recording": "Запись встречи",
     "cancel": "Отмена",
     "canceled": "Оплата отменена",
     "loading": "Загрузка…"
@@ -1722,7 +1711,6 @@
     "pay": "支付 {price} 解鎖",
     "ahead": "前方付費使用者人數",
     "quality": "最長間隔 {time}，間隔數 {gaps}，無詞片段數 {empty}。",
-    "recording": "會議錄音",
     "cancel": "取消",
     "canceled": "付款已取消",
     "loading": "載入中…"
@@ -1866,7 +1854,6 @@
     "pay": "{price} 결제 후 잠금 해제",
     "ahead": "앞에 대기 중인 유료 사용자",
     "quality": "최대 간격 {time} · 간격 {gaps} · 단어 없는 구간 {empty}",
-    "recording": "회의 녹음",
     "cancel": "취소",
     "canceled": "결제 취소됨",
     "loading": "불러오는 중…"

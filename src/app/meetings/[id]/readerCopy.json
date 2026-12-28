@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "outline": "会议大纲",
     "reviewChanged": "确认内容已变化，请刷新查看最新版本。",
     "saveError": "保存失败，请重试。",
     "audioError": "暂时无法回听，仍可确认。",
@@ -67,6 +68,7 @@
     "noTranscript": "暂无转写稿。"
   },
   "en": {
+    "outline": "Meeting outline",
     "reviewChanged": "This review changed. Reload to see the latest version.",
     "saveError": "Could not save your changes. Try again.",
     "audioError": "Audio unavailable. You can still confirm.",
@@ -134,6 +136,7 @@
     "noTranscript": "Transcript isn’t available yet."
   },
   "de": {
+    "outline": "Besprechungsübersicht",
     "reviewChanged": "Daten geändert. Bitte neu laden.",
     "saveError": "Speichern fehlgeschlagen. Erneut versuchen.",
     "audioError": "Audio nicht verfügbar. Bestätigen ist weiterhin möglich.",
@@ -201,6 +204,7 @@
     "noTranscript": "Noch kein Transkript verfügbar."
   },
   "ja": {
+    "outline": "会議の目次",
     "reviewChanged": "内容が変更されました。再読み込みしてください。",
     "saveError": "保存できませんでした。再試行してください。",
     "audioError": "音声は再生できませんが、確定できます。",
@@ -268,6 +272,7 @@
     "noTranscript": "文字起こしはまだありません。"
   },
   "fr": {
+    "outline": "Plan de la réunion",
     "reviewChanged": "Les données ont changé. Rechargez la page.",
     "saveError": "Échec de l’enregistrement. Réessayez.",
     "audioError": "Audio indisponible. Vous pouvez confirmer.",
@@ -335,6 +340,7 @@
     "noTranscript": "Transcription pas encore disponible."
   },
   "it": {
+    "outline": "Indice della riunione",
     "reviewChanged": "Dati modificati. Ricarica la pagina.",
     "saveError": "Salvataggio non riuscito. Riprova.",
     "audioError": "Audio non disponibile. Puoi comunque confermare.",
@@ -402,6 +408,7 @@
     "noTranscript": "Trascrizione non ancora disponibile."
   },
   "es": {
+    "outline": "Índice de la reunión",
     "reviewChanged": "Los datos cambiaron. Vuelve a cargar la página.",
     "saveError": "No se guardó. Inténtalo de nuevo.",
     "audioError": "Audio no disponible. Aún puedes confirmar.",
@@ -469,6 +476,7 @@
     "noTranscript": "La transcripción aún no está disponible."
   },
   "pt-BR": {
+    "outline": "Sumário da reunião",
     "reviewChanged": "Os dados mudaram. Recarregue a página.",
     "saveError": "Não foi possível salvar. Tente novamente.",
     "audioError": "Áudio indisponível. Você ainda pode confirmar.",
@@ -536,6 +544,7 @@
     "noTranscript": "A transcrição ainda não está disponível."
   },
   "pl": {
+    "outline": "Plan spotkania",
     "reviewChanged": "Dane się zmieniły. Odśwież stronę.",
     "saveError": "Nie udało się zapisać. Spróbuj ponownie.",
     "audioError": "Brak dźwięku. Nadal możesz potwierdzić.",
@@ -603,6 +612,7 @@
     "noTranscript": "Transkrypcja nie jest jeszcze dostępna."
   },
   "el": {
+    "outline": "Περίγραμμα συνάντησης",
     "reviewChanged": "Τα στοιχεία άλλαξαν. Ανανεώστε τη σελίδα.",
     "saveError": "Η αποθήκευση απέτυχε. Δοκιμάστε ξανά.",
     "audioError": "Ο ήχος δεν είναι διαθέσιμος. Μπορείτε να επιβεβαιώσετε.",
@@ -670,6 +680,7 @@
     "noTranscript": "Η απομαγνητοφώνηση δεν είναι ακόμη διαθέσιμη."
   },
   "ru": {
+    "outline": "План встречи",
     "reviewChanged": "Данные изменились. Обновите страницу.",
     "saveError": "Не удалось сохранить. Повторите попытку.",
     "audioError": "Аудио недоступно. Подтверждение возможно.",
@@ -737,6 +748,7 @@
     "noTranscript": "Расшифровка пока недоступна."
   },
   "zh-Hant": {
+    "outline": "會議大綱",
     "reviewChanged": "確認內容已變更，請重新整理。",
     "saveError": "儲存失敗，請重試。",
     "audioError": "暫時無法回聽，仍可確認。",
@@ -804,6 +816,7 @@
     "noTranscript": "暫無逐字稿。"
   },
   "ko": {
+    "outline": "회의 목차",
     "reviewChanged": "내용이 변경되었습니다. 새로고침하세요.",
     "saveError": "저장하지 못했습니다. 다시 시도하세요.",
     "audioError": "오디오를 재생할 수 없지만 확정은 가능합니다.",
