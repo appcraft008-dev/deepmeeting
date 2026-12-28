@@ -28,3 +28,35 @@
   .panel { padding: 14px; }
   .bar button { padding: 8px; }
 }
+
+.panel:has(time) {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  padding: 0 16px 32px;
+  background: radial-gradient(ellipse 66% 33% at 50% 50%, var(--soft), transparent), var(--paper);
+}
+.panel header {
+  margin: 0 -16px clamp(28px, 12vh, 132px);
+  padding: 12px 3%;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.panel header input { flex: 1; min-width: 0; text-align: center; background: transparent; margin: 0; }
+.panel header button { background: transparent; }
+.panel time { font-size: clamp(42px, 7vw, 80px); font-weight: 550; letter-spacing: -.04em; line-height: 1.4; }
+.panel .wave { margin: 18px auto; width: min(900px,100%); height: clamp(88px,16vh,160px); gap: clamp(1px,.22vw,4px); }
+.wave i { min-width: 1px; background: linear-gradient(#ac96ff,var(--link),#659cf9); }
+.panel textarea { max-width: 600px; margin-inline: auto; }
+.panel .controls { gap: 16px; margin-top: 24px; }
+.controls button { min-width: min(166px,42%); min-height: 54px; font-size: 16px; font-weight: 600; }
+.controls button:first-child { background: var(--action); color: white; }
+.controls .stop { background: color-mix(in srgb,#ed4866 12%,var(--paper)); color: #b62040; }
+:global(.dark) .controls .stop { color: #ffa4b6; }
+@media (max-width: 760px) {
+  .panel header :global(.dm-brand) { font-size: 0; gap: 0; }
+  .panel header input { flex: 1 0 100%; order: 1; }
+  .panel header { margin-bottom: 28px; }
+}

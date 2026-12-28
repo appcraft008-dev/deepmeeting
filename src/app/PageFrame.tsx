@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Icon from "./LibraryIcon";
 import type { ReactNode } from "react";
 
 export function WaveMark() {
@@ -22,9 +23,10 @@ export function PageFrame({ children, wide = false }: { children: ReactNode; wid
   );
 }
 
-export function StatusPanel({ title, children }: { title: string; children?: ReactNode }) {
+export function StatusPanel({ title, icon, children }: { title: string; icon?: "mail" | "clock" | "home" | "card"; children?: ReactNode }) {
   return (
     <section className="dm-status">
+      {icon && <span className="dm-state-icon"><Icon name={icon} /></span>}
       <h1>{title}</h1>
       {children}
     </section>

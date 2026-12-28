@@ -67,6 +67,10 @@ try {
     );
   };
   await click("dialog[open] nav button:first-child");
+  await click('dialog[open] nav button:last-child');
+  await wait('dialog[open] input[type=month]');
+  await click('dialog[open] nav button:first-of-type');
+  await wait('dialog[open] input[name=name]');
   const appearance = "dialog[open] label:nth-of-type(2) select";
   for (const code of Object.keys(JSON.parse(readFileSync("src/app/workspaceCopy.json", "utf8")))) {
     await select(code);

@@ -178,7 +178,7 @@ try {
     await context.setCookie({name:"ui.lang",value:locale,url:base});
     await browser.setCookie({name:"ui.lang",value:locale,url:base});
     await ownerPage.goto(base+"/meetings/"+id);
-    await ownerPage.locator("article header button.dm-primary").click();
+    await ownerPage.locator("::-p-aria("+t.share+")").click();
     await ownerPage.waitForSelector("dialog[open] input[type=email]");
     assert.equal(await ownerPage.$eval("#share-title",h=>h.innerText),t.ownerTitle);
     const recipient = crypto.randomUUID()+"@example.invalid";

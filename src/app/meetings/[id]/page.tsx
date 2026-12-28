@@ -427,14 +427,14 @@ export default function MeetingPage() {
         {(stage || upgrading) && (
           <section className={styles.processing} aria-labelledby="processing-heading">
             <div className={styles.processBody}>
-              <h2 className="dm-section-title" id="processing-heading">{ui.preparing}</h2>
+              <h2 className="dm-section-title" id="processing-heading">{stage ? ui[stage] : ui.preparingFull}</h2>
               <ol className={styles.processingSteps} aria-label={ui.steps}>
                 <li data-state="done">{ui.upload}</li>
                 <li data-state={generating ? "done" : "active"}>{ui.transcribe}</li>
                 <li data-state={generating ? "active" : undefined}>{ui.generate}</li>
               </ol>
               <div className={styles.progressLabel} role="status">
-                <span>{stage ? ui[stage] : ui.preparingFull}</span>
+                <span>{ui.preparing}</span>
                 <span>{elapsed}</span>
               </div>
               {Boolean(meeting.queueAheadPaid) && <p className="text-sm text-dm-muted">{ui.ahead} · {meeting.queueAheadPaid?.toLocaleString(locale)}</p>}
@@ -562,7 +562,7 @@ export default function MeetingPage() {
               {previewReady && <p>{reader.previewOnly}</p>}
               {minutesOutdated && <p>{reader.outdated}</p>}
               <ResultMinutes text={meeting.briefText} segments={segments} onListen={audioAvailable ? time => listen(time, true) : undefined} />
-              {briefReady && trial && <div lang={locale} className="dm-alert">
+              {briefReady && trial && <div lang={locale} className={styles.trial}>
                 {meeting.trialState === "FAILED" && <p role="alert">{ui.trialFailed}</p>}
                 {meeting.trialState === "LATER" ? <p>{trialLabels["trial.save"]}</p> : <>
                   <strong>{trialLabels["trial.homeHint"]} · ≤ {new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(trial.maxSeconds / 60)}</strong>

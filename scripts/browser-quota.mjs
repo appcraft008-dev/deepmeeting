@@ -61,8 +61,7 @@ try {
   page.on("pageerror", e=>{ console.log(e);errors.push(e.message); });
   await browser.setCookie({name:"next-auth.session-token",value:owner,url:base});
   const open = async (id,lang="en") => {
-    await page.goto(base+"/meetings/"+id);
-    await page.waitForNetworkIdle({idleTime:200});
+    await page.goto(base+"/meetings/"+id,{waitUntil:"networkidle2"});
     await page.waitForSelector(`dialog[open][lang="${lang}"] #quota-title`);
   };
   const press = name => page.locator("::-p-aria("+name+")").click();
@@ -87,6 +86,7 @@ try {
   await press("Back");
   await press("Later");
   await page.waitForFunction(()=>location.pathname==="/");
+  await page.waitForSelector("main input[type=search]");
   assert.equal(item(one).month,null);
   await open(one);
   await press("Full meeting");
@@ -108,6 +108,7 @@ try {
   assert.ok((await page.$eval("dialog",d=>d.innerText)).includes("1.40"));
   await press("Later");
   await page.waitForFunction(()=>location.pathname==="/");
+  await page.waitForSelector("main input[type=search]");
   assert.equal(item(full).status,"QUOTA_REQUIRED");
   await open(full);
   await press("Pay and transcribe · €1.40");

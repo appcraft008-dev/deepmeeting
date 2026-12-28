@@ -65,7 +65,7 @@ export async function GET(req: NextRequest, ctx: Context) {
   }
   if (resource) return stop(404);
   return Response.json({ ...text, ...(audio && { audioExpiresAt: expires }), ...(download && { download }),
-    ...(transcript && { transcript }) }, { headers: { ...headers, "X-Share-Guest": user ? "0" : "1" } });
+    ...(transcript && { transcript }) }, { headers: { ...headers, "X-Share-Guest": user ? "0" : "1", "X-Share-Public": link.publicRead ? "1" : "0" } });
 }
 
 export async function POST(req: NextRequest, ctx: Context) {

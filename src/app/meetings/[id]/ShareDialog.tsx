@@ -147,12 +147,13 @@ export default function ShareDialog({ defaultDays, path, title, minutes, brief, 
       </svg>
       {t.share}
     </button>
-    <dialog className={styles.share} ref={dialog} aria-labelledby="share-title">
+    <dialog data-preview={!!review} className={styles.share} ref={dialog} aria-labelledby="share-title">
       <div className={styles.sectionHeading}>
         <h2 className="dm-section-title" id="share-title">{review ? t.preview : t.ownerTitle}</h2>
         <button className="dm-link" onClick={() => dialog.current?.close()}>{t.close}</button>
       </div>
-      <p className="text-sm text-dm-muted">{t.privacy}</p>
+      <p className="text-sm text-dm-muted">{title} · {labels[kind]}</p>
+      <p className={styles.shareHint}>{t.privacy}</p>
       {message && <p role="status">{t[message]}</p>}
       {fallback && <input readOnly className="dm-field" value={fallback} aria-label={t.link} onFocus={e => e.currentTarget.select()} />}
       {review ? <>
