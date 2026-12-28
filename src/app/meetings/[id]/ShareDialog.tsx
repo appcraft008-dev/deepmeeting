@@ -17,6 +17,14 @@ export default function ShareDialog({ defaultDays, path, title, minutes, brief, 
   const t = copy[locale];
   const events = useRef<BroadcastChannel | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.get("share") !== "1") return;
+    url.searchParams.delete("share");
+    history.replaceState(history.state, "", url);
+    trigger.current?.click();
+  }, []);
   const [recipient, setRecipient] = useState("");
   const [allowPublic, setAllowPublic] = useState(false);
   const [publicRead, setPublicRead] = useState(false);
@@ -122,7 +130,7 @@ export default function ShareDialog({ defaultDays, path, title, minutes, brief, 
   }
 
   return <>
-    <button className="dm-button" type="button" disabled={disabled || busy} onClick={() => {
+    <button ref={trigger} className="dm-button" type="button" disabled={disabled || busy} onClick={() => {
       setLinks([]);
       setReview(undefined);
       setPublicRead(false);

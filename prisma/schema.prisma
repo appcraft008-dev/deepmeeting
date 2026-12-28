@@ -123,6 +123,7 @@ model PrivateNote {
 }
 
 model Transcript {
+  durationSec Float?
   revision Int @default(0)
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -221,6 +222,7 @@ model User {
   readingSize   Int @default(16)
   shareDays     Int @default(7)
   organization  LibraryEntry[]
+  folders       LibraryFolder[]
   speakerMode   String    @default("exceptions")
   proTrial      ProTrial?
   emailVerified DateTime?
@@ -324,6 +326,14 @@ model MeetingRefund {
   state String
   createdAt DateTime @default(now())
   nextAttempt DateTime @default(now())
+}
+
+model LibraryFolder {
+  userId String
+  path   String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, path])
 }
 
 model LibraryEntry {

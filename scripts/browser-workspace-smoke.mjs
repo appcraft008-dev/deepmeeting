@@ -54,7 +54,7 @@ try {
   await page.reload();
   await wait("main section");
   assert.equal(rows().length, 0);
-  await click("aside button:last-child");
+  await click("aside > button:last-child");
   const lang = "dialog[open] select:first-of-type";
   const select = async (code) => {
     await wait(lang);
@@ -126,7 +126,7 @@ try {
   await wait("main[lang=de],div[lang=de] main");
   await page.setViewport({ width: 320, height: 844 });
   await click("main header button:first-child");
-  await click("dialog[open] nav button:last-child");
+  await click("dialog[open] nav > button:last-child");
   await wait(lang);
   assert.equal(await page.$eval(lang, (el) => el.value), "de");
   await click("dialog[open] nav button:first-child");
@@ -170,7 +170,7 @@ try {
   await click("section[aria-labelledby=failed-results] button");
   await wait("#processing-heading");
   assert.equal(rows().length, 1);
-  await click('article > a[href="/"]');
+  await click('main nav a[title][href="/"]');
   await wait('main a[href="/meetings/' + meeting.id + '"]');
   await page.reload();
   await click('main a[href="/meetings/' + meeting.id + '"]');

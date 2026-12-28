@@ -262,6 +262,8 @@ export async function GET(req: NextRequest) {
         durationMinutes: true,
         archivedAt: true,
         favorite: true,
+        transcript: includeArchived ? { select: { durationSec: true } } : false,
+        minutes: includeArchived ? { select: { outputLang: true } } : false,
         organization: userId && includeArchived ? { where: { userId }, select: { folder: true, tags: true } } : false,
         transcription: { select: { batchId: true } },
         payStatus: true,
@@ -274,6 +276,9 @@ export async function GET(req: NextRequest) {
     const grant = workspace && userId && !meetingPaymentsEnabled()
       ? await prisma.proTrial.findUnique({ where: { userId } }) : null;
     return NextResponse.json({
+      folders: userId && (workspace || includeArchived)
+        ? (await prisma.libraryFolder.findMany({ where: { userId }, select: { path: true } })).map(row => row.path)
+        : undefined,
       batch: workspace && userId && !meetingPaymentsEnabled() ? await availableQuota(prisma, userId) : null,
       trialSeconds: grant && !grant.meetingId ? grant.maxSeconds : null,
       meetings: meetings.map(({ userId: owner, guestId: browser, favorite, transcription, organization, ...meeting }) => ({

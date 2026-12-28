@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function WaveMark() {
-  return <span aria-hidden="true" className="dm-mark"><i /><i /><i /><i /></span>;
+  return <span aria-hidden="true" className="dm-mark" />;
 }
 
 export function Brand() {

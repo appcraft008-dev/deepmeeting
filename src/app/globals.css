@@ -4,32 +4,35 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --paper: #f8f8f3;
-  --surface: #fff;
-  --ink: #172922;
-  --muted: #51645a;
-  --line: #d9e0d7;
-  --soft: #edf1e9;
-  --accent: #14523c;
-  --action: #14523c;
+  --paper: #fff;
+  --surface: var(--paper);
+  --side: #f7f8fc;
+  --ink: #181c38;
+  --prose: #353e58;
+  --muted: #626e87;
+  --line: #e6e9f2;
+  --soft: #eaeaff;
+  --accent: #5046e5;
+  --action: #5046e5;
   --action-ink: #fff;
-  --action-hover: #0e3c2c;
+  --action-hover: #4338ca;
   --background: var(--paper);
   --foreground: var(--ink);
+  --ui-font: "Helvetica Neue", "PingFang SC", system-ui, sans-serif;
   color-scheme: light;
 }
 
 html.dark {
-  --paper: #141c18;
-  --surface: #1c2821;
-  --ink: #eef2e9;
-  --muted: #aec0b3;
-  --line: #35473b;
-  --soft: #233128;
-  --accent: #a2ddba;
-  --action: #a2ddba;
-  --action-ink: #142a1d;
-  --action-hover: #b9edcc;
+  --paper: #111925;
+  --side: #161f2e;
+  --ink: #f0f4fc;
+  --prose: #dbe3f0;
+  --muted: #afbdd1;
+  --line: #303e54;
+  --soft: #293457;
+  --accent: #adbbff;
+  --action: #5056d7;
+  --action-hover: #4148c5;
   color-scheme: dark;
 }
 
@@ -41,7 +44,7 @@ html.dark {
   --color-dm-line: var(--line);
   --color-dm-soft: var(--soft);
   --color-dm-accent: var(--accent);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--ui-font);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -51,26 +54,11 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  font-family: var(--font-geist-sans), sans-serif;
+  font: 15px/1.5 var(--ui-font);
 }
 
-.dm-brand { display: inline-flex; align-items: center; gap: .65rem; width: fit-content; font-weight: 680; letter-spacing: -.045em; }
-.dm-mark {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  width: 2.125rem;
-  height: 2.125rem;
-  border-radius: .625rem;
-  background: var(--action);
-  color: var(--action-ink);
-}
-.dm-mark i { width: 2px; height: 25%; border-radius: 1rem; background: currentColor; }
-.dm-mark i:nth-child(2) { height: 49%; }
-.dm-mark i:nth-child(3) { height: 64%; }
-.dm-mark i:nth-child(4) { height: 36%; }
+.dm-brand { display: inline-flex; align-items: center; gap: 9px; width: fit-content; min-height: 44px; font-size: 21px; font-weight: 700; letter-spacing: -.9px; }
+.dm-mark { flex: none; width: 34px; height: 34px; background: url(/workspace/brand.svg) center/contain no-repeat; }
 .dm-page { flex: 1; }
 .dm-header { border-bottom: 1px solid var(--line); }
 .dm-container, .dm-footer {
@@ -92,20 +80,21 @@ body {
   padding-block: 1.2rem 1.5rem;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: .78rem;
+  font-size: 13px;
+  line-height: 20px;
 }
 .dm-preferences { display: flex; align-items: center; gap: .5rem; }
 .dm-status {
   padding: clamp(1.25rem, 5vw, 2.25rem);
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 18px;
   background: var(--surface);
 }
 .dm-status h1, .dm-workspace h1 {
-  font-size: clamp(2rem, 5vw, 3.5rem);
-  line-height: 1.04;
-  font-weight: 640;
-  letter-spacing: -.065em;
+  font-size: 24px;
+  line-height: 34px;
+  font-weight: 650;
+  letter-spacing: -.025em;
   overflow-wrap: anywhere;
 }
 .dm-status p { margin-top: .75rem; color: var(--muted); line-height: 1.55; }
@@ -115,10 +104,10 @@ body {
   align-items: center;
   justify-content: center;
   gap: .55rem;
-  min-height: 2.45rem;
+  min-height: 44px;
   padding: .55rem .85rem;
   border: 1px solid var(--line);
-  border-radius: .5rem;
+  border-radius: 10px;
   font-size: .875rem;
   line-height: 1.25;
   font-weight: 580;
@@ -135,10 +124,10 @@ body {
 .dm-field {
   width: 100%;
   min-width: 0;
-  min-height: 2.625rem;
+  min-height: 44px;
   padding: .5rem .7rem;
   border: 1px solid var(--line);
-  border-radius: .45rem;
+  border-radius: 10px;
   background: var(--surface);
 }
 .dm-alert {
@@ -192,7 +181,7 @@ body {
 .dm-health { margin-top: .9rem; padding-top: .65rem; border-top: 1px solid var(--line); font-size: .85rem; }
 .dm-health summary { cursor: pointer; color: var(--accent); }
 .dm-health > * + * { margin-top: .55rem; }
-.dm-section-title { font-size: clamp(1.25rem, 2.4vw, 1.65rem); line-height: 1.15; font-weight: 640; letter-spacing: -.045em; }
+.dm-section-title { font-size: 17px; line-height: 26px; font-weight: 650; }
 .dm-preview {
   display: flex;
   flex-wrap: wrap;

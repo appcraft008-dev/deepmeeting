@@ -145,7 +145,7 @@ try {
   await click(brief + " button[aria-label]");
   await wait("#transcript-timestamp-1");
   await page.goto(base);
-  await click("aside button:last-child");
+  await click("aside > button:last-child");
   await click("dialog[open] nav button:first-child");
   const mode = "dialog[open] select:has(option[value=automatic])";
   await wait(mode);

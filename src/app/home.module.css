@@ -20,12 +20,7 @@
   gap: 1.15rem;
   padding-block: 1.65rem 3rem;
 }
-.capture h1, .task h1 {
-  font-size: clamp(2.35rem, 7vw, 4.5rem);
-  font-weight: 760;
-  line-height: 1.13;
-  letter-spacing: -.075em;
-}
+.capture h1, .task h1 { font-size: 24px; font-weight: 650; line-height: 34px; letter-spacing: -.025em; }
 .description {
   max-width: 27rem;
   margin-top: .85rem;
@@ -36,7 +31,7 @@
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 1.45rem;
+  border-radius: 18px;
   min-width: 0;
   padding: clamp(.9rem, 3vw, 1.45rem);
 }
@@ -49,7 +44,7 @@
   height: clamp(6rem, 17vw, 9.5rem);
   padding-block: 1.1rem;
   color: var(--accent);
-  background: var(--soft);
+  background: var(--side);
   border-radius: .95rem;
 }
 .wave i { width: .22rem; border-radius: 1rem; background: currentColor; opacity: .76; }
@@ -75,7 +70,7 @@
   font-weight: 650;
   border: 1px dashed var(--accent);
   border-radius: .85rem;
-  background: var(--soft);
+  background: var(--side);
   color: var(--accent);
   cursor: pointer;
 }
@@ -100,31 +95,21 @@
 .recent { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .65rem; margin-top: .75rem; font-size: .85rem; }
 .recent span { color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
 
-:global(body):has(.page) {
-  --ink: #181c38; --muted: #626e87; --line: #e6e9f2; --soft: #f7f8fc; --surface: white;
-  --accent: #5046e5; --action: #5046e5; --action-hover: #4338ca; --action-ink: white; --highlight: #eaeaff;
-  color: var(--ink); background: var(--surface);
-}
-:global(.dark body):has(.page) {
-  --ink: #f0f4fc; --muted: #afbdd1; --line: #303e54; --soft: #161f2e; --surface: #111925;
-  --accent: #adbbff; --action: #5056d7; --highlight: #293457;
-}
+.page { --highlight: var(--soft); }
 .header a, :global(body):has(.sections) :global(.dm-preferences) button { min-height: 44px; }
-.header :global(.dm-mark) { background: url(/workspace/brand.svg) center/contain no-repeat; }
-.header :global(.dm-mark i) { display: none; }
 .demo { width: min(100% - 2rem, 67rem); margin: 0 auto 4rem; overflow-wrap: anywhere; }
 .demo h2 { font-size: clamp(24px, 3vw, 36px); font-weight: 680; text-align: center; text-wrap: balance; }
 .demo :is(button, a) { min-height: 44px; cursor: pointer; border-radius: 10px; }
 .demo :is(button, a):hover { text-decoration: underline; }
 .timeline, .timeline ol { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .timeline { margin: 1.2rem 0; font-size: 14px; color: var(--muted); }
-.timeline b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); }
+.timeline b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--side); }
 .timeline [aria-current] { color: var(--accent); font-weight: 650; }
 .timeline [aria-current] b { color: white; background: var(--action); }
 .timeline button { border: 1px solid var(--line); padding-inline: 1rem; color: var(--accent); }
 .example { display: grid; border: 1px solid var(--line); border-radius: 20px; font-size: 16px; line-height: 28px; }
 .example > * { min-width: 0; padding: clamp(12px, 3vw, 32px); }
-.example > div { background: var(--soft); border-radius: 20px; }
+.example > div { background: var(--side); border-radius: 20px; }
 .example audio.focused { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 2rem; }
 .example small { color: var(--muted); font-size: 13px; }
 .example h3 { font-size: 17px; line-height: 26px; font-weight: 650; }
@@ -155,13 +140,13 @@
 .site button, .links a { color: var(--accent); font-weight: 550; }
 .sections a:hover, .site button:hover, .links a:hover { text-decoration: underline; }
 .cases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; text-align: center; }
-.cases article > div { background: var(--soft) center / contain no-repeat; height: 170px; border-radius: 18px; margin-bottom: 1rem; }
+.cases article > div { background: var(--side) center / contain no-repeat; height: 170px; border-radius: 18px; margin-bottom: 1rem; }
 .cases p { margin: .35rem 0; }
 .site dialog { width: min(100% - 2rem, 28rem); margin: auto; padding: 1.5rem; border-radius: 18px; color: var(--ink); background: var(--surface); }
 .site dialog::backdrop { background: #10152b80; }
-.site blockquote { background: var(--soft); padding: 1rem; margin-block: 1rem; border-left: 3px solid var(--accent); }
+.site blockquote { background: var(--side); padding: 1rem; margin-block: 1rem; border-left: 3px solid var(--accent); }
 .site dialog button { margin-top: .75rem; }
-.offer { display: grid; justify-items: center; gap: 1.25rem; text-align: center; background: var(--soft); border-radius: 20px; padding-inline: 1rem; }
+.offer { display: grid; justify-items: center; gap: 1.25rem; text-align: center; background: var(--side); border-radius: 20px; padding-inline: 1rem; }
 .offer h2 { margin: 0; }
 .offer h2::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto .6rem; background: url(/workspace/brand.svg) center/contain no-repeat; }
 .offer p { max-width: 34rem; color: var(--ink); font-size: 18px; }

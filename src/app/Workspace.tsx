@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "next-auth";
+import WorkspaceNav from "./WorkspaceNav";
 import ShareDuration from "./ShareDuration";
 import { displayName, readingSizes } from "@/lib/readingPreferences";
 import { signOut, useSession } from "next-auth/react";
@@ -63,6 +64,7 @@ export default function Workspace(props: Props) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [trialSeconds, setTrialSeconds] = useState<number | null>(null);
+  const [folders, setFolders] = useState<string[]>([]);
   const [items, setItems] = useState<Item[]>();
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -71,7 +73,7 @@ export default function Workspace(props: Props) {
     item.details.title.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)));
   const hideKey = "dm.sample.hidden." + user.id;
   const [hidden, setHidden] = useState(() => localStorage.getItem(hideKey) === "1");
-  const [panel, setPanel] = useState<"menu" | "account" | "usage" | "settings" | "sample" | "rules" | "create" | undefined>(() => new URLSearchParams(location.search).has("usage") ? "usage" : undefined);
+  const [panel, setPanel] = useState<"menu" | "account" | "usage" | "settings" | "sample" | "rules" | "create" | undefined>(() => new URLSearchParams(location.search).has("usage") ? "usage" : new URLSearchParams(location.search).has("settings") ? "settings" : undefined);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
     if (panel !== "settings" || !navigator.mediaDevices) return;
@@ -113,10 +115,11 @@ export default function Workspace(props: Props) {
       try {
         const res = await fetch("/api/meetings?workspace=" + encodeURIComponent(user.id), { signal: controller.signal, cache: "no-store" });
         if (!res.ok) throw new Error();
-        const data: { batch: Balance | null; meetings: Item[]; trialSeconds: number | null } = await res.json();
+        const data: { folders: string[]; batch: Balance | null; meetings: Item[]; trialSeconds: number | null } = await res.json();
         if (controller.signal.aborted) return;
         setBatch(data.batch);
         setItems(data.meetings);
+        setFolders(data.folders);
         setTrialSeconds(data.trialSeconds);
         setLoadError(false);
         if (data.meetings.some(item => !complete(item) && !["SPEAKER_REVIEW", "ERROR", "FAILED", "PREVIEW_LIMIT"].includes(item.status))) {
@@ -183,17 +186,8 @@ export default function Workspace(props: Props) {
     void audio.play();
   }
 
-  const account = <button className={s.account} onClick={() => setPanel("account")}>
-    <b>{Array.from(user.name || user.email || "D")[0].toUpperCase()}</b><span>{user.name || user.email}</span>⌄
-  </button>;
-  const brand = <Link href="/" className={s.brand}>DeepMeeting</Link>;
-  const nav = <>
-    {brand}
-    <button className={s.primary} onClick={() => setPanel("create")}>＋ {t["common.create"]}</button>
-    <button className={s.active} onClick={() => setPanel(undefined)}>⌂　{t["common.home"]}</button>
-    <Link href="/my-meetings">▤　{t["common.library"]}</Link>
-    {account}
-  </>;
+  const nav = (mobile = false) => <WorkspaceNav mobile={mobile} locale={locale} account={user.name || user.email}
+    folders={folders} onHome={() => setPanel(undefined)} onAccount={() => setPanel("account")} onCreate={() => setPanel("create")} />;
   const actions = <div className={s.cards}>
     <button disabled={busy} onClick={() => { setPanel(undefined); recorder.start(props.recordingDetails, locale); }}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
@@ -206,7 +200,7 @@ export default function Workspace(props: Props) {
   </div>;
 
   return <div className={s.workspace} lang={locale}>
-    <aside>{nav}</aside>
+    {nav()}
     <main>
       <header>
         <button className={s.menu} aria-label={t["common.more"]} onClick={() => setPanel("menu")}>☰</button>
@@ -271,7 +265,7 @@ export default function Workspace(props: Props) {
     <dialog ref={modal} aria-label={t["common.more"]} onClose={() => { player.current?.pause(); setPanel(undefined); }}>
       <header><h2>{panel === "usage" ? t["usage.title"] : panel === "sample" ? sampleTitle : panel === "settings" ? t.general : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
         <button aria-label={t["common.close"]} onClick={() => modal.current?.close()}>×</button></header>
-      {panel === "menu" && <nav>{nav}</nav>}
+      {panel === "menu" && nav(true)}
       {panel === "create" && actions}
       {panel === "usage" && <AccountUsage owner={user.id} locale={locale} />}
       {(panel === "account" || panel === "settings") && <>
