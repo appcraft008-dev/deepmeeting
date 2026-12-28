@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import readerCopy from "./readerCopy.json";
 import { useI18n } from "@/lib/i18n";
 import { minutesExportText } from "@/lib/minutesBlocks";
 import { useDraft } from "./useDraft";
@@ -9,30 +10,31 @@ export default function MinutesEditor({ path, initial, revision, previous, onSav
   path: string; initial: string; revision: number; previous?: unknown;
   onSaved: (text: string, revision: number) => void; onClose: () => void;
 }) {
-  const zh = useI18n().lang === "zh";
+  const { locale } = useI18n();
+  const reader = readerCopy[locale];
   const draft = useDraft(path + "/minutes", initial, revision, onSaved);
   useEffect(() => { onDirty(draft.dirty); }, [draft.dirty, onDirty]);
-  const [copied, setCopied] = useState("");
+  const [copied, setCopied] = useState<"copied" | "manualCopy" | "">("");
   return <>
     <div className={styles.actions}>
-      <button className="dm-button" type="button" disabled={draft.dirty} onClick={onClose}>{zh ? "完成" : "Done"}</button>
+      <button className="dm-button" type="button" disabled={draft.dirty} onClick={onClose}>{reader.done}</button>
       <button className="dm-link" type="button" onClick={async () => {
         try {
           await navigator.clipboard.writeText(minutesExportText(draft.text));
-          setCopied(zh ? "已复制" : "Copied");
-        } catch { setCopied(zh ? "请选中文字复制" : "Select text to copy"); }
-      }}>{zh ? "复制纪要" : "Copy minutes"}</button>
-      <span role="status">{copied}</span>{draft.status}
+          setCopied("copied");
+        } catch { setCopied("manualCopy"); }
+      }}>{reader.copyMinutes}</button>
+      <span role="status">{copied && reader[copied]}</span>{draft.status}
     </div>
-    <textarea className={styles.draft} aria-label={zh ? "纪要正文" : "Minutes text"} value={draft.text}
+    <textarea className={styles.draft} aria-label={reader.minutesText} value={draft.text}
       maxLength={500000} onChange={event => draft.setText(event.target.value)} />
-    {!draft.text.trim() && <p role="alert">{zh ? "纪要不能为空" : "Minutes cannot be empty"}</p>}
+    {!draft.text.trim() && <p role="alert">{reader.empty}</p>}
     {typeof previous === "string" && <details>
-      <summary>{zh ? "重新生成前的版本" : "Before regeneration"}</summary>
+      <summary>{reader.previous}</summary>
       <p className={styles.minutesText}>{minutesExportText(previous)}</p>
       <button className="dm-button" type="button" onClick={() => {
-        if (window.confirm(zh ? "用上一版替换当前正文？" : "Replace current text with the previous version?")) draft.setText(previous);
-      }}>{zh ? "恢复此版本" : "Restore this version"}</button>
+        if (window.confirm(reader.replace)) draft.setText(previous);
+      }}>{reader.restore}</button>
     </details>}
   </>;
 }

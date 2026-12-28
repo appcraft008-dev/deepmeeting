@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "sampleAudio": "示例音频由语音合成",
     "trial.homeHint": "免费体验 1 次专业纪要",
     "trial.later": "留到下次",
     "trial.use": "本场使用",
@@ -98,6 +99,7 @@
     "automatic": "自动生成"
   },
   "en": {
+    "sampleAudio": "Sample audio uses synthesized speech",
     "trial.homeHint": "One free Pro report",
     "trial.later": "Save for later",
     "trial.use": "Use now",
@@ -196,6 +198,7 @@
     "automatic": "Automatic"
   },
   "de": {
+    "sampleAudio": "Audiobeispiel mit synthetischer Stimme",
     "trial.homeHint": "1 Pro-Protokoll gratis",
     "trial.later": "Später",
     "trial.use": "Jetzt nutzen",
@@ -294,6 +297,7 @@
     "automatic": "Automatisch"
   },
   "ja": {
+    "sampleAudio": "サンプル音声には合成音声を使用しています",
     "trial.homeHint": "プロ議事録を1回無料体験",
     "trial.later": "次回にする",
     "trial.use": "今回使う",
@@ -392,6 +396,7 @@
     "automatic": "自動生成"
   },
   "fr": {
+    "sampleAudio": "Extrait en voix de synthèse",
     "trial.homeHint": "1 compte rendu Pro offert",
     "trial.later": "Plus tard",
     "trial.use": "Utiliser ici",
@@ -490,6 +495,7 @@
     "automatic": "Automatique"
   },
   "it": {
+    "sampleAudio": "Audio di esempio con voce sintetica",
     "trial.homeHint": "1 verbale Pro gratis",
     "trial.later": "Più tardi",
     "trial.use": "Usa ora",
@@ -588,6 +594,7 @@
     "automatic": "Automatico"
   },
   "es": {
+    "sampleAudio": "Audio de ejemplo con voz sintética",
     "trial.homeHint": "1 acta Pro gratis",
     "trial.later": "Más tarde",
     "trial.use": "Usar ahora",
@@ -686,6 +693,7 @@
     "automatic": "Automático"
   },
   "pt-BR": {
+    "sampleAudio": "Áudio de exemplo com voz sintética",
     "trial.homeHint": "1 ata Pro grátis",
     "trial.later": "Mais tarde",
     "trial.use": "Usar agora",
@@ -784,6 +792,7 @@
     "automatic": "Automático"
   },
   "pl": {
+    "sampleAudio": "Przykład z syntezatorem mowy",
     "trial.homeHint": "1 protokół Pro gratis",
     "trial.later": "Później",
     "trial.use": "Użyj teraz",
@@ -882,6 +891,7 @@
     "automatic": "Automatycznie"
   },
   "el": {
+    "sampleAudio": "Δείγμα με συνθετική ομιλία",
     "trial.homeHint": "1 πρακτικό Pro δωρεάν",
     "trial.later": "Αργότερα",
     "trial.use": "Χρήση τώρα",
@@ -980,6 +990,7 @@
     "automatic": "Αυτόματα"
   },
   "ru": {
+    "sampleAudio": "В примере используется синтезированная речь",
     "trial.homeHint": "1 протокол Pro бесплатно",
     "trial.later": "Позже",
     "trial.use": "Применить",
@@ -1078,6 +1089,7 @@
     "automatic": "Автоматически"
   },
   "zh-Hant": {
+    "sampleAudio": "範例音訊由語音合成",
     "trial.homeHint": "免費體驗 1 次專業會議紀錄",
     "trial.later": "留到下次",
     "trial.use": "本場使用",
@@ -1176,6 +1188,7 @@
     "automatic": "自動產生"
   },
   "ko": {
+    "sampleAudio": "예시 오디오는 합성 음성입니다",
     "trial.homeHint": "프로 회의록 1회 무료",
     "trial.later": "다음에",
     "trial.use": "지금 사용",

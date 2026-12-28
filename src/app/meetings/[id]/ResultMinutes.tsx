@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import readerCopy from "./readerCopy.json";
 import { useI18n } from "@/lib/i18n";
 import { buildSentenceRefs, type MinutesJson } from "@/lib/minutesModes";
 import { minutesEmphasis, parseMinutesBlocks } from "@/lib/minutesBlocks";
@@ -19,14 +20,14 @@ export default function ResultMinutes({
   segments: EditableTranscriptSegment[];
   onListen?: (start: number) => void;
 }) {
-  const { lang } = useI18n();
+  const reader = readerCopy[useI18n().locale];
   const [openRef, setOpenRef] = useState<string | null>(null);
   const quotes = useMemo(() => new Map(
     buildSentenceRefs(segments, { maxSentences: 800 }).map((quote) => [quote.key, quote]),
   ), [segments]);
 
   if (!Array.isArray(minutes?.sections) || !minutes.sections.length) {
-    if (!text) return <div className={styles.minutesText}>{lang === "zh" ? "暂无会议纪要。" : "Minutes aren’t available yet."}</div>;
+    if (!text) return <div className={styles.minutesText}>{reader.noMinutes}</div>;
     if (!/^#{1,4}\s/m.test(text) && !text.includes("{{t:")) return <div className={styles.minutesText}>{text}</div>;
     function renderText(value: string) {
       return value.split(/\{\{t:(\d+(?:\.\d+)?)\}\}/).map((part, index) => {
@@ -36,7 +37,7 @@ export default function ResultMinutes({
         if (!onListen) return <span key={index}>{formatTime(time)}</span>;
         if (!segments.some((segment) => time >= segment.startSec && time < segment.endSec)) return null;
         return <button key={index} type="button" className={styles.timestamp} onClick={() => onListen(time)}
-          aria-label={lang === "zh" ? `播放依据 ${formatTime(time)}` : `Play evidence at ${formatTime(time)}`}>{formatTime(time)}</button>;
+          aria-label={reader.evidence.replace("{time}", formatTime(time))}>{formatTime(time)}</button>;
       });
     }
     const blocks = parseMinutesBlocks(text);
@@ -88,11 +89,11 @@ export default function ResultMinutes({
                   <p>{item.text}</p>
                   {first && (
                     <div className={styles.evidence}>
-                      {onListen && <button type="button" className={styles.timestamp} onClick={() => onListen(first.fromSec)} aria-label={lang === "zh" ? `播放依据 ${formatTime(first.fromSec)}` : `Play evidence at ${formatTime(first.fromSec)}`}>
+                      {onListen && <button type="button" className={styles.timestamp} onClick={() => onListen(first.fromSec)} aria-label={reader.evidence.replace("{time}", formatTime(first.fromSec))}>
                         {formatTime(first.fromSec)}–{formatTime(first.toSec)}
                       </button>}
                       <button type="button" className="dm-link" aria-expanded={openRef === key} onClick={() => setOpenRef(openRef === key ? null : key)}>
-                        {lang === "zh" ? "引文" : "Quotes"}
+                        {reader.quotes}
                       </button>
                     </div>
                   )}

@@ -150,6 +150,37 @@ try {
   await page.$eval(name, el => el.select());
   await page.keyboard.type("Rina");
   assert.equal(await page.$eval(name, el => el.value),"Rina");
+  const editorCopy = JSON.parse(readFileSync("src/app/meetings/[id]/transcriptCopy.json","utf8"));
+  const readerCopy = JSON.parse(readFileSync("src/app/meetings/[id]/readerCopy.json","utf8"));
+  const switchLocale = async locale => {
+    await page.select("footer select",locale);
+    await page.waitForFunction(lang=>document.documentElement.lang===lang &&
+      !document.querySelector("footer select").disabled,{timeout:5000},locale);
+  };
+  await page.evaluate(()=>document.querySelectorAll(".dm-editor details").forEach(d=>d.open=true));
+  await page.type('.dm-editor input[type=search]',"Alpha");
+  for (const [locale,ui] of Object.entries(editorCopy)) {
+    await switchLocale(locale);
+    const label = ui.nameFor.replace("{speaker}",readerCopy[locale].speaker.replace("{number}","1"));
+    assert.equal(await page.$eval('input[aria-label="'+label+'"]',el=>el.value),"Rina");
+    assert.equal(await page.$eval('.dm-editor input[type=search]',el=>el.value),"Alpha");
+    assert.ok(await page.$eval(".dm-editor",(el,t)=>[t.rename,t.search,t.range,t.word,t.apply].every(x=>el.textContent.includes(x)),ui));
+    for (const width of [320,390,768,1440]) {
+      await page.setViewport({width,height:900});
+      for (const dark of [true,false]) {
+        assert.ok(await page.evaluate(d=>{
+          document.documentElement.classList.toggle("dark",d);
+          return [document.documentElement,document.querySelector(".dm-editor"),document.querySelector(".dm-editor-toolbar")]
+            .every(el=>el.scrollWidth<=el.clientWidth+1);
+        },dark),locale+" transcript "+width);
+      }
+    }
+  }
+  console.log("PASS 104 transcript layouts, speaker draft and filter preserved");
+  await switchLocale("en");
+  await page.click('.dm-editor input[type=search]',{clickCount:3});
+  await page.keyboard.press("Backspace");
+  await page.evaluate(()=>document.querySelectorAll(".dm-editor details").forEach(d=>d.open=false));
   const button = async label => {
     const handle = await page.evaluateHandle(text => [...document.querySelectorAll("button")].find(el => el.innerText.trim().startsWith(text)),label);
     await handle.click();
@@ -229,12 +260,28 @@ try {
   assert.ok((await page.$eval(field,el=>el.value)).includes("local edit"));
   assert.equal((await (await api("/notes")).json()).content,"Saved on tablet");
   console.log("PASS quote, offline retry, task, reload, 8 layouts, private notes isolation, conflict and export exclusion");
+  const reader = readerCopy;
+  const localDraft = await page.$eval(field,el=>el.value);
+  for (const [locale,labels] of Object.entries(reader)) {
+    await page.select("footer select",locale);
+    await page.waitForFunction(label=>document.querySelector("#notes-heading")?.innerText===label &&
+      !document.querySelector("footer select").disabled,{timeout:5000},labels.notes);
+    assert.equal(await page.$$eval('section[aria-labelledby="notes-heading"]',els=>els.length),1);
+    assert.ok(await page.$eval('section[aria-labelledby="notes-heading"]', (el,labels)=>
+      el.textContent.includes(labels.conflict) && el.textContent.includes(labels.privacy),labels));
+    assert.equal(await page.$eval('section[aria-labelledby="notes-heading"] textarea',el=>el.value),localDraft);
+  }
+  console.log("PASS note privacy, conflict and unsaved draft across 13 languages");
   const sample = await browser.newPage();
   const languages = JSON.parse(readFileSync("src/app/launchCopy.json","utf8"));
   for (const [locale,labels] of Object.entries(languages)) {
     await browser.setCookie({name:"ui.lang",value:locale,url:base});
-    await sample.goto(base+"/meetings/"+id);
+    await sample.goto(base+"/meetings/"+id,{waitUntil:"networkidle2"});
     await sample.waitForSelector("#brief-heading");
+    const text = reader[locale];
+    assert.equal(await sample.$eval("#brief-heading",el=>el.innerText),text.summary);
+    assert.equal(await sample.$eval('section[aria-labelledby="brief-heading"] button[aria-label]',el=>el.getAttribute("aria-label")),
+      text.evidence.replace("{time}","0:02"));
     await sample.waitForSelector("article header button[aria-expanded]",{visible:true,timeout:5000});
     await sample.click("article header button[aria-expanded]");
     await sample.locator("::-p-aria("+labels["export.advanced"]+")").click();
@@ -249,8 +296,26 @@ try {
       }
     }
     await sample.keyboard.press("Escape");
+    await sample.locator('[aria-controls="meeting-transcript"]').click();
+    await sample.waitForSelector("#transcript-timestamp-0",{visible:true});
+    assert.equal(await sample.$eval("#transcript-timestamp-0",el=>el.getAttribute("aria-label")),text.playFrom.replace("{time}","0:00"));
+    for (const index of [2,4]) {
+      await sample.locator('[role=group] > button[aria-pressed]:nth-child('+index+')').click();
+      if (index===2) await sample.locator("#meeting-minutes button.dm-button").click();
+      const selector = 'textarea[aria-label="'+(index===2 ? text.minutesText : text.noteText)+'"]';
+      await sample.waitForSelector(selector,{visible:true,timeout:5000});
+      for (const width of [320,390,768,1440]) {
+        await sample.setViewport({width,height:900});
+        for (const dark of [true,false]) {
+          assert.ok(await sample.evaluate(mode=>{
+            document.documentElement.classList.toggle("dark",mode);
+            return document.documentElement.scrollWidth<=innerWidth+1;
+          },dark),locale+" "+index+" "+width);
+        }
+      }
+    }
   }
-  console.log("PASS 104 export layouts");
+  console.log("PASS 104 layouts each for export, minutes editor and private notes");
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

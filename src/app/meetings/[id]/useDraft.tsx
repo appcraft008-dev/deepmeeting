@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import readerCopy from "./readerCopy.json";
 import { useI18n } from "@/lib/i18n";
 
 export function useDraft(path: string, initial: string, revision: number, onSaved?: (content: string, revision: number) => void) {
-  const { lang } = useI18n();
-  const zh = lang === "zh";
+  const reader = readerCopy[useI18n().locale];
   const [text, setText] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const version = useRef(revision);
@@ -42,9 +42,9 @@ export function useDraft(path: string, initial: string, revision: number, onSave
   }, [dirty, state, text, path]);
 
   const status = <span className="text-sm text-dm-muted" role="status">
-    {state === "conflict" ? (zh ? "其他设备已修改。请复制草稿后刷新。" : "Changed elsewhere. Copy your draft before reloading.")
-      : state === "failed" && dirty ? <>{zh ? "保存失败，已保留输入。" : "Could not save. Your draft is still here."} <button type="button" className="dm-link" onClick={() => setState("idle")}>{zh ? "重试" : "Retry"}</button></>
-      : dirty ? (zh ? "正在保存…" : "Saving…") : state === "saved" ? (zh ? "已保存" : "Saved") : ""}
+    {state === "conflict" ? reader.conflict
+      : state === "failed" && dirty ? <>{reader.failed} <button type="button" className="dm-link" onClick={() => setState("idle")}>{reader.retry}</button></>
+      : dirty ? reader.saving : state === "saved" ? reader.saved : ""}
   </span>;
   return { text, setText, dirty, status };
 }

@@ -1,11 +1,14 @@
 "use client";
 
 import { Suspense, useEffect } from "react";
+import { useI18n } from "@/lib/i18n";
+import copy from "@/app/flowCopy.json";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PageFrame, StatusPanel } from "../../PageFrame";
 
 function Inner() {
+  const ui = copy[useI18n().locale];
   const sp = useSearchParams();
   const meetingId = sp.get("meetingId") || "";
 
@@ -27,19 +30,20 @@ function Inner() {
   }, [meetingId]);
 
   return (
-    <StatusPanel title={meetingId ? "Payment canceled" : "Return to DeepMeeting"}>
-      <p role="status">{meetingId ? "You can return to the meeting and try again when you’re ready." : "Open your meeting to check its current status."}</p>
+    <StatusPanel title={meetingId ? ui.canceled : ui.returnHome}>
+      <p role="status">{meetingId ? ui.retryPayment : ui.checkStatus}</p>
       <Link className="dm-primary" href={meetingId ? `/meetings/${meetingId}?canceled=1` : "/"}>
-        {meetingId ? "Return to meeting" : "Back to home"}
+        {meetingId ? ui.returnMeeting : ui.back}
       </Link>
     </StatusPanel>
   );
 }
 
 export default function CheckoutCancelPage() {
+  const ui = copy[useI18n().locale];
   return (
     <PageFrame>
-      <Suspense fallback={<StatusPanel title="Returning to DeepMeeting" />}>
+      <Suspense fallback={<StatusPanel title={ui.returning} />}>
         <Inner />
       </Suspense>
     </PageFrame>

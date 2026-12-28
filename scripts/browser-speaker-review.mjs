@@ -93,16 +93,26 @@ try {
   await browser.setCookie({ name: "next-auth.session-token", value: owner, url: base });
   await browser.defaultBrowserContext().overridePermissions(base, ["clipboard-read","clipboard-write","clipboard-sanitized-write"]);
   await page.goto(base + "/meetings/" + id);
-  const input = "fieldset input";
+  const input = 'section[aria-labelledby="speakers-heading"] fieldset input';
   const panel = 'section[aria-labelledby="speakers-heading"]';
   await wait(input);
   await layout();
   await click("fieldset button");
   await page.waitForFunction(() => document.querySelector("section audio").currentTime > 0, { timeout: 5000 });
   await click("fieldset button.dm-link");
-  await page.reload();
+  await page.reload({waitUntil:"networkidle2"});
   await wait(input);
   assert.equal(await page.$eval(input, e => e.value), "王丽");
+  const translations = JSON.parse(readFileSync("src/app/meetings/[id]/readerCopy.json","utf8"));
+  for (const [locale,labels] of Object.entries(translations)) {
+    await page.select("footer select",locale);
+    await page.waitForFunction(title=>document.querySelector("#speakers-heading")?.innerText===title &&
+      !document.querySelector("footer select").disabled,{timeout:5000},labels.review);
+    assert.equal(await page.$eval(input,e=>e.value),"王丽");
+    assert.equal(await page.$eval(input,e=>e.getAttribute("aria-label")),labels.speaker.replace("{number}","1"));
+    await layout();
+  }
+  console.log("PASS 104 speaker layouts and names retained across language switches");
   await click(panel + " div > button.dm-link");
   const link = 'a[href="/meetings/' + id + '"]';
   await wait("main " + link);
@@ -137,7 +147,7 @@ try {
   await page.goto(base);
   await click("aside button:last-child");
   await click("dialog[open] nav button:first-child");
-  const mode = "dialog[open] label:nth-of-type(3) select";
+  const mode = "dialog[open] select:has(option[value=automatic])";
   await wait(mode);
   await Promise.all([page.waitForResponse(r => r.url().endsWith("/api/preferences") && r.status() === 204), page.select(mode, "automatic")]);
   const auto = await upload();

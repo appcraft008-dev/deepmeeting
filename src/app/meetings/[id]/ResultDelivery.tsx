@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import copy from "./meetingCopy.json";
 import { useI18n } from "@/lib/i18n";
 import styles from "./result.module.css";
 
@@ -14,13 +15,13 @@ export default function ResultDelivery({
   onUpdate: (delivery: Delivery) => void;
   updatingMinutes: boolean;
 }) {
-  const { lang } = useI18n();
-  const tr = (en: string, zh: string) => lang === "zh" ? zh : en;
+  const { locale } = useI18n();
+  const ui = copy[locale];
   const pendingEmailKey = `dm.result-email.pending.${meetingId}`;
   const [email, setEmail] = useState("");
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"wait" | "mailError" | "">("");
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -48,8 +49,8 @@ export default function ResultDelivery({
       const data = await response.json();
       if (!response.ok || !data.delivery) {
         setError(response.status === 429
-          ? tr("Wait a minute before resending.", "请等待一分钟再重新发送。")
-          : tr("Couldn’t request email delivery. Try again.", "无法请求邮件发送，请重试。"));
+          ? "wait"
+          : "mailError");
         return;
       }
       onUpdate(data.delivery);
@@ -63,7 +64,7 @@ export default function ResultDelivery({
         }
       }
     } catch {
-      setError(tr("Couldn’t request email delivery. Try again.", "无法请求邮件发送，请重试。"));
+      setError("mailError");
     } finally {
       setBusy(false);
     }
@@ -74,34 +75,34 @@ export default function ResultDelivery({
       {delivery ? (
         <div className={styles.deliveryStatus} role="status">
           {delivery.status === "FAILED"
-            ? tr(`Email couldn’t be sent to ${delivery.email}.`, `无法向 ${delivery.email} 发送邮件。`)
+            ? ui.mailFailed.replace("{email}", () => delivery.email)
             : delivery.status === "SENT"
-              ? tr(`Results sent to ${delivery.email}.`, `结果已发送至 ${delivery.email}。`)
+              ? ui.mailSent.replace("{email}", () => delivery.email)
               : ready
-                ? tr(`Email is queued for ${delivery.email}.`, `发往 ${delivery.email} 的邮件已排队。`)
-                : tr(`We’ll email ${delivery.email} when your results are ready.`, `结果生成后将发送至 ${delivery.email}。`)}
+                ? ui.mailQueued.replace("{email}", () => delivery.email)
+                : ui.mailLater.replace("{email}", () => delivery.email)}
         </div>
       ) : (
         <>
-          <label htmlFor="meeting-result-email">{tr("Email address", "电子邮箱")}</label>
+          <label htmlFor="meeting-result-email">{ui.email}</label>
           <div className={styles.deliveryInput}>
             <input id="meeting-result-email" className="dm-field" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
             <button type="submit" className="dm-primary" disabled={busy}>
-              {busy ? tr("Requesting…", "请求中…") : ready ? tr("Send Word attachments", "发送 Word 附件") : tr("Email both Word files when ready", "生成后发送两个 Word 附件")}
+              {busy ? ui.requesting : ready ? ui.send : ui.sendLater}
             </button>
           </div>
           <label className={styles.remember}>
             <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
-            {tr("Remember email", "记住邮箱")}
+            {ui.remember}
           </label>
         </>
       )}
       {ready && (delivery?.status === "FAILED" || delivery?.status === "SENT") && (
         <button type="submit" className="dm-button" disabled={busy || updatingMinutes}>
-          {busy ? tr("Requesting…", "请求中…") : delivery.status === "FAILED" ? tr("Retry email", "重试发送邮件") : tr("Send updated version", "发送更新版本")}
+          {busy ? ui.requesting : delivery.status === "FAILED" ? ui.retryMail : ui.sendUpdate}
         </button>
       )}
-      {error && <p className="text-sm" role="alert">{error}</p>}
+      {error && <p className="text-sm" role="alert">{ui[error]}</p>}
     </form>
   );
 }
