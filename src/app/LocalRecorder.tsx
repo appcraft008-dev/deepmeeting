@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
+import { WaveMark } from "./PageFrame";
 import { useRouter } from "next/navigation";
 import { captureRecording } from "@/lib/captureRecording";
 import { listRecordings, loadRecording, sampleRate, saveRecording, type Recording } from "@/lib/localRecording";
@@ -233,7 +234,7 @@ function Recorder({ children, owner }: { children: ReactNode; owner?: string }) 
       const draft = structuredClone(item);
       const session = await captureRecording(draft, (frames, peak, silent) => {
         setSeconds(frames / sampleRate);
-        setLevels(old => [...old.slice(-35), peak]);
+        setLevels(old => [...old.slice(-119), peak]);
         setSilent(silent);
       }, interrupted, deviceId);
       if (!mounted.current) return session.leave();
@@ -326,21 +327,23 @@ function Recorder({ children, owner }: { children: ReactNode; owner?: string }) 
           <button disabled={pending} onClick={discard}>{t.discard}</button>
         </div>}
       </> : sending ? null : <>
-        <header><button disabled={pending} onClick={() => setMini(true)}>↘ {t["capture.minimize"]}</button>
-          <button disabled={pending} onClick={discard}>{t.discard}</button></header>
+        <header><span className="dm-brand"><WaveMark />DeepMeeting</span>
         <input aria-label={t.title} placeholder={t.title} maxLength={200} defaultValue={current.details.title}
           onChange={event => { current.details.title = event.target.value; }}/>
+          <button disabled={pending} onClick={() => setMini(true)}>− {t["capture.minimize"]}</button>
+          <button disabled={pending} onClick={discard}>{t.discard}</button>
+        </header>
         {status}
-        <p>{microphone}</p>
         <time>{clock(seconds)}</time>
         <div className={s.wave} data-paused={paused}>{levels.map((level, index) =>
           <i key={index} style={{ height: Math.max(4, Math.min(100, level * 300)) + "%" }}/>)}</div>
-        <p role="status">{silent ? t.silence : t["capture.keep"]}</p>
-        <div>{pause}{stop}</div>
+        <p>{microphone}</p>
         <div><button disabled={pending} onClick={() => { current.marks.push(seconds); setEdit(true); }}>⚑ {t["capture.mark"]}</button>
           <button onClick={() => setEdit(true)}>{t["capture.note"]}</button></div>
         {(edit || current.notes) && <textarea aria-label={t["capture.note"]} placeholder={t["capture.idea"]} defaultValue={current.notes}
           onChange={event => { current.notes = event.target.value; }}/>}
+        <div className={s.controls}>{pause}{stop}</div>
+        <p role="status">{silent ? t.silence : t["capture.keep"]}</p>
         <RecordingNotes item={{ ...current, notes: "" }} locale={locale}/>
       </>)}
       {error && <p role="alert">{error}</p>}

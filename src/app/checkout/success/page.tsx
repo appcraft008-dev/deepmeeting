@@ -32,7 +32,7 @@ function Inner() {
   }, [meetingId]);
 
   return (
-    <StatusPanel title={meetingId ? ui.returningMeeting : ui.returnHome}>
+    <StatusPanel icon="clock" title={meetingId ? ui.returningMeeting : ui.returnHome}>
       <p role="status">{meetingId ? ui.checkPaid : ui.checkStatus}</p>
       <Link className="dm-primary" href={meetingId ? `/meetings/${meetingId}?paid=1` : "/"}>
         {meetingId ? ui.returnMeeting : ui.back}
@@ -45,7 +45,7 @@ export default function CheckoutSuccessPage() {
   const ui = copy[useI18n().locale];
   return (
     <PageFrame>
-      <Suspense fallback={<StatusPanel title={ui.returning} />}>
+      <Suspense fallback={<StatusPanel icon="clock" title={ui.returning} />}>
         <Inner />
       </Suspense>
     </PageFrame>

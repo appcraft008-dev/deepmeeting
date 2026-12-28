@@ -30,7 +30,7 @@ function Inner() {
   }, [meetingId]);
 
   return (
-    <StatusPanel title={meetingId ? ui.canceled : ui.returnHome}>
+    <StatusPanel icon="card" title={meetingId ? ui.canceled : ui.returnHome}>
       <p role="status">{meetingId ? ui.retryPayment : ui.checkStatus}</p>
       <Link className="dm-primary" href={meetingId ? `/meetings/${meetingId}?canceled=1` : "/"}>
         {meetingId ? ui.returnMeeting : ui.back}
@@ -43,7 +43,7 @@ export default function CheckoutCancelPage() {
   const ui = copy[useI18n().locale];
   return (
     <PageFrame>
-      <Suspense fallback={<StatusPanel title={ui.returning} />}>
+      <Suspense fallback={<StatusPanel icon="card" title={ui.returning} />}>
         <Inner />
       </Suspense>
     </PageFrame>

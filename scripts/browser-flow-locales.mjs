@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
 import flow from "../src/app/flowCopy.json" with { type: "json" };
+import signin from "../src/app/signin/signinCopy.json" with { type: "json" };
+import share from "../src/app/share/shareCopy.json" with { type: "json" };
 import meeting from "../src/app/meetings/[id]/meetingCopy.json" with { type: "json" };
 
 const base = "http://127.0.0.1:4192";
@@ -16,6 +18,8 @@ try {
   let count = 0;
   for (const [path, messages, key] of [
     ["/#upload", flow, "selectFile"],
+    ["/signin", signin, "heading"],
+    ["/share/missing-local-qa", share, "unavailable"],
     ["/signin/verify", flow, "checkEmail"],
     ["/checkout/cancel", flow, "returnHome"],
     ["/checkout/success", flow, "returnHome"],

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "next-auth";
+import Icon from "./LibraryIcon";
 import WorkspaceNav from "./WorkspaceNav";
 import ShareDuration from "./ShareDuration";
 import { displayName, readingSizes } from "@/lib/readingPreferences";
@@ -203,7 +204,7 @@ export default function Workspace(props: Props) {
     {nav()}
     <main>
       <header>
-        <button className={s.menu} aria-label={t["common.more"]} onClick={() => setPanel("menu")}>☰</button>
+        <button className={s.menu} aria-label={t["common.more"]} onClick={() => setPanel("menu")}><Icon name="menu"/></button>
         <h1>{t["common.home"]}</h1>
         {(first || trialSeconds) && <button className={s.link} onClick={() => setPanel("rules")}>{trialSeconds ? "🎁 " + t["trial.homeHint"] : t["trial.rules"]}</button>}
         <input type="search" aria-label={t["common.search"]} placeholder={t["common.search"]} value={search} onChange={e => setSearch(e.target.value)} />
@@ -224,7 +225,7 @@ export default function Workspace(props: Props) {
       {loadError && <p role="alert">{t.unavailable} <button className={s.link} onClick={() => setReload(reload + 1)}>{t["capture.retry"]}</button></p>}
       {!items && !loadError && <p role="status">…</p>}
       {matches?.slice(0, 10).map(item => <Link className={s.item} href={"/meetings/" + item.id} key={item.id}>
-        <strong>{item.title}</strong><span>{item.status === "QUOTA_REQUIRED" ? quotaCopy[locale].choose : item.status === "QUOTA_PENDING" ? quotaCopy[locale].pending : statusText(item, t)}</span>
+        <strong><Icon name="sound"/>{item.title}</strong><span>{item.status === "QUOTA_REQUIRED" ? quotaCopy[locale].choose : item.status === "QUOTA_PENDING" ? quotaCopy[locale].pending : statusText(item, t)}</span>
         <small>{item.durationMinutes ? new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(item.durationMinutes) : "—"}</small>
         <time>{new Date(item.createdAt).toLocaleString(locale, { timeZone, dateStyle: "medium", timeStyle: "short" })}</time>
       </Link>)}
@@ -237,7 +238,7 @@ export default function Workspace(props: Props) {
       </section>}
       {!loadError && !example && !local.length && matches?.length === 0 && <p>{search.trim() ? t["common.empty"] : t["library.empty"]}</p>}
     </main>
-    <dialog ref={upload} aria-label={t["common.upload"]} onCancel={e => { if (uploading || batchBusy) e.preventDefault(); }}
+    <dialog className={s.upload} ref={upload} aria-label={t["common.upload"]} onCancel={e => { if (uploading || batchBusy) e.preventDefault(); }}
       onClose={() => { if (location.hash === "#upload") location.hash = ""; }}>
       <header><h2>{t["common.upload"]}</h2><button className={s.link} onClick={() => setPanel("account")}>{languages[locale]}</button>
         <button disabled={uploading || batchBusy} aria-label={t["common.close"]} onClick={() => upload.current?.close()}>×</button></header>
@@ -248,7 +249,7 @@ export default function Workspace(props: Props) {
           e.preventDefault();
           setMultiple(e.dataTransfer.files.length !== 1);
           if (!busy && e.dataTransfer.files.length === 1) props.selectFile(e.dataTransfer.files[0]);
-        }}>{t.single}<small>MP3 · M4A · WAV · OGG · WebM · FLAC</small></button>
+        }}>{t.dropFiles}<small>{t.single} · MP3 · M4A · WAV · OGG · WebM · FLAC</small><span className={s.primary}>{t.pickFiles}</span></button>
       <input hidden ref={file} type="file" accept={props.uploadAccept} onChange={e => {
         const selected = e.target.files?.[0];
         e.target.value = "";
@@ -262,7 +263,12 @@ export default function Workspace(props: Props) {
       {props.error && <p role="alert">{props.retry ? t["capture.failed"] : props.error}</p>}
       {props.retry && <button className={s.primary} onClick={props.retry}>{t["capture.retry"]}</button>}
     </dialog>
-    <dialog ref={modal} aria-label={t["common.more"]} onClose={() => { player.current?.pause(); setPanel(undefined); }}>
+    <dialog className={panel === "settings" || panel === "usage" ? s.settings : undefined} ref={modal} aria-label={t["common.more"]} onClose={() => { player.current?.pause(); setPanel(undefined); }}>
+      {(panel === "settings" || panel === "usage") && <nav aria-label={t.settings}>
+        <h2>{t.settings}</h2>
+        <button aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Icon name="user"/>{t.general}</button>
+        <button aria-current={panel === "usage" ? "page" : undefined} onClick={() => setPanel("usage")}><Icon name="card"/>{t["usage.title"]}</button>
+      </nav>}
       <header><h2>{panel === "usage" ? t["usage.title"] : panel === "sample" ? sampleTitle : panel === "settings" ? t.general : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
         <button aria-label={t["common.close"]} onClick={() => modal.current?.close()}>×</button></header>
       {panel === "menu" && nav(true)}

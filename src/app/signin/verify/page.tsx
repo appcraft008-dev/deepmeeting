@@ -9,7 +9,7 @@ export default function VerifyRequest() {
   const ui = copy[useI18n().locale];
   return (
     <PageFrame>
-      <StatusPanel title={ui.checkEmail}>
+      <StatusPanel icon="mail" title={ui.checkEmail}>
         <p>{ui.openEmail}</p>
         <Link className="dm-button" href="/signin">{ui.backSignIn}</Link>
       </StatusPanel>

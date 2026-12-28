@@ -13,8 +13,9 @@ export function formatTime(seconds: number) {
 }
 
 export default function ResultMinutes({
-  minutes, text, segments, onListen,
+  minutes, text, segments, onListen, outline,
 }: {
+  outline?: boolean;
   minutes?: MinutesJson;
   text?: string;
   segments: EditableTranscriptSegment[];
@@ -65,6 +66,17 @@ export default function ResultMinutes({
       });
     }
     return <div className={styles.minutesDocument}>
+      {outline && sections.length > 2 && <nav className={styles.jump} aria-label={reader.outline}>
+        <strong>{reader.outline}</strong>
+        {sections.map(({ title }, index) => title && <button key={index} onClick={event => {
+          const chapter = event.currentTarget.closest("nav")?.parentElement?.querySelectorAll("details")[index - 1];
+          if (chapter) {
+            chapter.open = true;
+            chapter.querySelector("summary")?.focus({ preventScroll: true });
+            chapter.scrollIntoView();
+          }
+        }}>{title} ↓</button>)}
+      </nav>}
       {sections.map(({ title, content }, index) => title
         ? <details key={index} data-chapter open className={styles.chapter}>
             <summary>{renderText(title)}</summary>

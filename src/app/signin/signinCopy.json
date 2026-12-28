@@ -15,7 +15,10 @@
     "limit": "请求过多，请稍后重试。",
     "unavailable": "暂时无法登录，请稍后重试。",
     "subject": "登录验证码",
-    "ignore": "如果你没有请求验证码，可以忽略这封邮件。"
+    "ignore": "如果你没有请求验证码，可以忽略这封邮件。",
+    "heading": "登录 DeepMeeting",
+    "or": "或",
+    "close": "关闭"
   },
   "en": {
     "title": "Sign in",
@@ -33,7 +36,10 @@
     "limit": "Too many requests. Wait before trying again.",
     "unavailable": "Sign-in is unavailable. Try again shortly.",
     "subject": "Sign-in code",
-    "ignore": "If you didn’t request a code, you can ignore this email."
+    "ignore": "If you didn’t request a code, you can ignore this email.",
+    "heading": "Sign in to DeepMeeting",
+    "or": "or",
+    "close": "Close"
   },
   "de": {
     "title": "Anmelden",
@@ -51,7 +57,10 @@
     "limit": "Zu viele Anfragen. Bitte warte kurz.",
     "unavailable": "Anmeldung nicht verfügbar. Versuche es später erneut.",
     "subject": "Anmeldecode",
-    "ignore": "Wenn du keinen Code angefordert hast, kannst du diese E-Mail ignorieren."
+    "ignore": "Wenn du keinen Code angefordert hast, kannst du diese E-Mail ignorieren.",
+    "heading": "Bei DeepMeeting anmelden",
+    "or": "oder",
+    "close": "Schließen"
   },
   "ja": {
     "title": "ログイン",
@@ -69,7 +78,10 @@
     "limit": "リクエストが多すぎます。しばらくお待ちください。",
     "unavailable": "現在ログインできません。後ほどお試しください。",
     "subject": "ログインコード",
-    "ignore": "心当たりがない場合は、このメールを無視してください。"
+    "ignore": "心当たりがない場合は、このメールを無視してください。",
+    "heading": "DeepMeeting にログイン",
+    "or": "または",
+    "close": "閉じる"
   },
   "fr": {
     "title": "Connexion",
@@ -87,7 +99,10 @@
     "limit": "Trop de demandes. Patientez avant de réessayer.",
     "unavailable": "Connexion indisponible. Réessayez plus tard.",
     "subject": "Code de connexion",
-    "ignore": "Si vous n’avez pas demandé de code, ignorez cet e-mail."
+    "ignore": "Si vous n’avez pas demandé de code, ignorez cet e-mail.",
+    "heading": "Connexion à DeepMeeting",
+    "or": "ou",
+    "close": "Fermer"
   },
   "it": {
     "title": "Accedi",
@@ -105,7 +120,10 @@
     "limit": "Troppe richieste. Attendi prima di riprovare.",
     "unavailable": "Accesso non disponibile. Riprova più tardi.",
     "subject": "Codice di accesso",
-    "ignore": "Se non hai richiesto un codice, ignora questa email."
+    "ignore": "Se non hai richiesto un codice, ignora questa email.",
+    "heading": "Accedi a DeepMeeting",
+    "or": "o",
+    "close": "Chiudi"
   },
   "es": {
     "title": "Entrar",
@@ -123,7 +141,10 @@
     "limit": "Demasiadas solicitudes. Espera antes de volver a intentarlo.",
     "unavailable": "Inicio de sesión no disponible. Inténtalo más tarde.",
     "subject": "Código de inicio de sesión",
-    "ignore": "Si no solicitaste un código, ignora este correo."
+    "ignore": "Si no solicitaste un código, ignora este correo.",
+    "heading": "Accede a DeepMeeting",
+    "or": "o",
+    "close": "Cerrar"
   },
   "pt-BR": {
     "title": "Entrar",
@@ -141,7 +162,10 @@
     "limit": "Muitas solicitações. Aguarde antes de tentar novamente.",
     "unavailable": "Login indisponível. Tente mais tarde.",
     "subject": "Código de acesso",
-    "ignore": "Se você não solicitou um código, ignore este e-mail."
+    "ignore": "Se você não solicitou um código, ignore este e-mail.",
+    "heading": "Entre no DeepMeeting",
+    "or": "ou",
+    "close": "Fechar"
   },
   "pl": {
     "title": "Zaloguj",
@@ -159,7 +183,10 @@
     "limit": "Za dużo prób. Odczekaj chwilę.",
     "unavailable": "Logowanie niedostępne. Spróbuj później.",
     "subject": "Kod logowania",
-    "ignore": "Jeśli nie proszono o kod, zignoruj tę wiadomość."
+    "ignore": "Jeśli nie proszono o kod, zignoruj tę wiadomość.",
+    "heading": "Zaloguj się do DeepMeeting",
+    "or": "lub",
+    "close": "Zamknij"
   },
   "el": {
     "title": "Σύνδεση",
@@ -177,7 +204,10 @@
     "limit": "Πάρα πολλά αιτήματα. Περιμένετε λίγο.",
     "unavailable": "Η σύνδεση δεν είναι διαθέσιμη. Δοκιμάστε αργότερα.",
     "subject": "Κωδικός σύνδεσης",
-    "ignore": "Αν δεν ζητήσατε κωδικό, αγνοήστε αυτό το μήνυμα."
+    "ignore": "Αν δεν ζητήσατε κωδικό, αγνοήστε αυτό το μήνυμα.",
+    "heading": "Σύνδεση στο DeepMeeting",
+    "or": "ή",
+    "close": "Κλείσιμο"
   },
   "ru": {
     "title": "Войти",
@@ -195,7 +225,10 @@
     "limit": "Слишком много запросов. Подождите немного.",
     "unavailable": "Вход недоступен. Повторите попытку позже.",
     "subject": "Код для входа",
-    "ignore": "Если вы не запрашивали код, проигнорируйте это письмо."
+    "ignore": "Если вы не запрашивали код, проигнорируйте это письмо.",
+    "heading": "Войти в DeepMeeting",
+    "or": "или",
+    "close": "Закрыть"
   },
   "zh-Hant": {
     "title": "登入",
@@ -213,7 +246,10 @@
     "limit": "請求過多，請稍後再試。",
     "unavailable": "暫時無法登入，請稍後再試。",
     "subject": "登入驗證碼",
-    "ignore": "如果你沒有要求驗證碼，可以忽略這封郵件。"
+    "ignore": "如果你沒有要求驗證碼，可以忽略這封郵件。",
+    "heading": "登入 DeepMeeting",
+    "or": "或",
+    "close": "關閉"
   },
   "ko": {
     "title": "로그인",
@@ -231,6 +267,9 @@
     "limit": "요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
     "unavailable": "로그인할 수 없습니다. 나중에 다시 시도하세요.",
     "subject": "로그인 코드",
-    "ignore": "코드를 요청하지 않았다면 이 메일을 무시하세요."
+    "ignore": "코드를 요청하지 않았다면 이 메일을 무시하세요.",
+    "heading": "DeepMeeting 로그인",
+    "or": "또는",
+    "close": "닫기"
   }
 }

@@ -98,7 +98,7 @@ try {
   await delay(1150);
   assert.equal(await page.$eval("dialog[open] time", (el) => el.textContent), paused);
   await click("Resume");
-  await click("↘ Minimize");
+  await click("− Minimize");
   await page.setViewport({ width: 1440, height: 940, isMobile: true, hasTouch: true });
   await page.click('aside a[href="/my-meetings"]');
   await page.waitForFunction(() => location.pathname === "/my-meetings");

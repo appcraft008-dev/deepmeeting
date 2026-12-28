@@ -80,7 +80,9 @@ export default function BatchUpload({ owner, locale, initial, single, accept, on
   return <section className={s.batch}>
     {!review && <>
       <label className={s.drop} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault(); void add([...e.dataTransfer.files]);}}>
-        {w["common.upload"]} · {w["share.audio"]}
+        {w.dropFiles}
+        <small>{w["share.audio"]} · MP3 · M4A · WAV · OGG · WebM · FLAC</small>
+        <span className={s.primary}>{w.pickFiles}</span>
         <input type="file" multiple accept={accept} disabled={busy} onChange={e=>{void add([...e.target.files ?? []]);e.target.value="";}}/>
       </label>
       {short && <><p>{t.skip}</p><button disabled={busy} onClick={()=>setFiles(files.map(f=>({...f,checked:true})))}>{t.all}</button></>}

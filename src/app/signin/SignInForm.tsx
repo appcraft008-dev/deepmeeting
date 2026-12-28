@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { useI18n } from "@/lib/i18n";
 import { signinDestination } from "@/lib/signinDestination";
-import { PageFrame, StatusPanel } from "../PageFrame";
+import Link from "next/link";
+import { Brand, StatusPanel } from "../PageFrame";
 import labels from "./signinCopy.json";
 
 function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
@@ -72,10 +73,19 @@ function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
   }
 
   return (
-    <StatusPanel title={copy.title}>
+    <section className="dm-status">
+      <Link href={destination} className="dm-close" aria-label={copy.close}>×</Link>
+      <Brand />
+      <h1>{challenge ? copy.code : copy.heading}</h1>
       <p role={challenge ? "status" : undefined}>{challenge ? email.trim() + " · " + copy.valid : copy.description}</p>
 
-      <form className="mt-6 grid gap-3" onSubmit={submit}>
+      {googleEnabled && !challenge && <>
+        <button className="dm-button mt-6 w-full" onClick={() => signIn("google", { callbackUrl: destination })} type="button" disabled={!!pending}>
+          {copy.google}
+        </button>
+        <div className="dm-divider">{copy.or}</div>
+      </>}
+      <form className="mt-4 grid gap-3" onSubmit={submit}>
         {message ? <div role="alert" className="dm-alert text-sm" data-tone="error">{message}</div> : null}
         {challenge ? (
           <label className="grid gap-2 text-sm font-medium">
@@ -96,12 +106,12 @@ function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
           </label>
         ) : (
           <label className="grid gap-2 text-sm font-medium">
-            {copy.email}
+            <span className="sr-only">{copy.email}</span>
             <input
               className="dm-field"
               type="email"
               autoComplete="email"
-              placeholder="you@example.com"
+              placeholder={copy.email}
               required
               maxLength={254}
               value={email}
@@ -122,22 +132,17 @@ function SignInInner({ googleEnabled }: { googleEnabled: boolean }) {
         ) : null}
       </form>
 
-      {googleEnabled && <div className="mt-5 border-t border-dm-line pt-5">
-        <button className="dm-button w-full" onClick={() => signIn("google", { callbackUrl: destination })} type="button" disabled={!!pending}>
-          {copy.google}
-        </button>
-      </div>}
-    </StatusPanel>
+    </section>
   );
 }
 
 export default function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
   const { locale } = useI18n();
   return (
-    <PageFrame>
+    <main className="dm-auth">
       <Suspense fallback={<StatusPanel title={labels[locale].title} />}>
         <SignInInner googleEnabled={googleEnabled} />
       </Suspense>
-    </PageFrame>
+    </main>
   );
 }

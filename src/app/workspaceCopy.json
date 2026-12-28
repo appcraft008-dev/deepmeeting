@@ -96,7 +96,9 @@
     "reviewMode": "生成前确认",
     "exceptions": "仅异常时确认",
     "always": "始终确认",
-    "automatic": "自动生成"
+    "automatic": "自动生成",
+    "dropFiles": "拖放文件到这里",
+    "pickFiles": "选择文件"
   },
   "en": {
     "sampleAudio": "Sample audio uses synthesized speech",
@@ -195,7 +197,9 @@
     "reviewMode": "Review speakers",
     "exceptions": "Only if uncertain",
     "always": "Always ask",
-    "automatic": "Automatic"
+    "automatic": "Automatic",
+    "dropFiles": "Drop files here",
+    "pickFiles": "Choose files"
   },
   "de": {
     "sampleAudio": "Audiobeispiel mit synthetischer Stimme",
@@ -294,7 +298,9 @@
     "reviewMode": "Namen prüfen",
     "exceptions": "Nur bei Bedarf",
     "always": "Immer fragen",
-    "automatic": "Automatisch"
+    "automatic": "Automatisch",
+    "dropFiles": "Dateien hier ablegen",
+    "pickFiles": "Dateien wählen"
   },
   "ja": {
     "sampleAudio": "サンプル音声には合成音声を使用しています",
@@ -393,7 +399,9 @@
     "reviewMode": "生成前に確認",
     "exceptions": "不明な場合のみ",
     "always": "毎回確認",
-    "automatic": "自動生成"
+    "automatic": "自動生成",
+    "dropFiles": "ここにファイルをドロップ",
+    "pickFiles": "ファイルを選択"
   },
   "fr": {
     "sampleAudio": "Extrait en voix de synthèse",
@@ -492,7 +500,9 @@
     "reviewMode": "Vérifier les noms",
     "exceptions": "En cas de doute",
     "always": "Toujours",
-    "automatic": "Automatique"
+    "automatic": "Automatique",
+    "dropFiles": "Déposez vos fichiers ici",
+    "pickFiles": "Choisir des fichiers"
   },
   "it": {
     "sampleAudio": "Audio di esempio con voce sintetica",
@@ -591,7 +601,9 @@
     "reviewMode": "Verifica nomi",
     "exceptions": "Solo se necessario",
     "always": "Sempre",
-    "automatic": "Automatico"
+    "automatic": "Automatico",
+    "dropFiles": "Trascina qui i file",
+    "pickFiles": "Scegli file"
   },
   "es": {
     "sampleAudio": "Audio de ejemplo con voz sintética",
@@ -690,7 +702,9 @@
     "reviewMode": "Revisar nombres",
     "exceptions": "Solo si hay dudas",
     "always": "Siempre",
-    "automatic": "Automático"
+    "automatic": "Automático",
+    "dropFiles": "Suelta archivos aquí",
+    "pickFiles": "Elegir archivos"
   },
   "pt-BR": {
     "sampleAudio": "Áudio de exemplo com voz sintética",
@@ -789,7 +803,9 @@
     "reviewMode": "Conferir nomes",
     "exceptions": "Só em caso de dúvida",
     "always": "Sempre",
-    "automatic": "Automático"
+    "automatic": "Automático",
+    "dropFiles": "Solte os arquivos aqui",
+    "pickFiles": "Escolher arquivos"
   },
   "pl": {
     "sampleAudio": "Przykład z syntezatorem mowy",
@@ -888,7 +904,9 @@
     "reviewMode": "Sprawdź osoby",
     "exceptions": "W razie wątpliwości",
     "always": "Zawsze",
-    "automatic": "Automatycznie"
+    "automatic": "Automatycznie",
+    "dropFiles": "Upuść pliki tutaj",
+    "pickFiles": "Wybierz pliki"
   },
   "el": {
     "sampleAudio": "Δείγμα με συνθετική ομιλία",
@@ -987,7 +1005,9 @@
     "reviewMode": "Έλεγχος ονομάτων",
     "exceptions": "Σε αμφιβολία",
     "always": "Πάντα",
-    "automatic": "Αυτόματα"
+    "automatic": "Αυτόματα",
+    "dropFiles": "Σύρετε αρχεία εδώ",
+    "pickFiles": "Επιλογή αρχείων"
   },
   "ru": {
     "sampleAudio": "В примере используется синтезированная речь",
@@ -1086,7 +1106,9 @@
     "reviewMode": "Проверка имён",
     "exceptions": "При сомнениях",
     "always": "Всегда",
-    "automatic": "Автоматически"
+    "automatic": "Автоматически",
+    "dropFiles": "Перетащите файлы сюда",
+    "pickFiles": "Выбрать файлы"
   },
   "zh-Hant": {
     "sampleAudio": "範例音訊由語音合成",
@@ -1185,7 +1207,9 @@
     "reviewMode": "產生前確認",
     "exceptions": "僅異常時確認",
     "always": "一律確認",
-    "automatic": "自動產生"
+    "automatic": "自動產生",
+    "dropFiles": "拖放檔案到這裡",
+    "pickFiles": "選擇檔案"
   },
   "ko": {
     "sampleAudio": "예시 오디오는 합성 음성입니다",
@@ -1284,6 +1308,8 @@
     "reviewMode": "생성 전 확인",
     "exceptions": "필요할 때만",
     "always": "항상 확인",
-    "automatic": "자동 생성"
+    "automatic": "자동 생성",
+    "dropFiles": "여기에 파일을 놓으세요",
+    "pickFiles": "파일 선택"
   }
 }

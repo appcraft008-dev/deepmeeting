@@ -19,7 +19,7 @@ const path = base + "/api/meetings/" + id;
 db.prepare(`INSERT INTO Meeting (id,updatedAt,title,meetingAt,attendees,audioObjectKey,audioFilename,userId,status,payStatus)
  VALUES (?,?,?,?,'[]','missing','secret.mp3',?,'DONE','FREE')`).run(id,Date.now(),title,Date.now(),owner);
 db.prepare("INSERT INTO Minutes (id,meetingId,outputLang,minutesText,briefText) VALUES (?,?,'zh',?,?)")
-  .run(id,id,"## 负责人\n王丽 {{t:2}}","Sensitive summary {{t:2}}");
+  .run(id,id,"## 负责人\n王丽{{t:2}}\n## 计划\n周五","Sensitive summary {{t:2}}");
 db.prepare("INSERT INTO PrivateNote (meetingId,userId,content) VALUES (?,?,?)").run(id,owner,"Private secret");
 const api = (address, user, method="GET", body) => fetch(address,{
   method, headers: user ? {Cookie:"next-auth.session-token="+user,"Content-Type":"application/json"} : {},
@@ -85,7 +85,7 @@ try {
   const snapshot = async () => (await api(read,invited)).json();
   const first = await snapshot();
   assert.deepEqual(Object.keys(first).sort(),["content","expiresAt","kind","title"]);
-  assert.equal(first.content,"## 负责人\n王丽");
+  assert.equal(first.content,"## 负责人\n王丽\n## 计划\n周五");
   for (const [user,status] of [[wrong,403],[undefined,401]]) {
     const response = await api(read,user);
     assert.equal(response.status,status);
@@ -101,6 +101,9 @@ try {
   await reader.waitForFunction(()=>document.body.innerText.includes("王丽"));
   await reader.waitForSelector('article[data-reading-size="18"]');
   assert.equal(await reader.$eval("article section p",el=>getComputedStyle(el).fontSize),"18px");
+  await reader.click("article details:last-of-type summary");
+  await reader.click("article nav button:last-child");
+  assert.ok(await reader.$eval("article details:last-of-type",el=>el.open && el.querySelector("summary")===document.activeElement));
   assert.equal(await reader.$("audio, a[download], a[href*='/meetings/']"),null);
   for (const width of [320,390,768,1440]) for (const dark of [true,false]) {
     await reader.setViewport({width,height:900});

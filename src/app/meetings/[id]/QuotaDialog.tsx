@@ -3,6 +3,7 @@ import type { quoteMinutes } from "@/lib/transcriptionQuota";
 import { useI18n } from "@/lib/i18n";
 import copy from "../../quotaCopy.json";
 import workspace from "../../workspaceCopy.json";
+import Icon from "../../LibraryIcon";
 import s from "./result.module.css";
 
 export type QuotaMeeting = {
@@ -50,9 +51,10 @@ export default function QuotaDialog({ meeting, refresh }: { meeting: QuotaMeetin
     <h2 id="quota-title" className="dm-section-title" aria-live="polite">
       {paid ? t.success : !q ? t.pending : !q.extra ? t.all : !q.free ? t.empty : choice ? t.left.replace("{n}", String(q.free)) : t.confirm}
     </h2>
-    <p>{meeting.audioFilename}</p>
+    <p className={s.quotaFile}><Icon name="sound"/>{meeting.audioFilename}</p>
     {q ? <>
       {!q.free && <p>{t.reset} · {new Date(q.reset).toLocaleDateString(lang, { dateStyle: "long", timeZone: "UTC" })} · {minute(q.monthly)}</p>}
+      {choice && <progress aria-label={t.free} max={q.minutes} value={q.free}/>}
       <dl>
         <div><dt>{q.free ? t.duration : t.paid}</dt><dd>{minute(q.minutes)}</dd></div>
         {!!q.extra && !!q.free && <>

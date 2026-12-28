@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
-import { PageFrame } from "../../PageFrame";
+import { Brand } from "../../PageFrame";
+import Icon from "../../LibraryIcon";
+import s from "./reader.module.css";
 import ResultMinutes from "../../meetings/[id]/ResultMinutes";
 import styles from "../../meetings/[id]/result.module.css";
 
@@ -58,8 +60,9 @@ function VerifyInvite({ url, refresh }: { url: string; refresh: () => void }) {
 export default function SharedReading() {
   const { data: session } = useSession();
   const { token } = useParams<{ token: string }>();
-  const t = copy[useI18n().locale];
-  const [result, setResult] = useState<{ token: string; data?: Snapshot; status: number; reason?: string | null; guest?: boolean }>();
+  const { locale } = useI18n();
+  const t = copy[locale];
+  const [result, setResult] = useState<{ token: string; data?: Snapshot; status: number; reason?: string | null; publicRead?: boolean; guest?: boolean }>();
   const url = "/api/share/" + encodeURIComponent(token);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -75,6 +78,7 @@ export default function SharedReading() {
         if (controller.signal.aborted) return;
         if (data?.audioExpiresAt) data.audioAvailable = Date.parse(data.audioExpiresAt)>Date.now();
         setResult({ token, data, status: response.status, reason: response.headers.get("X-Share-State"),
+          publicRead: response.headers.get("X-Share-Public") === "1",
           guest: response.headers.get("X-Share-Guest") === "1" });
         if (data) {
           const until = Math.min(Date.parse(data.expiresAt), data.audioAvailable ? Date.parse(data.audioExpiresAt!) : Infinity);
@@ -94,13 +98,20 @@ export default function SharedReading() {
   const refresh = () => setAttempt(n=>n+1);
   const status = result?.token === token ? result.status : 0;
   const data = result?.token === token ? result.data : undefined;
-  return <PageFrame wide><article className={styles.result} data-reading-size={session?.user?.readingSize}>
+  const isPublic = data && result?.publicRead;
+  return <div className={s.page}>
+    <header><Brand />
+      <span>{!isPublic && <Icon name="lock"/>}{isPublic ? t.public : t.link}{data && " · " + t.readonly}</span>
+    </header>
+    <main>
+    <article className={data ? styles.result + " " + s.reader : s.gate} data-reading-size={session?.user?.readingSize}>
     {data ? <>
-      <header className={styles.heading}>
-        <p>{data.kind === "brief" ? t.summary : t.minutes} · {t.readonly}</p>
+      <header>
+        <strong>{data.kind === "brief" ? t.summary : t.minutes}</strong>
         <h1 className={styles.meetingTitle}>{data.title}</h1>
+        <small>{t.expires} · {new Date(data.expiresAt).toLocaleString(locale)}</small>
       </header>
-      <section className={styles.minutes}><ResultMinutes text={data.content} segments={[]} /></section>
+      <section className={styles.minutes}><ResultMinutes outline text={data.content} segments={[]} /></section>
       {data.transcript && <section className={styles.minutes}><h2>{t.transcript}</h2>
         <p className={styles.minutesText}>{data.transcript}</p></section>}
       {data.audioExpiresAt && (data.audioAvailable
@@ -110,6 +121,7 @@ export default function SharedReading() {
       {data.download && data.audioAvailable && <a className="dm-button" download href={url+"?resource=audio&download=1"}>{t.audioDownload}</a>}
       {result?.guest && <Link className="dm-primary" href="/">{t.start}</Link>}
     </> : <section className={styles.minutes}>
+      <span className={s.symbol}><Icon name={status === 401 ? "mail" : result?.reason === "expired" ? "clock" : "lock"}/></span>
       {status === 410 ? <p role="alert">{result?.reason === "expired" ? t.expired
         : result?.reason === "revoked" ? t.revoked
         : t.unavailable}</p>
@@ -118,5 +130,6 @@ export default function SharedReading() {
           <VerifyInvite key={token} url={url} refresh={refresh}/>
         </> : status ? <button className="dm-button" onClick={refresh}>{t.retry}</button> : "…"}
     </section>}
-  </article></PageFrame>;
+  </article></main>
+  </div>;
 }
