@@ -12,6 +12,7 @@ import { partialMinutesFailure, partialMinutesProcessing, partialMinutesRequeste
 import { attendeesDisplayString } from "@/lib/attendees";
 import launchCopy from "../../launchCopy.json";
 import { useSession } from "next-auth/react";
+import readerCopy from "./readerCopy.json";
 import { useI18n } from "@/lib/i18n";
 import { defaultMinutesLanguage, isMinutesLanguage, minutesLanguages, type MinutesJson } from "@/lib/minutesModes";
 import type { EditableTranscriptSegment } from "@/lib/transcriptSegments";
@@ -101,6 +102,7 @@ export default function MeetingPage() {
   const { t, lang, locale } = useI18n();
   const { data: session } = useSession();
   const labels = launchCopy[locale];
+  const reader = readerCopy[locale];
   const tr = (en: string, zh: string) => lang === "zh" ? zh : en;
   const { id } = useParams<{ id: string }>();
   const localNotes = useRecorder().items.find(item => item.meetingId === id);
@@ -212,7 +214,7 @@ export default function MeetingPage() {
 
   function openView(next: "brief" | "minutes" | "transcript" | "notes") {
     if (editing && next !== "transcript") {
-      if (dirty.current && !window.confirm(tr("Discard unsaved transcript edits?", "放弃未保存的转写稿修改？"))) return;
+      if (dirty.current && !window.confirm(reader.discard)) return;
       dirty.current = false;
       setTranscriptDirty(false);
       setEditing(false);
@@ -234,7 +236,7 @@ export default function MeetingPage() {
   }
 
   function changeEditing(next: boolean, speaker?: string) {
-    if (!next && dirty.current && !window.confirm(tr("Discard unsaved transcript edits?", "放弃未保存的转写稿修改？"))) return;
+    if (!next && dirty.current && !window.confirm(reader.discard)) return;
     dirty.current = false;
     setTranscriptDirty(false);
     audio.current?.pause();
@@ -353,7 +355,7 @@ export default function MeetingPage() {
     <PageFrame wide>
       <article className={styles.result} data-reading-size={session?.user?.readingSize}>
         <Link onNavigate={event => {
-          if ((minutesDirty || notesDirty || dirty.current) && !window.confirm(tr("Leave without saving changes?", "放弃尚未保存的修改并离开？"))) event.preventDefault();
+          if ((minutesDirty || notesDirty || dirty.current) && !window.confirm(reader.leave)) event.preventDefault();
         }} className={`dm-link ${styles.back}`} href={meeting.saved ? "/" : "/my-meetings"}>← {meeting.saved ? tr("Home", "首页") : tr("My meetings", "我的会议")}</Link>
         <header className={styles.heading}>
           <div className={styles.headingMeta}>
@@ -385,8 +387,8 @@ export default function MeetingPage() {
         {notice && <p className="dm-alert text-sm" data-tone={notice.error ? "error" : undefined} role={notice.error ? "alert" : "status"}>{notice.text}</p>}
 
         {localNotes && !ready && <details className="dm-alert">
-          <summary>{tr("Private recording notes · This device only", "录音私人笔记 · 仅本机")}</summary>
-          <RecordingNotes item={localNotes} locale={lang === "zh" ? "zh-CN" : "en"} />
+          <summary>{reader.local}</summary>
+          <RecordingNotes item={localNotes} locale={locale} />
         </details>}
 
         {localRecording && (
@@ -452,7 +454,7 @@ export default function MeetingPage() {
             <div id="available-transcript" hidden={!showPartial}>
               {showPartial && <div className={styles.recoveryTranscript}>
                 {partialAudioAvailable && <audio ref={audio} src={`${path}/audio`} controls preload="metadata"
-                  aria-label={tr("Meeting recording", "会议录音")} onError={() => setAudioError(true)} />}
+                  aria-label={reader.recording} onError={() => setAudioError(true)} />}
                 {audioError && <p className="text-sm" role="status">{tr("Could not play audio.", "无法播放录音。")}</p>}
                 <ol className={styles.transcriptList}>
                   {segments.map((segment, index) => <li key={index}>
@@ -515,7 +517,7 @@ export default function MeetingPage() {
 
         {ready && <div className={styles.resultsGrid}>
           <div className={styles.resultContent} onMouseUp={captureSelection} onKeyUp={captureSelection}>
-          <div className={styles.tabs} role="group" aria-label={tr("Meeting results", "会议结果")}>
+          <div className={styles.tabs} role="group" aria-label={reader.results}>
             {meeting.briefText && <button type="button" aria-pressed={view === "brief"} onClick={() => openView("brief")}>{labels["trial.summary"]}</button>}
             {!briefReady && <button type="button" aria-pressed={view === "minutes"} aria-controls={view === "minutes" ? "meeting-minutes" : undefined} onClick={() => openView("minutes")}>{labels["meeting.minutes"]}</button>}
             <button type="button" aria-pressed={view === "transcript"} aria-controls={editing ? "editor-heading" : "meeting-transcript"} onClick={() => openView("transcript")}>{labels["meeting.transcript"]}</button>
@@ -523,22 +525,22 @@ export default function MeetingPage() {
           </div>
           {meeting.saved && selection && view !== "notes" && <button type="button" className="dm-button"
             onMouseDown={event => event.preventDefault()} onClick={() => { setQuote(selection); openView("notes"); }}>
-            {tr("Add selection to notes", "选中文字添加到笔记")}
+            {reader.selection}
           </button>}
 
           {view === "brief" && meeting.briefText && (
             <section className={styles.minutes} aria-labelledby="brief-heading">
               <div className={styles.sectionHeading}>
-                <h2 className="dm-section-title" id="brief-heading">{tr("Meeting summary", "会议总结")}</h2>
+                <h2 className="dm-section-title" id="brief-heading">{reader.summary}</h2>
                 <button type="button" className="dm-link" onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(minutesExportText(meeting.briefText!));
-                    setNotice({ text: tr("Summary copied.", "总结已复制。") });
-                  } catch { setNotice({ text: tr("Could not copy. Select the text to copy it.", "复制失败，请选中文字复制。"), error: true }); }
-                }}>{tr("Copy summary", "复制总结")}</button>
+                    setNotice({ text: reader.copied });
+                  } catch { setNotice({ text: reader.manualCopy, error: true }); }
+                }}>{reader.copySummary}</button>
               </div>
-              {previewReady && <p>{tr("Based on the first five minutes only.", "仅根据前五分钟生成。")}</p>}
-              {minutesOutdated && <p>{tr("Transcript changed. Update the minutes to refresh this summary.", "逐字稿有变动，请更新会议纪要以刷新总结。")}</p>}
+              {previewReady && <p>{reader.previewOnly}</p>}
+              {minutesOutdated && <p>{reader.outdated}</p>}
               <ResultMinutes text={meeting.briefText} segments={segments} onListen={audioAvailable ? time => listen(time, true) : undefined} />
               {briefReady && trial && <div lang={trialLocale} className="dm-alert">
                 {meeting.trialState === "FAILED" && <p role="alert">{tr("Generation failed. Your trial is still available.", "生成失败，体验次数已保留。")}</p>}
@@ -574,9 +576,9 @@ export default function MeetingPage() {
           {view === "minutes" && !writing && (
             <section id="meeting-minutes" className={styles.minutes} aria-labelledby="minutes-heading">
               <div className={styles.sectionHeading}>
-              <h2 className="dm-section-title" id="minutes-heading">{previewReady ? tr("Minutes preview", "纪要预览") : tr("Meeting minutes", "会议纪要")}</h2>
+              <h2 className="dm-section-title" id="minutes-heading">{previewReady ? reader.previewTitle : reader.minutesTitle}</h2>
               {meeting.saved && fullReady && meeting.minutes?.minutesText && !meeting.minutes.minutesJson?.sections?.length &&
-                <button className="dm-button" type="button" disabled={!!working} onClick={() => setWriting(true)}>{tr("Edit minutes", "编辑纪要")}</button>}
+                <button className="dm-button" type="button" disabled={!!working} onClick={() => setWriting(true)}>{reader.editMinutes}</button>}
               </div>
               {meeting.saved && !meeting.briefText && (!meeting.minutes?.mode || meeting.minutes.mode === "meeting") &&
                 <p className="text-sm text-dm-muted">{tr("Summary unavailable. Update meeting minutes to generate it.", "暂无总结，可更新会议纪要重新生成。")}</p>}
@@ -627,13 +629,13 @@ export default function MeetingPage() {
             </section>
           )}
 
-          <section id="meeting-transcript" hidden={(view !== "transcript" && view !== "notes") || editing} className={styles.transcript} aria-labelledby={view === "notes" ? "notes-heading" : "transcript-heading"}>
+          <section id="meeting-transcript" hidden={(view !== "transcript" && view !== "notes") || editing} className={styles.transcript} aria-labelledby={view === "notes" ? undefined : "transcript-heading"}>
             {view !== "notes" && <div className={styles.sectionHeading}>
               <div>
-                <h2 ref={transcriptHeading} tabIndex={-1} className="dm-section-title" id="transcript-heading">{previewReady ? tr("Transcript preview", "转写预览") : labels["meeting.transcript"]}</h2>
-                {previewReady && <p>{tr("From the first five minutes of your recording.", "显示录音前五分钟内的内容。")}</p>}
+                <h2 ref={transcriptHeading} tabIndex={-1} className="dm-section-title" id="transcript-heading">{previewReady ? reader.transcriptPreview : labels["meeting.transcript"]}</h2>
+                {previewReady && <p>{reader.previewOnly}</p>}
               </div>
-              {(meeting.saved || meeting.canSave) && segments.length > 0 && <button type="button" className="dm-button" onClick={() => changeEditing(true)} disabled={Boolean(working)}>{tr("Edit transcript", "编辑转写稿")}</button>}
+              {(meeting.saved || meeting.canSave) && segments.length > 0 && <button type="button" className="dm-button" onClick={() => changeEditing(true)} disabled={Boolean(working)}>{reader.editTranscript}</button>}
             </div>}
             {audioAvailable ? (
               <div className={styles.player}>
@@ -642,16 +644,16 @@ export default function MeetingPage() {
                   controls
                   preload={view === "transcript" ? "metadata" : "none"}
                   src={`${path}/audio`}
-                  aria-label={tr("Meeting recording", "会议录音")}
+                  aria-label={reader.recording}
                   onError={() => setAudioError(true)}
                   onTimeUpdate={({ currentTarget }) => {
                     setAudioTime(currentTarget.currentTime);
                     if (previewReady && typeof previewLength === "number" && currentTarget.currentTime > previewLength) currentTarget.pause();
                   }}
                 />
-                {audioError && <p className="text-sm text-dm-muted" role="status">{tr("Couldn’t play the recording. Try the audio controls again.", "无法播放录音，请重试。")}</p>}
+                {audioError && <p className="text-sm text-dm-muted" role="status">{reader.playError}</p>}
               </div>
-            ) : <p className="text-sm text-dm-muted">{tr("Recording playback has expired.", "录音播放已到期。")}</p>}
+            ) : <p className="text-sm text-dm-muted">{reader.expired}</p>}
             {view === "transcript" && !editing && (segments.length ? (
               <ol className={styles.transcriptList}>
                 {segments.map((segment, index) => {
@@ -661,7 +663,7 @@ export default function MeetingPage() {
                   return (
                     <li key={`${segment.startSec}:${index}`} data-time={segment.startSec} data-active={active || undefined}>
                       {audioAvailable
-                        ? <button id={`transcript-timestamp-${index}`} className={styles.timestamp} type="button" onClick={() => listen(segment.startSec)} aria-label={tr(`Play from ${time}`, `从 ${time} 播放`)}>{time}</button>
+                        ? <button id={`transcript-timestamp-${index}`} className={styles.timestamp} type="button" onClick={() => listen(segment.startSec)} aria-label={reader.playFrom.replace("{time}", time)}>{time}</button>
                         : <span className={styles.timestamp}>{time}</span>}
                       <div><h3>{meeting.saved ? <button className="dm-link" type="button"
                         onClick={() => changeEditing(true, segment.speakerEdited || segment.speakerRaw)}>{label}</button>
@@ -670,7 +672,7 @@ export default function MeetingPage() {
                   );
                 })}
               </ol>
-            ) : <p className="text-sm text-dm-muted">{tr("Transcript isn’t available yet.", "暂无转写稿。")}</p>)}
+            ) : <p className="text-sm text-dm-muted">{reader.noTranscript}</p>)}
           </section>
 
           {meeting.saved && notesOpened && <div hidden={view !== "notes"}>
@@ -682,8 +684,8 @@ export default function MeetingPage() {
           {editing && (
             <section className={styles.editor} aria-labelledby="editor-heading">
               <div className={styles.sectionHeading}>
-                <h2 className="dm-section-title" ref={editorHeading} tabIndex={-1} id="editor-heading">{tr("Edit transcript", "编辑转写稿")}</h2>
-                <button type="button" className="dm-button" onClick={() => changeEditing(false)}>{tr("Back to transcript", "返回转写稿")}</button>
+                <h2 className="dm-section-title" ref={editorHeading} tabIndex={-1} id="editor-heading">{reader.editTranscript}</h2>
+                <button type="button" className="dm-button" onClick={() => changeEditing(false)}>{reader.backTranscript}</button>
               </div>
               <TranscriptEditor
                 initialSpeaker={initialSpeaker}
