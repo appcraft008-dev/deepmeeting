@@ -341,7 +341,7 @@ export default function Workspace(props: Props) {
         <a className={s.link} href="/sample/minutes.docx" download>↓ Word (.docx)</a>
         <h2>{t["meeting.transcript"]}</h2>
         {clips.map(([time, speaker, text], index) => <p key={time}><button className={s.link} onClick={() => listen(index)}>▷ {time}</button> {speaker}　{text}</p>)}
-        <small>示例音频由语音合成 · {clips[clip][0]}</small>
+        <small lang={locale}>{t.sampleAudio} · {clips[clip][0]}</small>
       </section>}
       <audio hidden={panel !== "sample"} ref={player} controls preload="none" src="/workspace/sample-0.mp3"/>
     </dialog>

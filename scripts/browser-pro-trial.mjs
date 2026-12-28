@@ -121,7 +121,7 @@ try {
   console.log("PASS trial layouts", languages.length * 8);
   await press("Share");
   await page.waitForSelector("dialog[open] input[type=email]");
-  assert.deepEqual(await page.$$eval("dialog[open] select option",opts=>opts.map(o=>o.value)),["brief"]);
+  assert.deepEqual(await page.$$eval("dialog[open] select:has(option[value=brief]) option",opts=>opts.map(o=>o.value)),["brief"]);
   await page.type("dialog[open] input[type=email]",other+"@example.invalid");
   await press("Preview · 7 days");
   await press("Create link");

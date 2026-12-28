@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { attendeesDisplayString } from "@/lib/attendees";
+import copy from "./meetingCopy.json";
 import { useI18n } from "@/lib/i18n";
 import styles from "./result.module.css";
 
@@ -24,11 +25,11 @@ export default function MeetingDetails({
   meeting: MeetingMetadata & { id: string; audioFilename: string };
   onSaved: (meeting: MeetingMetadata) => void;
 }) {
-  const { lang } = useI18n();
-  const tr = (en: string, zh: string) => lang === "zh" ? zh : en;
+  const { locale } = useI18n();
+  const ui = copy[locale];
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
   const attendees = attendeesDisplayString(meeting.attendees);
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -36,7 +37,7 @@ export default function MeetingDetails({
     const fields = new FormData(event.currentTarget);
     const inputDate = String(fields.get("meetingAt"));
     setSaving(true);
-    setError("");
+    setError(false);
     try {
       const response = await fetch(`/api/meetings/${meeting.id}/details`, {
         method: "PATCH",
@@ -55,7 +56,7 @@ export default function MeetingDetails({
       onSaved(data.meeting);
       setEditing(false);
     } catch {
-      setError(tr("Couldn’t save the meeting details. Try again.", "无法保存会议详情，请重试。"));
+      setError(true);
     } finally {
       setSaving(false);
     }
@@ -63,38 +64,38 @@ export default function MeetingDetails({
 
   return (
     <details className={styles.disclosure}>
-      <summary>{tr("Meeting details", "会议详情")}</summary>
+      <summary>{ui.details}</summary>
       {editing ? (
         <form className={styles.settingsForm} onSubmit={save}>
-          <label>{tr("Title", "标题")}<input className="dm-field" name="title" defaultValue={meeting.title} required maxLength={200} /></label>
-          <label>{tr("Date and time", "日期和时间")}<input className="dm-field" name="meetingAt" type="datetime-local" defaultValue={localDateTime(meeting.meetingAt)} required /></label>
-          <label>{tr("Attendees (optional)", "参会人（选填）")}<textarea className="dm-field" name="attendees" rows={2} defaultValue={attendees} maxLength={2000} /></label>
-          <label>{tr("Location (optional)", "地点（选填）")}<input className="dm-field" name="location" defaultValue={meeting.location ?? ""} maxLength={250} /></label>
-          <label>{tr("Meeting background (optional)", "会议背景（选填）")}
+          <label>{ui.title}<input className="dm-field" name="title" defaultValue={meeting.title} required maxLength={200} /></label>
+          <label>{ui.meetingAt}<input className="dm-field" name="meetingAt" type="datetime-local" defaultValue={localDateTime(meeting.meetingAt)} required /></label>
+          <label>{ui.attendeesOptional}<textarea className="dm-field" name="attendees" rows={2} defaultValue={attendees} maxLength={2000} /></label>
+          <label>{ui.locationOptional}<input className="dm-field" name="location" defaultValue={meeting.location ?? ""} maxLength={250} /></label>
+          <label>{ui.backgroundOptional}
             <textarea className="dm-field" name="meetingBackground" defaultValue={meeting.meetingBackground ?? ""} rows={3} maxLength={1200} />
-            <small>{tr("Save and update the minutes to use this background.", "保存后可点击「更新纪要」，让新背景生效。")}</small>
+            <small>{ui.backgroundHint}</small>
           </label>
-          <label>{tr("Names and terms (optional)", "专有名词（选填）")}
+          <label>{ui.termsOptional}
             <textarea className="dm-field" name="recognitionTerms" rows={2} defaultValue={meeting.recognitionTerms ?? ""} maxLength={500} />
-            <small>{tr("Used as hints when audio is transcribed again.", "重新转写音频时用作术语提示。")}</small>
+            <small>{ui.termsHint}</small>
           </label>
           <div className={styles.actions}>
-            <button type="submit" className="dm-primary" disabled={saving}>{saving ? tr("Saving…", "保存中…") : tr("Save details", "保存详情")}</button>
-            <button type="button" className="dm-button" disabled={saving} onClick={() => { setError(""); setEditing(false); }}>{tr("Cancel", "取消")}</button>
+            <button type="submit" className="dm-primary" disabled={saving}>{saving ? ui.saving : ui.saveDetails}</button>
+            <button type="button" className="dm-button" disabled={saving} onClick={() => { setError(false); setEditing(false); }}>{ui.cancel}</button>
           </div>
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{ui.detailsFailed}</p>}
         </form>
       ) : (
         <div className={styles.detailsBody}>
           <dl>
-            <div><dt>{tr("When", "时间")}</dt><dd>{new Date(meeting.meetingAt).toLocaleString(lang === "zh" ? "zh-CN" : "en")}</dd></div>
-            {attendees && <div><dt>{tr("Attendees", "参会人")}</dt><dd>{attendees}</dd></div>}
-            {meeting.location && <div><dt>{tr("Location", "地点")}</dt><dd>{meeting.location}</dd></div>}
-            {meeting.meetingBackground && <div><dt>{tr("Meeting background", "会议背景")}</dt><dd>{meeting.meetingBackground}</dd></div>}
-            {meeting.recognitionTerms && <div><dt>{tr("Names and terms", "专有名词")}</dt><dd>{meeting.recognitionTerms}</dd></div>}
-            <div><dt>{tr("Recording", "录音")}</dt><dd>{meeting.audioFilename}</dd></div>
+            <div><dt>{ui.when}</dt><dd>{new Date(meeting.meetingAt).toLocaleString(locale)}</dd></div>
+            {attendees && <div><dt>{ui.attendees}</dt><dd>{attendees}</dd></div>}
+            {meeting.location && <div><dt>{ui.location}</dt><dd>{meeting.location}</dd></div>}
+            {meeting.meetingBackground && <div><dt>{ui.meetingBackground}</dt><dd>{meeting.meetingBackground}</dd></div>}
+            {meeting.recognitionTerms && <div><dt>{ui.recognitionTerms}</dt><dd>{meeting.recognitionTerms}</dd></div>}
+            <div><dt>{ui.recording}</dt><dd>{meeting.audioFilename}</dd></div>
           </dl>
-          <button type="button" className="dm-button" onClick={() => setEditing(true)}>{tr("Edit details", "编辑详情")}</button>
+          <button type="button" className="dm-button" onClick={() => setEditing(true)}>{ui.editDetails}</button>
         </div>
       )}
     </details>

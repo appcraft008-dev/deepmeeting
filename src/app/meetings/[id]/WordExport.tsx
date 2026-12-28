@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import transcriptCopy from "./transcriptCopy.json";
 import { useI18n } from "@/lib/i18n";
 import { actionCsv, exportLayout, plainText, subtitles, type Layout } from "@/lib/launchExport";
 import { minutesExportText } from "@/lib/minutesBlocks";
@@ -18,7 +19,7 @@ const defaults = exportLayout(new URLSearchParams());
 export default function WordExport({ path, view, minutes, brief, segments, title, disabled }: {
   path: string; view: View; minutes: string; brief?: string; segments: EditableTranscriptSegment[]; title: string; disabled: boolean;
 }) {
-  const { locale, lang } = useI18n();
+  const { locale } = useI18n();
   const t = copy[locale];
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(view);
@@ -109,7 +110,7 @@ export default function WordExport({ path, view, minutes, brief, segments, title
   }} onKeyDown={event => {
     if (event.key === "Escape" && open) { setOpen(false); toggle.current?.focus(); }
   }}>
-    {disabled ? <button className="dm-button" disabled>{lang === "zh" ? "等待保存" : "Awaiting save"}</button> :
+    {disabled ? <button className="dm-button" disabled>{transcriptCopy[locale].waitSave}</button> :
       download(view,active,t["meeting.export"]+" "+labels[view]+" · "+active)}
     <button ref={toggle} type="button" className="dm-button" disabled={disabled}
       aria-label={locale === "en" ? "Choose export content" : t["meeting.export"]+" · "+t["export.content"]}

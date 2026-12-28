@@ -150,6 +150,37 @@ try {
   await page.$eval(name, el => el.select());
   await page.keyboard.type("Rina");
   assert.equal(await page.$eval(name, el => el.value),"Rina");
+  const editorCopy = JSON.parse(readFileSync("src/app/meetings/[id]/transcriptCopy.json","utf8"));
+  const readerCopy = JSON.parse(readFileSync("src/app/meetings/[id]/readerCopy.json","utf8"));
+  const switchLocale = async locale => {
+    await page.select("footer select",locale);
+    await page.waitForFunction(lang=>document.documentElement.lang===lang &&
+      !document.querySelector("footer select").disabled,{timeout:5000},locale);
+  };
+  await page.evaluate(()=>document.querySelectorAll(".dm-editor details").forEach(d=>d.open=true));
+  await page.type('.dm-editor input[type=search]',"Alpha");
+  for (const [locale,ui] of Object.entries(editorCopy)) {
+    await switchLocale(locale);
+    const label = ui.nameFor.replace("{speaker}",readerCopy[locale].speaker.replace("{number}","1"));
+    assert.equal(await page.$eval('input[aria-label="'+label+'"]',el=>el.value),"Rina");
+    assert.equal(await page.$eval('.dm-editor input[type=search]',el=>el.value),"Alpha");
+    assert.ok(await page.$eval(".dm-editor",(el,t)=>[t.rename,t.search,t.range,t.word,t.apply].every(x=>el.textContent.includes(x)),ui));
+    for (const width of [320,390,768,1440]) {
+      await page.setViewport({width,height:900});
+      for (const dark of [true,false]) {
+        assert.ok(await page.evaluate(d=>{
+          document.documentElement.classList.toggle("dark",d);
+          return [document.documentElement,document.querySelector(".dm-editor"),document.querySelector(".dm-editor-toolbar")]
+            .every(el=>el.scrollWidth<=el.clientWidth+1);
+        },dark),locale+" transcript "+width);
+      }
+    }
+  }
+  console.log("PASS 104 transcript layouts, speaker draft and filter preserved");
+  await switchLocale("en");
+  await page.click('.dm-editor input[type=search]',{clickCount:3});
+  await page.keyboard.press("Backspace");
+  await page.evaluate(()=>document.querySelectorAll(".dm-editor details").forEach(d=>d.open=false));
   const button = async label => {
     const handle = await page.evaluateHandle(text => [...document.querySelectorAll("button")].find(el => el.innerText.trim().startsWith(text)),label);
     await handle.click();
@@ -229,7 +260,7 @@ try {
   assert.ok((await page.$eval(field,el=>el.value)).includes("local edit"));
   assert.equal((await (await api("/notes")).json()).content,"Saved on tablet");
   console.log("PASS quote, offline retry, task, reload, 8 layouts, private notes isolation, conflict and export exclusion");
-  const reader = JSON.parse(readFileSync("src/app/meetings/[id]/readerCopy.json","utf8"));
+  const reader = readerCopy;
   const localDraft = await page.$eval(field,el=>el.value);
   for (const [locale,labels] of Object.entries(reader)) {
     await page.select("footer select",locale);

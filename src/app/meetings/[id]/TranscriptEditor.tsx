@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { speakerLabel } from "./speakerLabel";
+import transcriptCopy from "./transcriptCopy.json";
+import readerCopy from "./readerCopy.json";
+import workspaceCopy from "../../workspaceCopy.json";
 import { useI18n } from "@/lib/i18n";
 import { pickEditableSegments } from "@/lib/transcriptSegments";
 import styles from "./result.module.css";
@@ -58,7 +62,10 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
   onSaved?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const { t, lang } = useI18n();
+  const { locale } = useI18n();
+  const ui = transcriptCopy[locale];
+  const reader = readerCopy[locale];
+  const displaySpeaker = (key: string) => speakerLabel(key, locale);
   const attendees = useMemo(() => parseAttendees(meeting.attendees), [meeting.attendees]);
   const edited = meeting.transcript?.editedJson as { segments?: Seg[]; userSegments?: Seg[]; speakerNameMap?: Record<string, string> } | undefined;
   const initialSpeakerNames = edited?.speakerNameMap;
@@ -88,7 +95,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
   });
   const revision = useRef(meeting.transcript?.revision ?? 0);
   const [savedSegments, setSavedSegments] = useState(segments);
-  const [saveError, setSaveError] = useState("");
+  const [saveError, setSaveError] = useState<"conflict" | "saveError" | "">("");
   const [lastSavedAt, setLastSavedAt] = useState<string>(initialLastSavedAt);
   const [selected, setSelected] = useState<Record<number, boolean>>({});
   const [query, setQuery] = useState("");
@@ -111,7 +118,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
   }, [dirty]);
   const [undoStack, setUndoStack] = useState<Seg[][]>([]);
   const [redoStack, setRedoStack] = useState<Seg[][]>([]);
-  const [status, setStatus] = useState<string>("");
+  const [status, setStatus] = useState<keyof typeof ui | "saved" | "saving" | "saveError" | "conflict" | "playError" | "">("");
   const [saving, setSaving] = useState(false);
   const [rate, setRate] = useState(1);
   const [audioTime, setAudioTime] = useState<number | null>(null);
@@ -206,12 +213,12 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       .filter((k) => selected[Number(k)])
       .map((k) => Number(k));
     if (idx.length === 0) {
-      setStatus("Select at least one segment first.");
+      setStatus("select");
       return;
     }
 
     commit((prev) => prev.map((s, i) => (idx.includes(i) ? { ...s, speakerEdited: newSpeaker, nameEdited: undefined } : s)));
-    setStatus(`Speaker set to: ${newSpeaker}`);
+    setStatus("applied");
     setTimeout(() => setStatus(""), 1200);
   }
 
@@ -224,12 +231,12 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       .filter((k) => selected[Number(k)])
       .map((k) => Number(k));
     if (idx.length === 0) {
-      setStatus("Select at least one segment first.");
+      setStatus("select");
       return;
     }
 
     commit((prev) => prev.map((s, i) => (idx.includes(i) ? { ...s, nameEdited: newName } : s)));
-    setStatus(`Name set to: ${newName}`);
+    setStatus("applied");
     setTimeout(() => setStatus(""), 1200);
   }
 
@@ -241,7 +248,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       .sort((a, b) => a - b);
 
     if (idx.length === 0) {
-      setStatus("Select segments to merge first.");
+      setStatus("select");
       return;
     }
 
@@ -250,7 +257,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       const i = idx[0];
       const j = dir === "prev" ? i - 1 : i + 1;
       if (j < 0 || j >= segments.length) {
-        setStatus("No adjacent segment to merge.");
+        setStatus("noAdjacent");
         return;
       }
       idx.push(j);
@@ -260,7 +267,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     // Must be contiguous.
     for (let k = 1; k < idx.length; k++) {
       if (idx[k] !== idx[k - 1] + 1) {
-        setStatus("Only contiguous segments can be merged.");
+        setStatus("contiguous");
         return;
       }
     }
@@ -269,7 +276,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
 
     const targetSpeaker = speakerOf(segs[0]);
     if (!segs.every((s) => speakerOf(s) === targetSpeaker)) {
-      setStatus("Only segments with the same speaker can be merged.");
+      setStatus("same");
       return;
     }
 
@@ -292,7 +299,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       return next;
     });
     setSelected({});
-    setStatus(`Merged ${idx.length} segment(s) (${targetSpeaker}).`);
+    setStatus("merged");
     setTimeout(() => setStatus(""), 1200);
   }
 
@@ -365,7 +372,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     });
 
     setSelected({});
-    setStatus(range ? "Merged consecutive same-speaker segments (selection) (<90s / <=250 words)" : "Merged consecutive same-speaker segments (global) (<90s / <=250 words)");
+    setStatus("merged");
     setTimeout(() => setStatus(""), 1500);
   }
 
@@ -400,8 +407,8 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...changes, revision: revision.current }),
     });
-    if (res.status === 409) throw new Error(lang === "zh" ? "版本已变化，请复制修改后刷新。" : "Changed elsewhere. Copy edits before reloading.");
-    if (!res.ok) throw new Error(lang === "zh" ? "保存失败，请重试。" : "Could not save. Try again.");
+    if (res.status === 409) throw new Error("conflict");
+    if (!res.ok) throw new Error("saveError");
     revision.current = (await res.json()).revision;
   }
 
@@ -415,7 +422,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       setLastSavedAt(new Date().toISOString());
       onSaved?.();
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : String(error));
+      setSaveError(error instanceof Error && error.message === "conflict" ? "conflict" : "saveError");
     } finally {
       setSaving(false);
     }
@@ -491,14 +498,14 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     const seg = segments[i];
 
     if (!(t > seg.startSec && t < seg.endSec)) {
-      setStatus("Split point is outside the selected segment.");
+      setStatus("outside");
       return;
     }
 
     const words = pickWordsMerged();
     const ws = words.filter((w) => typeof w.start === "number" && typeof w.end === "number" && w.end > seg.startSec && w.start < seg.endSec);
     if (!ws.length) {
-      setStatus("No word-level data available. Please re-transcribe or rebuild.");
+      setStatus("noWords");
       return;
     }
 
@@ -516,7 +523,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     }
 
     if (!leftW.length || !rightW.length) {
-      setStatus("Split point too close to the boundary. Pick another word.");
+      setStatus("boundary");
       return;
     }
 
@@ -539,7 +546,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       return next;
     });
     setSelected({});
-    setStatus("Split by word");
+    setStatus("split");
     setTimeout(() => setStatus(""), 1200);
   }
 
@@ -576,7 +583,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       .map((k) => Number(k));
 
     if (idx.length !== 1) {
-      setStatus("Select exactly one segment to split.");
+      setStatus("one");
       return;
     }
 
@@ -584,14 +591,14 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     const seg = segments[i];
 
     if (!textSel || textSel.segIndex !== i) {
-      setStatus("Select some text inside the chosen segment first.");
+      setStatus("selectText");
       return;
     }
 
     // Use fine segments (word-based) to locate a precise boundary by text position.
     const fineSlice = fine.filter((s) => s.endSec > seg.startSec && s.startSec < seg.endSec);
     if (fineSlice.length === 0) {
-      setStatus("Missing fine-grained segments; cannot split by selected text.");
+      setStatus("noWords");
       return;
     }
 
@@ -632,7 +639,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     }
 
     if (bestT === null) {
-      setStatus("Unable to locate split point. Try selecting a clearer phrase.");
+      setStatus("selectText");
       return;
     }
 
@@ -641,7 +648,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     t = snapToNearestBoundary(seg, t, fineSlice);
 
     if (!(t > seg.startSec && t < seg.endSec)) {
-      setStatus("Split point too close to segment boundary. Select text closer to the middle.");
+      setStatus("boundary");
       return;
     }
 
@@ -658,7 +665,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     }
 
     if (leftParts.length === 0 || rightParts.length === 0) {
-      setStatus("Split point too close to segment boundary. Select text closer to the middle.");
+      setStatus("boundary");
       return;
     }
 
@@ -685,7 +692,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
 
     setSelected({});
     setTextSel(null);
-    setStatus(mode === "after" ? "Split by selection (selection on left)" : "Split by selection (selection on right)");
+    setStatus("split");
     setTimeout(() => setStatus(""), 1200);
   }
 
@@ -706,28 +713,28 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
   function playSegment(startSec: number, endSec: number) {
     const el = getAudio();
     if (!el) {
-      setStatus("Audio player not found.");
+      setStatus("noPlayer");
       return;
     }
     playUntilRef.current = Number.isFinite(el.duration) ? Math.min(el.duration, endSec) : endSec;
     el.currentTime = Math.max(0, startSec);
-    el.play().catch(() => setStatus("Couldn’t play the recording."));
+    el.play().catch(() => setStatus("playError"));
   }
 
   function nudgeTime(deltaSec: number) {
     const el = getAudio();
     if (!el) {
-      setStatus("Audio player not found.");
+      setStatus("noPlayer");
       return;
     }
 
     // If the browser can't seek (no range support) or metadata isn't ready, currentTime may snap to 0.
     if (!Number.isFinite(el.duration) || el.duration <= 0) {
-      setStatus("Audio not ready yet (press play/pause once)." );
+      setStatus("notReady");
       return;
     }
     if (!Number.isFinite(el.currentTime)) {
-      setStatus("Current time unavailable (press play/pause once).");
+      setStatus("notReady");
       return;
     }
 
@@ -739,7 +746,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
   function setPlaybackRate(next: number) {
     const el = getAudio();
     if (!el) {
-      setStatus("Audio player not found.");
+      setStatus("noPlayer");
       return;
     }
     el.playbackRate = next;
@@ -773,7 +780,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
   async function jumpTo(startSec: number) {
     const el = getAudio();
     if (!el) {
-      setStatus("Audio player not found.");
+      setStatus("noPlayer");
       return;
     }
     el.currentTime = Math.max(0, startSec - 0.2);
@@ -809,7 +816,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
   function splitAtCurrentTime() {
     const el = getAudio();
     if (!el) {
-      setStatus("Audio player not found.");
+      setStatus("noPlayer");
       return;
     }
 
@@ -818,7 +825,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
       .map((k) => Number(k));
 
     if (idx.length !== 1) {
-      setStatus("Select exactly one segment to split.");
+      setStatus("one");
       return;
     }
 
@@ -826,14 +833,14 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     const seg = segments[i];
     let t = el.currentTime;
     if (!(t > seg.startSec && t < seg.endSec)) {
-      setStatus("Current playback time is outside the selected segment.");
+      setStatus("outside");
       return;
     }
 
     // Use fine segments (word-based) to split accurately.
     const fineSlice = fine.filter((s) => s.endSec > seg.startSec && s.startSec < seg.endSec);
     if (fineSlice.length === 0) {
-      setStatus("Missing fine-grained segments; cannot split accurately.");
+      setStatus("noWords");
       return;
     }
 
@@ -854,7 +861,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
     }
 
     if (leftParts.length === 0 || rightParts.length === 0) {
-      setStatus("Split point too close to the boundary. Move playback a bit and retry.");
+      setStatus("boundary");
       return;
     }
 
@@ -896,7 +903,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
         // Ctrl/Cmd + Enter: Save (when editing)
         if (editingIdx !== null) {
           e.preventDefault();
-          save().catch((err) => setStatus(String(err?.message || err)));
+          void save();
         }
       }
 
@@ -932,8 +939,8 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
           {speakerPanel ? (
             <div className="w-full rounded border border-dm-line p-2 text-sm space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="font-medium">{lang === "zh" ? "为发言人命名" : "Rename speakers"}</div>
-                <button type="button" className="dm-button dm-compact" disabled={saving} onClick={() => setSpeakerPanel(false)}>{lang === "zh" ? "关闭" : "Close"}</button>
+                <div className="font-medium">{ui.rename}</div>
+                <button type="button" className="dm-button dm-compact" disabled={saving} onClick={() => setSpeakerPanel(false)}>{workspaceCopy[locale]["common.close"]}</button>
               </div>
 
               {Array.from(
@@ -944,14 +951,14 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                 const sample = segments.find((segment) => (segment.speakerEdited || segment.speakerRaw) === sp);
                 return (
                   <div key={sp} className="flex flex-wrap items-center gap-2">
-                    <div className="min-w-0 text-xs text-dm-muted wrap-anywhere">{sp}</div>
-                    {sample && audioSrc && <button type="button" className="dm-button dm-compact" onClick={() => playSegment(sample.startSec, Math.min(sample.startSec + 8, sample.endSec))} aria-label={lang === "zh" ? `试听 ${sp}` : `Play sample for ${sp}`}>
-                      {lang === "zh" ? "试听" : "Play sample"}
+                    <div className="min-w-0 text-xs text-dm-muted wrap-anywhere">{displaySpeaker(sp)}</div>
+                    {sample && audioSrc && <button type="button" className="dm-button dm-compact" onClick={() => playSegment(sample.startSec, Math.min(sample.startSec + 8, sample.endSec))} aria-label={ui.sample + " · " + displaySpeaker(sp)}>
+                      {ui.sample}
                     </button>}
                     <input
                       className="dm-field flex-2 text-sm"
-                      placeholder={lang === "zh" ? "显示名称" : "Display name"}
-                      aria-label={lang === "zh" ? `${sp} 的名称` : `Name for ${sp}`}
+                      placeholder={ui.name}
+                      aria-label={ui.nameFor.replace("{speaker}", () => displaySpeaker(sp))}
                       disabled={saving}
                       autoFocus={initialSpeaker === sp}
                       maxLength={80}
@@ -969,22 +976,21 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                   disabled={saving}
                   onClick={async () => {
                     setSaving(true);
-                    setStatus("Saving speaker names...");
+                    setStatus("saving");
                     try {
                       await patchTranscript({ speakerNameMap: speakerNameDraft });
                       setSpeakerNameMap(speakerNameDraft);
-                      setStatus("Saved speaker names.");
+                      setStatus("saved");
                       onSaved?.();
                       setSpeakerPanel(false);
                     } catch (e: unknown) {
-                      const msg = e instanceof Error ? e.message : String(e);
-                      setStatus(`Save failed: ${msg}`);
+                      setStatus(e instanceof Error && e.message === "conflict" ? "conflict" : "saveError");
                     } finally {
                       setSaving(false);
                     }
                   }}
                 >
-                  {lang === "zh" ? "保存名称" : "Save names"}
+                  {ui.saveNames}
                 </button>
 
                 <button
@@ -993,34 +999,33 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                   disabled={saving}
                   onClick={async () => {
                     setSaving(true);
-                    setStatus("Clearing speaker names...");
+                    setStatus("clearing");
                     try {
                       await patchTranscript({ speakerNameMap: {} });
                       setSpeakerNameMap({});
                       setSpeakerNameDraft({});
-                      setStatus("Cleared speaker names.");
+                      setStatus("cleared");
                       onSaved?.();
                     } catch (e: unknown) {
-                      const msg = e instanceof Error ? e.message : String(e);
-                      setStatus(`Clear failed: ${msg}`);
+                      setStatus(e instanceof Error && e.message === "conflict" ? "conflict" : "saveError");
                     } finally {
                       setSaving(false);
                     }
                   }}
                 >
-                  Clear
+                  {ui.clear}
                 </button>
 
-                <div className="text-xs text-dm-muted">Applies to composed view and exports.</div>
+                <div className="text-xs text-dm-muted">{ui.scope}</div>
               </div>
             </div>
           ) : null}
           {/* 1) Edit */}
           <div className="dm-editor-tools">
-            <span className="px-1 text-xs text-dm-muted">{t("te.edit")}</span>
+            <span className="px-1 text-xs text-dm-muted">{reader.edit}</span>
             <span className={`px-1 text-xs ${dirty ? "text-dm-accent" : "text-dm-muted"}`}>
-              {saving ? t("te.saving") : dirty ? (lang === "zh" ? "尚未保存" : "Unsaved changes") :
-                lastSavedAt ? (lang === "zh" ? "已保存 " : "Saved ") + new Date(lastSavedAt).toLocaleString() : ""}
+              {saving ? reader.saving : dirty ? (ui.unsaved) :
+                lastSavedAt ? (reader.saved + " ") + new Date(lastSavedAt).toLocaleString(locale) : ""}
             </span>
             <button
               className="dm-button dm-compact"
@@ -1028,7 +1033,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
               onClick={doUndo}
               type="button"
             >
-              {lang === "zh" ? "撤销" : "Undo"}
+              {ui.undo}
             </button>
             <button
               className="dm-button dm-compact"
@@ -1036,42 +1041,42 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
               onClick={doRedo}
               type="button"
             >
-              {lang === "zh" ? "重做" : "Redo"}
+              {ui.redo}
             </button>
             <button
               className="dm-primary"
               disabled={!dirty || saving}
               onClick={() => {
-                save().catch((e) => setStatus(String((e as Error)?.message || e)));
+                void save();
               }}
               type="button"
-              title={!dirty ? "No changes to save" : saving ? "Saving…" : "Save edits"}
+              title={!dirty ? ui.unchanged : saving ? reader.saving : ui.save}
             >
-              {saving ? t("te.saving") : t("te.save")}
+              {saving ? reader.saving : ui.save}
             </button>
           </div>
 
           <details className={styles.editorTools}>
-            <summary>{lang === "zh" ? "查找替换与发言人筛选" : "Find, replace and filter speakers"}</summary>
+            <summary>{ui.search}</summary>
             <div className={styles.actions}>
-              <input className="dm-field" type="search" aria-label={lang === "zh" ? "查找" : "Find"} placeholder={lang === "zh" ? "查找" : "Find"}
+              <input className="dm-field" type="search" aria-label={ui.find} placeholder={ui.find}
                 value={query} onChange={event => setQuery(event.target.value)} />
-              <input className="dm-field" aria-label={lang === "zh" ? "替换为" : "Replace with"} placeholder={lang === "zh" ? "替换为" : "Replace with"}
+              <input className="dm-field" aria-label={ui.replace} placeholder={ui.replace}
                 value={replacement} onChange={event => setReplacement(event.target.value)} />
-              <select className="dm-field" aria-label={lang === "zh" ? "筛选发言人" : "Filter speakers"} value={speakerFilter}
+              <select className="dm-field" aria-label={ui.filter} value={speakerFilter}
                 onChange={event => setSpeakerFilter(event.target.value)}>
-                <option value="">{lang === "zh" ? "全部发言人" : "All speakers"}</option>
-                {speakerOptions.map(key => <option key={key} value={key}>{speakerNameMap[key] || key}</option>)}
+                <option value="">{ui.all}</option>
+                {speakerOptions.map(key => <option key={key} value={key}>{speakerNameMap[key] || displaySpeaker(key)}</option>)}
               </select>
               <button type="button" className="dm-button" disabled={!query || !segments.some(matches)} onClick={() => {
                 commit(prev => prev.map(s => matches(s) ? { ...s, text: s.text.split(query).join(replacement) } : s));
                 setQuery("");
-              }}>{lang === "zh" ? "替换匹配片段" : "Replace matches"} ({segments.filter(matches).length})</button>
+              }}>{ui.replaceMatches} ({segments.filter(matches).length})</button>
             </div>
           </details>
           {/* Speakers */}
           <div className="dm-editor-tools">
-            <span className="px-1 text-xs text-dm-muted">Speakers</span>
+            <span className="px-1 text-xs text-dm-muted">{ui.speakers}</span>
             <button
               className="dm-button dm-compact"
               type="button"
@@ -1080,16 +1085,16 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                 setSpeakerPanel((v) => !v);
               }}
             >
-              {speakerPanel ? (lang === "zh" ? "隐藏" : "Hide") : (lang === "zh" ? "为发言人命名" : "Rename speakers")}
+              {speakerPanel ? (ui.hide) : (ui.rename)}
             </button>
           </div>
 
           <details className={styles.editorTools} open={anySelected ? true : undefined}>
-            <summary>{lang === "zh" ? "播放和分段工具" : "Playback and segment tools"}</summary>
+            <summary>{ui.tools}</summary>
             <div className={styles.advancedTools}>
               {/* 2) 微调 */}
               <div className="dm-editor-tools">
-                <span className="px-1 text-xs text-dm-muted">{t("te.nudge")}</span>
+                <span className="px-1 text-xs text-dm-muted">{ui.nudge}</span>
                 <button className="dm-button dm-compact" onClick={() => nudgeTime(-10)} type="button">
                   -10s
                 </button>
@@ -1112,9 +1117,9 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
 
               {/* 3) 播放 */}
               <div className="dm-editor-tools">
-                <span className="px-1 text-xs text-dm-muted">{t("te.playback")}</span>
-                <span className="px-1 text-xs text-dm-muted">{t("te.rate")} {rate}x</span>
-                <span className="px-1 text-xs text-dm-muted">{t("te.time")} {audioTime === null ? "—" : `${audioTime.toFixed(2)}s`}</span>
+                <span className="px-1 text-xs text-dm-muted">{ui.playback}</span>
+                <span className="px-1 text-xs text-dm-muted">{ui.rate} {rate}x</span>
+                <span className="px-1 text-xs text-dm-muted">{ui.time} {audioTime === null ? "—" : `${audioTime.toFixed(2)}s`}</span>
                 <button className="dm-button dm-compact" onClick={() => setPlaybackRate(0.25)} type="button">
                   0.25x
                 </button>
@@ -1135,22 +1140,22 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                   aria-pressed={autoScroll}
                   onClick={() => setAutoScroll((v) => !v)}
                   type="button"
-                  title="Auto-scroll during playback to keep the active segment near the top third"
+                  title={ui.scroll}
                 >
-                  {t("te.autoscroll")}:{autoScroll ? "ON" : "OFF"}
+                  {ui.scroll}:{autoScroll ? ui.on : workspaceCopy[locale].off}
                 </button>
               </div>
 
               {/* 4) 合并 */}
               <div className="dm-editor-tools">
-                <span className="px-1 text-xs text-dm-muted">{t("te.merge")}</span>
+                <span className="px-1 text-xs text-dm-muted">{ui.merge}</span>
                 <button
                   className="dm-button dm-compact"
                   onClick={() => mergeConsecutiveSameSpeaker()}
                   type="button"
-                  title="Merge consecutive segments with the same speaker"
+                  title={ui.global}
                 >
-                  Merge same-speaker (global)
+                  {ui.global}
                 </button>
                 <button
                   className="dm-button dm-compact"
@@ -1160,16 +1165,16 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                       .map((k) => Number(k))
                       .sort((a, b) => a - b);
                     if (idx.length === 0) {
-                      setStatus("Select a range first (start/end segments)." );
+                      setStatus("selectRange");
                       return;
                     }
                     mergeConsecutiveSameSpeaker({ start: idx[0], end: idx[idx.length - 1] });
                   }}
                   disabled={!anySelected}
                   type="button"
-                  title="Merge consecutive same-speaker segments within the selected range"
+                  title={ui.range}
                 >
-                  Merge same-speaker (selection)
+                  {ui.range}
                 </button>
 
                 <select
@@ -1183,16 +1188,16 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                     e.currentTarget.value = "";
                   }}
                 >
-                  <option value="">Change speaker…</option>
+                  <option value="">{ui.change}</option>
                   {speakerOptions.map((s) => (
                     <option key={s} value={s}>
-                      {s}
+                      {displaySpeaker(s)}
                     </option>
                   ))}
-                  <option value="Speaker 1">Speaker 1</option>
-                  <option value="Speaker 2">Speaker 2</option>
-                  <option value="Speaker 3">Speaker 3</option>
-                  <option value="Speaker 4">Speaker 4</option>
+                  <option value="Speaker 1">{displaySpeaker("Speaker 1")}</option>
+                  <option value="Speaker 2">{displaySpeaker("Speaker 2")}</option>
+                  <option value="Speaker 3">{displaySpeaker("Speaker 3")}</option>
+                  <option value="Speaker 4">{displaySpeaker("Speaker 4")}</option>
                 </select>
 
                 <select
@@ -1206,7 +1211,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                     e.currentTarget.value = "";
                   }}
                 >
-                  <option value="">Quick assign name…</option>
+                  <option value="">{ui.assign}</option>
                   {attendees.map((a) => (
                     <option key={a} value={a}>
                       {a}
@@ -1217,19 +1222,19 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
             </div>
           </details>
 
-          {saveError && <p role="alert">{saveError}</p>}
-          {status ? <div className="px-2 pb-2 text-sm text-dm-accent" role="status">{status}</div> : null}
+          {saveError && <p role="alert">{reader[saveError]}</p>}
+          {status ? <div className="px-2 pb-2 text-sm text-dm-accent" role="status">{{ ...reader, ...ui }[status]}</div> : null}
         </div>
       </div>
 
       <div ref={listRef} className="max-h-[70vh] overflow-auto divide-y divide-dm-line">
         {segments.length === 0 ? (
-          <div className="p-3 text-sm text-dm-muted">(no transcript yet)</div>
+          <div className="p-3 text-sm text-dm-muted">{reader.noTranscript}</div>
         ) : (
           segments.map((s, i) => {
             if (!matches(s)) return null;
             const label = s.speakerEdited || s.speakerRaw;
-            const speaker = s.nameEdited || speakerNameMap[label] || label;
+            const speaker = s.nameEdited || speakerNameMap[label] || "";
             const isActive = audioTime !== null && audioTime >= s.startSec && audioTime < s.endSec;
             return (
               <div
@@ -1240,19 +1245,19 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                 data-active-seg={isActive ? "1" : "0"}
                 className={`p-3 flex gap-3 ${isActive ? "bg-dm-soft" : ""}`}
               >
-                <input type="checkbox" aria-label={`Select transcript segment ${i + 1}`} checked={!!selected[i]} onChange={() => toggle(i)} />
+                <input type="checkbox" aria-label={ui.segment + " " + (i + 1)} checked={!!selected[i]} onChange={() => toggle(i)} />
                 <div className="min-w-0 flex-1 space-y-2 wrap-anywhere">
                   <div className="text-xs text-dm-muted flex items-center gap-2 flex-wrap">
                     <button
                       className="dm-button dm-compact"
                       type="button"
                       onClick={() => playSegment(s.startSec, s.endSec)}
-                      title="Play this segment"
+                      title={ui.play}
                     >
                       ▶
                     </button>
 
-                    <button className="dm-link font-mono underline" onClick={() => jumpTo(s.startSec)} title="Jump to segment start">
+                    <button className="dm-link font-mono underline" onClick={() => jumpTo(s.startSec)} title={ui.jump}>
                       {s.startSec.toFixed(1)}s
                     </button>
                     <span>→ {s.endSec.toFixed(1)}s</span>
@@ -1262,32 +1267,34 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                       type="button"
                       disabled={s.speakerRaw === "(silence)"}
                       onClick={() => setWordModeIdx((cur) => (cur === i ? null : i))}
-                      title={s.speakerRaw === "(silence)" ? "Silence segment" : "Split by word: click a word to split at its boundary (Shift+click = before)"}
+                      title={s.speakerRaw === "(silence)" ? ui.silence : ui.wordHint}
                     >
-                      {wordModeIdx === i ? "Word split: ON" : "Word split"}
+                      {wordModeIdx === i ? ui.word + " · " + ui.on : ui.word}
                     </button>
 
                     <button
                       className="dm-button dm-compact"
                       type="button"
                       onClick={() => setEditingIdx((cur) => (cur === i ? null : i))}
-                      title="Edit this segment (Esc to exit, Cmd/Ctrl+Enter to save)"
+                      title={reader.edit + " (Esc · Ctrl/⌘ + Enter)"}
                     >
-                      {editingIdx === i ? "Edit: ON" : "Edit"}
+                      {editingIdx === i ? reader.edit + " · " + ui.on : reader.edit}
                     </button>
 
-                    <select className="dm-field" aria-label={lang === "zh" ? "仅改派本段" : "Reassign this segment"} value={label}
+                    <select className="dm-field" aria-label={ui.single} value={label}
                       onChange={event => {
                         const speakerEdited = event.target.value;
                         commit(prev => prev.map((row, index) => i === index ? { ...row, speakerEdited, nameEdited: undefined } : row));
                       }}>
-                      {speakerOptions.map(key => <option key={key} value={key}>{speakerNameMap[key] || key}</option>)}
+                      {speakerOptions.map(key => <option key={key} value={key}>{speakerNameMap[key] || displaySpeaker(key)}</option>)}
                     </select>
                     <input
                       className="rounded border px-2 py-1 text-xs bg-transparent"
                       value={speaker}
+                      placeholder={displaySpeaker(label)}
+                      aria-label={ui.only}
                       onChange={(e) => renameOnlyThisSegment(i, e.target.value)}
-                      title="Rename only this segment (does not affect others)"
+                      title={ui.only}
                     />
 
                     <button
@@ -1296,12 +1303,12 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                       onClick={() => {
                         const label = s.speakerEdited || s.speakerRaw;
                         renameSpeakerLabel(label, speaker);
-                        setStatus("Applied to all segments with the same speaker");
+                        setStatus("applied");
                         setTimeout(() => setStatus(""), 1500);
                       }}
-                      title="Apply this name to all segments with the same speaker"
+                      title={ui.apply}
                     >
-                      Apply to same speaker
+                      {ui.apply}
                     </button>
 
                     {s.language ? <span className="text-dm-muted">[{s.language}]</span> : null}
@@ -1320,9 +1327,9 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                       }}
                     />
                   ) : wordModeIdx === i || (isActive && !textEdited[i]) ? (
-                    <div className="text-sm leading-7" title={wordModeIdx === i ? "Word mode" : "Playing: auto word highlight"}>
+                    <div className="text-sm leading-7" title={wordModeIdx === i ? ui.wordHint : ui.playing}>
                       {s.speakerRaw === "(silence)" ? (
-                        <span className="text-xs text-dm-muted italic">(silence)</span>
+                        <span className="text-xs text-dm-muted italic">{ui.silence}</span>
                       ) : (
                         (() => {
                           const words = pickWordsMerged();
@@ -1335,7 +1342,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                               (w.word || w.punctuated_word),
                           );
                           if (!ws.length) {
-                            return <div className="text-xs text-dm-accent">(No word-level data available)</div>;
+                            return <div className="text-xs text-dm-accent">{ui.noWords}</div>;
                           }
                           return ws.map((w, wi) => {
                             const token = String((w.punctuated_word || w.word || "").trim());
@@ -1353,7 +1360,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                                   data-word-end={w.end}
                                   data-active-word={activeWord ? "1" : "0"}
                                   className={`inline-block rounded px-1 ${activeWord ? "bg-dm-soft text-dm-accent" : ""}`}
-                                  title={activeWord ? "Playing" : ""}
+                                  title={activeWord ? ui.playing : ""}
                                 >
                                   {token}{" "}
                                 </span>
@@ -1371,7 +1378,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                                 className={`inline-block rounded px-1 hover:bg-dm-soft ${
                                   activeWord ? "bg-dm-soft text-dm-accent" : ""
                                 }`}
-                                title="Click: split after this word; Shift+click: split before"
+                                title={ui.wordHint}
                                 onClick={(e) => {
                                   const t = e.shiftKey ? w.start : splitTime;
                                   // If shiftKey, split BEFORE this word; else AFTER this word.
@@ -1393,10 +1400,7 @@ export default function TranscriptEditor({ meeting, audioSrc, onSaved, onDirtyCh
                       onMouseUp={(e) => captureTextSelection(i, e.currentTarget)}
                       onKeyUp={(e) => captureTextSelection(i, e.currentTarget as HTMLElement)}
                       onPointerUp={(e) => captureTextSelection(i, e.currentTarget as HTMLElement)}
-                      title={
-                        "(Note: split-by-selection is disabled)\n" +
-                        (textSel?.segIndex === i ? `Selected: ${textSel.text.slice(0, 40)}…` : "")
-                      }
+                      title={ui.disabled + (textSel?.segIndex === i ? " · " + textSel.text.slice(0, 40) : "")}
                     >
                       {s.text}
                     </div>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import copy from "./flowCopy.json";
 import { useI18n } from "@/lib/i18n";
 import { Brand } from "./PageFrame";
 import RecordingDownload from "./RecordingDownload";
@@ -24,84 +25,13 @@ type CaptureError = "emptyAudio" | "invalidAudio" | "unreadableAudio" | "uploadE
 const audioFileExtension = /\.(aac|aif|aiff|amr|caf|flac|m4a|m4b|mp3|mp4|oga|ogg|opus|wav|webm|wma|3gp)$/i;
 const waveHeights = [10, 15, 11, 24, 31, 23, 38, 51, 42, 64, 54, 38, 69, 82, 45, 59, 32, 54, 43, 21, 31, 18, 12, 15, 8];
 
-const copy = {
-  en: {
-    myMeetings: "My meetings",
-    lastMeeting: "Open last meeting",
-    back: "Back to home",
-    selectFile: "Browse for an audio file",
-    fileLocation: "Find an existing recording in Files or Downloads.",
-    invalidAudio: "Choose an audio file, such as MP3, WAV or M4A.",
-    unreadableAudio: "Couldn’t open this file. Select the saved recording from Files or Downloads.",
-    formats: "MP3, WAV, M4A, WebM or OGG",
-    microphoneLevel: "Microphone level",
-    keepScreenOn: "Keep this page open and leave your screen on while recording.",
-    screenStaysOn: "The screen will stay awake while this page is open. Avoid locking your phone.",
-    recordingInterrupted: "Part of this recording may be silent. Check the microphone level as you speak.",
-    start: "Start recording",
-    stop: "Stop recording",
-    upload: "Upload audio",
-    recording: "Recording",
-    requesting: "Waiting for microphone access…",
-    stopping: "Preparing recording…",
-    uploading: "Uploading audio…",
-    retry: "Retry upload",
-    emptyAudio: "This audio is empty. Choose another file or make a new recording.",
-    uploadError: "Couldn’t upload the audio. Check your connection and retry.",
-    unsupported: "Microphone recording requires a supported browser and a secure connection. You can upload an audio file here.",
-    micStopped: "The microphone stopped unexpectedly. Try recording again.",
-    micDenied: "Allow microphone access in your browser to record, or upload an audio file.",
-    micUnavailable: "Couldn’t start recording. Check that a microphone is available or upload an audio file.",
-    recordingTitle: "Meeting recording",
-    uploadedTitle: "Uploaded recording",
-    details: "Meeting details (optional)",
-    detailFields: { title: "Title", meetingAt: "Date and time", attendees: "Attendees", location: "Location", meetingBackground: "Meeting background", recognitionTerms: "Names and terms" },
-    contextHelp: "A sentence about the purpose of the meeting helps organize the minutes.",
-    termsHelp: "Add names or terms to help transcription. You can paste a list.",
-  },
-  zh: {
-    myMeetings: "我的会议",
-    lastMeeting: "查看上次会议",
-    back: "返回首页",
-    selectFile: "浏览已有录音",
-    fileLocation: "在「文件」或「下载」中找到已录好的音频。",
-    invalidAudio: "请选择 MP3、WAV 或 M4A 等音频文件。",
-    unreadableAudio: "无法读取这个文件。请在「文件」或「下载」中选择已保存的录音。",
-    formats: "MP3、WAV、M4A、WebM 或 OGG",
-    microphoneLevel: "麦克风音量",
-    keepScreenOn: "录音期间请保持屏幕点亮，并停留在此页面。",
-    screenStaysOn: "录音期间页面会保持亮屏，请勿手动锁屏。",
-    recordingInterrupted: "部分录音可能没有声音。请说句话，确认麦克风音量条有反应。",
-    start: "开始录音",
-    stop: "停止录音",
-    upload: "上传音频",
-    recording: "录音中",
-    requesting: "正在请求麦克风权限…",
-    stopping: "正在准备录音…",
-    uploading: "正在上传音频…",
-    retry: "重试上传",
-    emptyAudio: "音频为空。请选择其他文件或重新录音。",
-    uploadError: "无法上传音频。请检查网络连接后重试。",
-    unsupported: "录音需要浏览器支持，并且需要安全连接。你也可以直接上传音频文件。",
-    micStopped: "麦克风意外停止。请重新录音。",
-    micDenied: "请在浏览器中允许麦克风访问，或直接上传音频文件。",
-    micUnavailable: "无法开始录音。请检查麦克风是否可用，或直接上传音频文件。",
-    recordingTitle: "会议录音",
-    uploadedTitle: "上传的录音",
-    details: "会议详情（选填）",
-    detailFields: { title: "标题", meetingAt: "日期和时间", attendees: "参会人", location: "地点", meetingBackground: "会议背景", recognitionTerms: "专有名词" },
-    contextHelp: "简单写一句会议目的，有助于整理纪要。",
-    termsHelp: "可直接粘贴人名、公司名或术语，供转录参考。",
-  },
-};
-
 export default function Home({ previewSeconds, uploadAccept }: { previewSeconds: number | null; uploadAccept: string }) {
-  const { lang, locale } = useI18n();
+  const { locale } = useI18n();
   const site = siteCopy[locale];
   const labels = workspaceCopy[locale];
   const paymentsEnabled = previewSeconds !== null;
   const offer = homeOffer(site, locale, previewSeconds) + (paymentsEnabled ? " " + site["site.once"] : "");
-  const t = copy[lang];
+  const t = copy[locale];
   const legacyLabels = locale === "en" || locale === "zh-CN";
   const { status: authStatus, data: session } = useSession();
   const user = session?.user;
@@ -294,7 +224,7 @@ export default function Home({ previewSeconds, uploadAccept }: { previewSeconds:
     try {
       const fd = new FormData();
       const fileTitle = uploadFile === file ? file.name.replace(/\.[^.]+$/, "").trim() : "";
-      const date = startedAt.toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US", { dateStyle: "medium" });
+      const date = startedAt.toLocaleDateString(locale, { dateStyle: "medium" });
       const meetingAt = details.meetingAt ? new Date(details.meetingAt) : startedAt;
       fd.append("title", details.title.trim() || (recording ? `${t.recordingTitle} · ${date}` : fileTitle || t.uploadedTitle));
       fd.append("meetingAt", meetingAt.toISOString());
@@ -450,29 +380,29 @@ export default function Home({ previewSeconds, uploadAccept }: { previewSeconds:
 
   const feedback = <>
     <div className={styles.status} role="status">
-      {capture === "idle" || isRecording ? null : isUploading ? t.uploading : t[capture]}
+      {capture === "idle" || isRecording ? null : isUploading ? t.uploading : capture === "requesting" ? t.requestingMic : t.stopping}
     </div>
     {uploadError && <p className={styles.error} role="alert">{t[uploadError]}</p>}
     {failedUpload && capture === "idle" && (
-      <button type="button" className="dm-button" onClick={() => void submitAudio(failedUpload)}>{t.retry}</button>
+      <button type="button" className="dm-button" onClick={() => void submitAudio(failedUpload)}>{t.retryUpload}</button>
     )}
     {localRecording && <div className={styles.recordingDownload}><RecordingDownload {...localRecording} /></div>}
   </>;
 
-  const meetingDetails = (labels?: typeof workspaceCopy.en) => <details className={styles.captureDetails}>
-    <summary>{labels?.details ?? t.details}</summary>
+  const meetingDetails = (labels: typeof workspaceCopy.en) => <details className={styles.captureDetails}>
+    <summary>{labels.details}</summary>
     <fieldset disabled={capture !== "idle"}>
-      <label>{labels?.title ?? t.detailFields.title}<input className="dm-field" maxLength={200} value={details.title}
+      <label>{labels.title}<input className="dm-field" maxLength={200} value={details.title}
         onChange={(event) => setDetails({ ...details, title: event.target.value })} /></label>
-      <label>{labels?.meetingBackground ?? t.detailFields.meetingBackground}<textarea className="dm-field" rows={3} maxLength={1200} value={details.meetingBackground}
-        onChange={(event) => setDetails({ ...details, meetingBackground: event.target.value })} />{(!labels || labels.details === t.details) && <small>{t.contextHelp}</small>}</label>
-      <label>{labels?.recognitionTerms ?? t.detailFields.recognitionTerms}<textarea className="dm-field" rows={2} maxLength={500} value={details.recognitionTerms}
-        onChange={(event) => setDetails({ ...details, recognitionTerms: event.target.value })} />{(!labels || labels.details === t.details) && <small>{t.termsHelp}</small>}</label>
-      <label>{labels?.attendees ?? t.detailFields.attendees}<textarea className="dm-field" rows={2} maxLength={2000} value={details.attendees}
+      <label>{labels.meetingBackground}<textarea className="dm-field" rows={3} maxLength={1200} value={details.meetingBackground}
+        onChange={(event) => setDetails({ ...details, meetingBackground: event.target.value })} /><small>{t.contextHelp}</small></label>
+      <label>{labels.recognitionTerms}<textarea className="dm-field" rows={2} maxLength={500} value={details.recognitionTerms}
+        onChange={(event) => setDetails({ ...details, recognitionTerms: event.target.value })} /><small>{t.termsHelp}</small></label>
+      <label>{labels.attendees}<textarea className="dm-field" rows={2} maxLength={2000} value={details.attendees}
         onChange={(event) => setDetails({ ...details, attendees: event.target.value })} /></label>
-      <label>{labels?.meetingAt ?? t.detailFields.meetingAt}<input className="dm-field" type="datetime-local" value={details.meetingAt}
+      <label>{labels.meetingAt}<input className="dm-field" type="datetime-local" value={details.meetingAt}
         onChange={(event) => setDetails({ ...details, meetingAt: event.target.value })} /></label>
-      <label>{labels?.location ?? t.detailFields.location}<input className="dm-field" maxLength={250} value={details.location}
+      <label>{labels.location}<input className="dm-field" maxLength={250} value={details.location}
         onChange={(event) => setDetails({ ...details, location: event.target.value })} /></label>
     </fieldset>
   </details>;

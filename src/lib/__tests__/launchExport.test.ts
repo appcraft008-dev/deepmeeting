@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { actionCsv, exportLayout, subtitles, plainText } from "../launchExport";
+import transcript from "../../app/meetings/[id]/transcriptCopy.json";
+import meeting from "../../app/meetings/[id]/meetingCopy.json";
+import flow from "../../app/flowCopy.json";
 import reader from "../../app/meetings/[id]/readerCopy.json";
 import launch from "../../app/launchCopy.json";
 import library from "../../app/my-meetings/libraryCopy.json";
@@ -29,10 +32,15 @@ test("launch, reader, sign-in and sharing messages cover every language with no 
     assert.equal(labels.playFrom.split("{time}").length, 2);
     assert.equal(labels.evidence.split("{time}").length, 2);
   }
-  for (const copy of [launch,signIn,library,share,reader]) {
+  for (const copy of [launch,signIn,library,share,reader,meeting,transcript,flow]) {
     assert.deepEqual(Object.keys(copy).sort(),Object.keys(languages).sort());
     for (const labels of Object.values(copy)) {
       assert.deepEqual(Object.keys(labels).sort(), Object.keys(copy.en).sort());
+      const english: Record<string, string> = copy.en;
+      for (const [key, value] of Object.entries(labels)) {
+        assert.ok(typeof value === "string");
+        assert.deepEqual(value.match(/\{\w+\}/g)?.sort(), english[key].match(/\{\w+\}/g)?.sort(), key);
+      }
       assert.ok(Object.values(labels).every(text=>typeof text==="string" && text.trim() && !text.includes("123456")));
     }
   }

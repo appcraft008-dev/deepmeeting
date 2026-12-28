@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { quoteMinutes } from "@/lib/transcriptionQuota";
-import { systemLanguage } from "@/lib/workspaceLanguage";
+import { useI18n } from "@/lib/i18n";
 import copy from "../../quotaCopy.json";
 import workspace from "../../workspaceCopy.json";
 import s from "./result.module.css";
@@ -11,8 +11,8 @@ export type QuotaMeeting = {
 };
 
 export default function QuotaDialog({ meeting, refresh }: { meeting: QuotaMeeting; refresh: () => Promise<void> }) {
-  const { quota: q, quotaLanguage, transcriptionPaid: paid, id } = meeting;
-  const lang = systemLanguage(quotaLanguage && quotaLanguage !== "system" ? quotaLanguage : navigator.language);
+  const { quota: q, transcriptionPaid: paid, id } = meeting;
+  const { locale: lang } = useI18n();
   const t = copy[lang];
   const labels = workspace[lang];
   const dialog = useRef<HTMLDialogElement>(null);

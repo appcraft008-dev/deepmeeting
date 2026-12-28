@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import copy from "./flowCopy.json";
 import { useI18n } from "@/lib/i18n";
 
 export default function MeetingSave({
@@ -12,12 +13,12 @@ export default function MeetingSave({
   openOnReturn?: boolean;
   onSaved: () => void;
 }) {
-  const { lang } = useI18n();
-  const zh = lang === "zh";
+  const { locale } = useI18n();
+  const ui = copy[locale];
   const [choice, setChoice] = useState(meetingId ? "current" : "all");
   const [open, setOpen] = useState(signedIn && openOnReturn);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
 
   function openSave() {
     if (signedIn) {
@@ -31,7 +32,7 @@ export default function MeetingSave({
 
   function close() {
     setOpen(false);
-    setError("");
+    setError(false);
     const next = new URL(location.href);
     if (!next.searchParams.has("save")) return;
     next.searchParams.delete("save");
@@ -41,7 +42,7 @@ export default function MeetingSave({
   async function save(scope: string) {
     if (busy) return;
     setBusy(true);
-    setError("");
+    setError(false);
     try {
       const response = await fetch("/api/auth/claim-guest", {
         method: "POST",
@@ -52,7 +53,7 @@ export default function MeetingSave({
       close();
       onSaved();
     } catch {
-      setError(zh ? "无法保存会议，请重试。" : "Could not save your meetings. Try again.");
+      setError(true);
     } finally {
       setBusy(false);
     }
@@ -66,36 +67,36 @@ export default function MeetingSave({
   if (guestCount !== undefined && signedIn) return (
     <div className="grid gap-2">
       <button type="button" className="dm-primary" disabled={busy} onClick={() => void save("all")}>
-        {busy ? (zh ? "正在同步…" : "Syncing…")
-          : zh ? `同步此浏览器的 ${guestCount} 条会议` : `Sync meetings from this browser (${guestCount})`}
+        {busy ? ui.syncing
+          : ui.sync.replace("{n}", guestCount.toLocaleString(locale))}
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{ui.failedSave}</p>}
     </div>
   );
 
   if (!open) return <button type="button" className="dm-primary" onClick={openSave}>
-    {meetingId ? (zh ? "保存到我的会议" : "Save to my meetings")
-      : signedIn ? (zh ? "保存此浏览器的会议" : "Save meetings from this browser")
-        : (zh ? "登录并保存" : "Sign in and save")}
+    {meetingId ? ui.saveMeeting
+      : signedIn ? ui.saveBrowser
+        : ui.signSave}
   </button>;
 
   return (
     <form className="dm-panel grid gap-3 text-sm" onSubmit={submit}>
       <fieldset className="grid gap-2">
-        <legend className="mb-2 font-semibold">{zh ? "选择要保存的会议" : "Choose the meetings to save"}</legend>
+        <legend className="mb-2 font-semibold">{ui.choose}</legend>
         {meetingId && <label className="flex items-center gap-2">
           <input type="radio" name="scope" value="current" checked={choice === "current"} onChange={() => setChoice("current")} />
-          {zh ? "只保存当前会议" : "Save this meeting only"}
+          {ui.only}
         </label>}
         <label className="flex items-center gap-2">
           <input type="radio" name="scope" value="all" checked={choice === "all"} onChange={() => setChoice("all")} />
-          {zh ? "保存此浏览器的所有访客会议" : "Save all guest meetings from this browser"}
+          {ui.allGuest}
         </label>
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{ui.failedSave}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="dm-primary" disabled={busy}>{zh ? "确认保存" : "Confirm save"}</button>
-        <button type="button" className="dm-button" disabled={busy} onClick={close}>{zh ? "取消" : "Cancel"}</button>
+        <button type="submit" className="dm-primary" disabled={busy}>{ui.confirmSave}</button>
+        <button type="button" className="dm-button" disabled={busy} onClick={close}>{ui.cancel}</button>
       </div>
     </form>
   );
