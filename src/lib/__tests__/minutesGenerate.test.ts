@@ -41,11 +41,13 @@ test("detailed minutes use ordered evidence from the entire long transcript", as
   });
   const result = await generateMinutes({ title: "Test", meetingAtIso: "2026-01-01", attendees: "", segments, outputLang: "en" });
   assert.ok(evidenceCalls.length >= 3);
+  for (const prompt of evidenceCalls) assert.match(prompt, /explicit first-person commitment/);
   assert.deepEqual(evidenceCalls.flatMap((prompt) => [...prompt.matchAll(/^\[S(\d+)\]/gm)].map((match) => Number(match[1]))),
     segments.map((_, i) => i + 1));
   for (const prompt of [finalPrompt, reviewPrompt]) {
     assert.doesNotMatch(prompt, /\p{Script=Han}/u);
     assert.match(prompt, /People and organizations/);
+    assert.match(prompt, /without a second speaker/);
   }
   assert.match(finalPrompt, /- Detail: detailed/);
   assert.match(finalPrompt, /\[S1\].*Fact 1[\s\S]+\[S60\].*Fact 60/);
@@ -63,6 +65,7 @@ test("minutes continue using OpenAI when TokenHub is not configured", async (t) 
       else process.env[name] = previous;
     });
   }
+  let summaryPrompt = "";
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     assert.equal(input, "https://api.openai.com/v1/chat/completions");
     assert.equal(new Headers(init.headers).get("authorization"), "Bearer openai-test-fixture");
@@ -73,10 +76,19 @@ test("minutes continue using OpenAI when TokenHub is not configured", async (t) 
       assert.match(payload.messages[1].content, /東京/);
     }
     assert.equal(payload.thinking, undefined);
+    if (payload.messages[0].content.includes("Summarize meeting evidence")) {
+      summaryPrompt = payload.messages[1].content;
+      return Response.json({ choices: [{ message: { content: "Library hours were reviewed. {{s:S1}}" } }] });
+    }
     return Response.json({ choices: [{ message: { content: "Meeting information" } }] });
   });
   const result = await generateMinutes({
-    title: "東京", meetingAtIso: "2026-01-01", attendees: "", segments: [], outputLang: "es", detailLevel: "short", includeBrief: true,
+    title: "東京", meetingAtIso: "2026-01-01", attendees: "",
+    segments: [{ startSec: 8, endSec: 14, speakerRaw: "Speaker 1", text: "We reviewed library hours. Nous allons préparer douze affiches." }],
+    outputLang: "es", detailLevel: "short", includeBrief: true,
   });
+  assert.match(summaryPrompt, /opening sentence/);
+  assert.match(summaryPrompt, /We reviewed library hours/);
+  assert.equal(result.briefText, "Library hours were reviewed. {{t:8}}");
   assert.equal(result.minutesText, "Meeting information");
 });
