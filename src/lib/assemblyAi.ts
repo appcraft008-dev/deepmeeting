@@ -100,3 +100,19 @@ export function normalizeAssemblyAi(transcript: Pick<Transcript, "utterances" | 
   });
   return { segments, words, diarized: speakers.size > 0 };
 }
+
+// A forced extra label can split a single word out of an otherwise uninterrupted sentence.
+export function matchesSpeakerCount(segments: { startSec: number; endSec: number; speakerRaw: string; text: string }[], expected: number) {
+  const turns = new Map<string, number>();
+  for (const { speakerRaw } of segments) {
+    if (speakerRaw !== "Unknown speaker") turns.set(speakerRaw, (turns.get(speakerRaw) ?? 0) + 1);
+  }
+  if (turns.size !== expected) return false;
+  return !segments.some(({ speakerRaw, startSec, endSec, text }, i) => {
+    const before = segments[i - 1], after = segments[i + 1];
+    return turns.get(speakerRaw) === 1 && endSec - startSec < 1 && /^\p{Ll}+$/u.test(text)
+      && before && after && before.speakerRaw !== "Unknown speaker" && before.speakerRaw === after.speakerRaw
+      && startSec - before.endSec < 0.1 && after.startSec - endSec < 0.1
+      && /\p{L}$/u.test(before.text) && /^\p{L}/u.test(after.text);
+  });
+}
