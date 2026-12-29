@@ -1,13 +1,30 @@
+import { languages } from "./workspaceLanguage";
 import type { TranscriptSeg } from "./minutesGenerate";
 
 export type MinutesMode = "meeting" | "keynote" | "interview" | "panel";
 export type MinutesDetailLevel = "short" | "detailed";
 
-export const defaultMinutesLanguage = "zh";
-export const minutesLanguages = { zh: "简体中文", en: "English", es: "Español" } as const;
+export const defaultMinutesLanguage = "auto";
+export const meetingLanguages = {
+  zh: "中文", en: languages.en, fr: languages.fr, de: languages.de, it: languages.it,
+  es: languages.es, pt: "Português", ru: languages.ru, pl: languages.pl, el: languages.el,
+  ja: languages.ja, ko: languages.ko,
+};
+export const minutesLanguages = { ...meetingLanguages, zh: languages["zh-CN"], "zh-Hant": languages["zh-Hant"], pt: languages["pt-BR"] };
 
-export function isMinutesLanguage(value: unknown): value is keyof typeof minutesLanguages {
-  return typeof value === "string" && Object.hasOwn(minutesLanguages, value);
+export function isMeetingLanguage(value: unknown): value is string {
+  return typeof value === "string" && (value === "auto" || Object.hasOwn(meetingLanguages, value));
+}
+
+export function minutesFallback(preference: string | undefined, locale: string) {
+  if (preference && preference !== "auto" && isMinutesLanguage(preference)) return preference;
+  if (locale === "zh-CN") return "zh";
+  if (locale === "pt-BR") return "pt";
+  return isMinutesLanguage(locale) && locale !== "auto" ? locale : "en";
+}
+
+export function isMinutesLanguage(value: unknown): value is "auto" | keyof typeof minutesLanguages {
+  return typeof value === "string" && (value === "auto" || Object.hasOwn(minutesLanguages, value));
 }
 
 export type SentenceRef = {

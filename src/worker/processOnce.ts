@@ -1,3 +1,6 @@
+import { generateBrief } from "../lib/minutesGenerate";
+import { computeMinutesSourceHash } from "../lib/minutesLLM";
+import { resolveMinutesLanguage } from "../lib/langDetect";
 import { processingFailed, processRefund } from "../lib/meetingSettlement";
 import "../lib/env";
 import { dailyPreviewLimit, previewDay } from "../lib/accountUsage";
@@ -207,6 +210,9 @@ export async function processOnce() {
     guestId?: string | null;
     userId?: string | null;
     asrOutputLang?: string;
+    meetingLanguage: string;
+    pendingLanguage: string | null;
+    trialState: string | null;
     status: string;
     payStatus: string;
     paidAt: Date | null;
@@ -220,6 +226,11 @@ export async function processOnce() {
     minutes?: { minutesJson: unknown; outputLang: string } | null;
   };
 
+  const correcting = next.pendingLanguage !== null;
+  const recognition = next.pendingLanguage ?? next.meetingLanguage;
+  const language = recognition === "auto" ? undefined : recognition;
+  const briefOnly = next.trialState && !["USED", "RESERVED"].includes(next.trialState);
+  const previousStatus = briefOnly ? "BRIEF_READY" : "DONE";
   let clip: string | undefined;
   try {
     let filePath = path.join(uploadsDir, next.audioObjectKey);
@@ -241,9 +252,9 @@ export async function processOnce() {
     const hasPreviewMinutes = (next.minutes?.minutesJson as { preview?: boolean } | null)?.preview === true;
     const hasPartialMinutes = (next.minutes?.minutesJson as { partialTranscript?: boolean } | null)?.partialTranscript === true;
     const needsMinutes = next.status !== "RETRANSCRIBE_REQUESTED" || !next.minutes || hasPreviewMinutes || hasPartialMinutes;
-    const useAssemblyAi = asrMode === "assemblyai" && fullAccess && next.asrOutputLang === "auto"
+    const useAssemblyAi = asrMode === "assemblyai" && fullAccess && (correcting || next.asrOutputLang === "auto")
       && next.status !== "PREVIEW_DONE" && !hasPreviewMinutes;
-    const useChunkedAsr = useAssemblyAi || !fullAccess || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
+    const useChunkedAsr = correcting || !!language || useAssemblyAi || !fullAccess || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
       asrMode: asrMode === "assemblyai" ? "deepgram" : asrMode,
       durationSec: audioDurationSec,
       paid: fullAccess,
@@ -320,7 +331,7 @@ export async function processOnce() {
           .map(({ display }) => display)
           .filter((term) => term.length <= 50 && term.split(/\s+/).length <= 6)
           .slice(0, 30);
-        const transcription = await transcribeWithAssemblyAi(filePath, targetDur, keyterms);
+        const transcription = await transcribeWithAssemblyAi(filePath, targetDur, keyterms, language);
         diarized = transcription.diarized;
         sentSec = targetDur;
         outSegs.push(...transcription.segments);
@@ -375,10 +386,10 @@ export async function processOnce() {
           let lastErr: unknown = null;
           for (let a = 1; a <= attemptMax; a++) {
             try {
-              if (outputLang === "en") {
+              if (!correcting && !language && outputLang === "en") {
                 return await openaiTranslateToEnglishVerbose({ audioWav: wav });
               }
-              return await openaiTranscribeVerbose({ audioWav: wav });
+              return await openaiTranscribeVerbose({ audioWav: wav, language });
             } catch (e: unknown) {
               lastErr = e;
               const msg = e instanceof Error ? e.message : String(e);
@@ -456,6 +467,33 @@ export async function processOnce() {
         ...(continueFromSec > 0 && Array.isArray(previousEdits.userSegments) && previousEdits.userSegments.length
           ? { userSegments: [...previousEdits.userSegments, ...outSegs] } : {}),
       };
+
+      if (correcting) {
+        const quality = validateTranscriptCompleteness({ durationSec: targetDur, segments: mergedSegs });
+        if (!quality.ok) throw new Error(quality.reason);
+        // Keep the readable version intact until recognition and any free summary both succeed.
+        const briefText = briefOnly ? await generateBrief(
+          mergedSegs, mergedPatches.flatMap(patch => patch.words),
+        ) : null;
+        if (briefOnly && !briefText) throw new Error("Empty summary");
+        await prisma.meeting.update({
+          where: { id: next.id, status: "NORMALIZING", pendingLanguage: recognition },
+          data: {
+            status: previousStatus, meetingLanguage: recognition, pendingLanguage: null, asrOutputLang: "auto",
+            repairPatches: { deleteMany: {} },
+            transcript: { update: {
+              revision: { increment: 1 }, provider, diarized, durationSec: audioDurationSec,
+              rawJson: { ...editedJson, durationSec: targetDur, preview: false, segmentsFine: mergedSegs, raw: null },
+              editedJson,
+            } },
+            ...(briefText && { minutes: { update: {
+              briefText, revision: { increment: 1 },
+              sourceHash: computeMinutesSourceHash(mergedSegs),
+            } } }),
+          },
+        });
+        return true;
+      }
 
       await prisma.transcript.upsert({
         where: { meetingId: next.id },
@@ -1000,7 +1038,13 @@ export async function processOnce() {
     return true;
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
-    await processingFailed(next.id, msg);
+    if (correcting) {
+      console.error("[worker] language correction failed", next.id, msg.slice(0, 160));
+      await prisma.meeting.updateMany({
+        where: { id: next.id, pendingLanguage: recognition },
+        data: { status: previousStatus, pendingLanguage: null, error: "LANGUAGE_CORRECTION_FAILED" },
+      });
+    } else await processingFailed(next.id, msg);
     return true;
   } finally {
     if (clip) await fs.unlink(clip).catch(() => undefined);
@@ -1024,7 +1068,7 @@ async function generatePartialMinutes(id: string) {
     const { segments } = await composeTranscriptView(id);
     if (!segments.length) throw new Error("Partial transcript is empty");
     const { generateMinutes } = await import("../lib/minutesGenerate");
-    const outputLang = meeting.minutes?.outputLang || defaultMinutesLanguage;
+    const outputLang = await resolveMinutesLanguage(meeting.minutes?.outputLang || defaultMinutesLanguage, meeting.minutesFallback, segments);
     const { minutesText } = await generateMinutes({
       title: meeting.title,
       meetingAtIso: meeting.meetingAt.toISOString(),

@@ -148,11 +148,11 @@ aside.sidebar[data-compact=true] { width: 76px; padding-inline: 12px; }
   max-width: none;
   max-height: none;
   border-radius: 0;
-  padding: 54px max(5vw,calc((100vw - 1100px)/2)) 64px max(310px,calc((100vw - 596px)/2));
+  padding: 54px max(5vw,calc((100vw - 1100px)/2)) 64px max(376px,calc((100vw - 560px)/2));
 }
 .workspace .settings nav {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 0 auto 0 76px;
   width: 252px;
   padding: 48px 18px;
   align-content: start;
@@ -160,12 +160,19 @@ aside.sidebar[data-compact=true] { width: 76px; padding-inline: 12px; }
   border-right: 1px solid var(--line);
   overflow: auto;
 }
+.rail {
+  position: fixed; inset: 0 auto 0 0; width: 76px; padding: 18px 0;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  background: var(--side); border-right: 1px solid var(--line);
+}
+.rail :is(button, a) { display: grid; place-items: center; width: 44px; padding-inline: 0; }
+.rail :is(button, a):hover { background: var(--soft); color: var(--accent); }
 .settings nav h2 { margin: 0 12px 24px; font-size: 22px; }
 .settings nav button { display: flex; align-items: center; gap: 12px; font-size: 14px; }
 .settings nav svg { flex: none; }
 .settings nav button:is(:hover,[aria-current]) { background: var(--soft); color: var(--accent); }
 .settings header h2 { font-size: 24px; line-height: 34px; }
-.settings > form, .usage ul:not(:empty), .usage dl > div {
+.group, .settings > form, .usage ul:not(:empty), .usage dl > div {
   padding: 16px 20px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -173,15 +180,21 @@ aside.sidebar[data-compact=true] { width: 76px; padding-inline: 12px; }
 }
 .settings form button { color: var(--accent); font-weight: 600; }
 .settings > h3, .usage h3 { margin: 26px 0 16px; font-weight: 600; }
-.workspace .settings > label { margin: 0; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.workspace .group label { margin: 0; padding-block: 12px; }
+.workspace .group label + label { border-top: 1px solid var(--line); }
+.workspace .group select { width: min(100%, 16rem); justify-self: end; }
+.workspace .group { padding-block: 4px; }
+.group small { grid-column: 1 / -1; color: var(--muted); }
 .usage li:first-child { border: 0; }
 @media (max-width: 960px) {
+  .rail { display: none; }
   .workspace dialog.settings { padding: 0 5vw 40px; }
   .workspace .settings nav { position: static; grid-template-columns: 1fr 1fr; width: auto; padding: 12px 4vw; margin: 0 -5vw 18px; border: 0; }
   .settings nav h2 { display: none; }
   .workspace .settings nav button { padding: 6px; gap: 6px; }
 }
 @media (max-width: 640px) {
+  .workspace .group select { width: 100%; }
   .usage dl { grid-template-columns: 1fr; }
   .usage dl > div { margin-block: 0; }
   .usage ul:not(:empty) { padding: 12px; }

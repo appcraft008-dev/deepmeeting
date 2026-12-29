@@ -30,6 +30,10 @@ model Meeting {
   audioObjectKey String
   audioFilename  String
 
+  meetingLanguage String @default("auto")
+  minutesFallback String @default("en")
+  pendingLanguage String?
+
   // Transcription output language preference.
   // - "auto": keep original language (auto-detect)
   // - "en": translate non-English audio into English
@@ -218,6 +222,8 @@ model User {
   name          String?
   email         String?   @unique
   uiLanguage    String?
+  meetingLanguage String @default("auto")
+  minutesLanguage String @default("auto")
   timeZone      String?
   readingSize   Int @default(16)
   shareDays     Int @default(7)

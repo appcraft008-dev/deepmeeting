@@ -1,3 +1,5 @@
+import { minutesFallback } from "@/lib/minutesModes";
+import { systemLanguage } from "@/lib/workspaceLanguage";
 import { currentQuote, availableQuota } from "@/lib/transcriptionQuota";
 import { getAudioDurationSec } from "@/lib/audioInfo";
 import { fullMeetingStatuses, meetingPaymentsEnabled } from "@/lib/meetingPayments";
@@ -30,7 +32,7 @@ async function ensureDirs() {
 
 export async function POST(req: NextRequest) {
   try {
-    const { userId } = await meetingViewer(req);
+    const { userId, session } = await meetingViewer(req);
     const form = await req.formData();
 
   const uploadId = form.get("uploadId");
@@ -55,8 +57,8 @@ export async function POST(req: NextRequest) {
   const durationMinutes = durationMinutesRaw ? Number.parseInt(durationMinutesRaw, 10) : null;
 
   const file = form.get("file");
-  let asrOutputLang = String(form.get("asrOutputLang") || "en").trim().toLowerCase() || "en";
-  if (asrOutputLang !== "en" && asrOutputLang !== "auto") asrOutputLang = "en";
+  let asrOutputLang = String(form.get("asrOutputLang") || "auto").trim().toLowerCase();
+  if (asrOutputLang !== "en" && asrOutputLang !== "auto") asrOutputLang = "auto";
 
   if (!title) return NextResponse.json({ error: "title required" }, { status: 400 });
   if ([title.length > 200, attendeesRawInput.length > 2000, (location?.length ?? 0) > 250,
@@ -144,11 +146,16 @@ export async function POST(req: NextRequest) {
   if ((pilot || metered) && resultEmail) return NextResponse.json({ error: "Email delivery requires full minutes" }, { status: 409 });
   const batch = form.get("batch") === "1";
   if (batch && (!metered || !uploadId)) return NextResponse.json({ error: "Batch unavailable" }, { status: 409 });
+  const account = session?.user;
+  const meetingLanguage = account?.meetingLanguage ?? "auto";
+  const locale = account?.uiLanguage && account.uiLanguage !== "system" ? account.uiLanguage
+    : systemLanguage(req.cookies.get("ui.lang")?.value || req.headers.get("accept-language")?.split(",")[0] || "en");
+  const fallback = minutesFallback(account?.minutesLanguage, locale);
   const existing = batch ? null : await prisma.meeting.findFirst({
     where: {
       audioHash,
       archivedAt: null,
-      asrOutputLang,
+      asrOutputLang, meetingLanguage, minutesFallback: fallback,
       meetingBackground,
       recognitionTerms,
       location,
@@ -196,7 +203,7 @@ export async function POST(req: NextRequest) {
     userId: userId || null,
     resultEmail,
     ...(resultEmail ? { deliveryStatus: "PENDING", deliveryNextAt: new Date() } : {}),
-    asrOutputLang,
+    asrOutputLang, meetingLanguage, minutesFallback: fallback,
     status: "UPLOADED",
     trialState: pilot || metered ? "BRIEF" : null,
     payStatus: paymentsEnabled ? "UNPAID" : "FREE",

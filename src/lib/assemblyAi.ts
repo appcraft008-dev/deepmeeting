@@ -19,7 +19,7 @@ class AssemblyAiHttpError extends Error {
   }
 }
 
-export async function transcribeWithAssemblyAi(filePath: string, durationSec: number, keyterms: string[] = []) {
+export async function transcribeWithAssemblyAi(filePath: string, durationSec: number, keyterms: string[] = [], language?: string) {
   const key = process.env.ASSEMBLYAI_API_KEY;
   if (!key) throw new Error("AssemblyAI is missing its API key");
   const credentials = { authorization: key };
@@ -50,7 +50,7 @@ export async function transcribeWithAssemblyAi(filePath: string, durationSec: nu
     body: JSON.stringify({
       audio_url: upload.upload_url,
       speech_models: [assemblyAiModel],
-      language_detection: true,
+      ...(language ? { language_code: language } : { language_detection: true }),
       speaker_labels: true,
       ...(keyterms.length ? { keyterms_prompt: keyterms } : {}),
     }),

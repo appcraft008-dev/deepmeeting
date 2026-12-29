@@ -55,13 +55,13 @@ try {
   await wait("main section");
   assert.equal(rows().length, 0);
   await click("aside > button:last-child");
-  const lang = "dialog[open] select:first-of-type";
+  const lang = "dialog[open] select[name=language]";
   const select = async (code) => {
     await wait(lang);
     await page.select(lang, code);
     await page.waitForFunction(
       (code) =>
-        document.querySelector("main").parentElement.lang === code && !document.querySelector("select").disabled,
+        document.querySelector("main").parentElement.lang === code && !document.querySelector("select[name=language]").disabled,
       {},
       code,
     );
@@ -71,7 +71,7 @@ try {
   await wait('dialog[open] input[type=month]');
   await click('dialog[open] nav button:first-of-type');
   await wait('dialog[open] input[name=name]');
-  const appearance = "dialog[open] label:nth-of-type(2) select";
+  const appearance = "dialog[open] select[name=theme]";
   for (const code of Object.keys(JSON.parse(readFileSync("src/app/workspaceCopy.json", "utf8")))) {
     await select(code);
     for (const width of [320, 390, 768, 1440]) {
@@ -113,6 +113,7 @@ try {
   await click("dialog[open] form button");
   await until(() => document.querySelector("input[name=name]")?.value === "QA 李明");
   for (const [field, value] of [["readingSize","20"],["shareDays","30"]]) {
+    if (field === "shareDays") await click("[data-section=privacy]");
     const selector = "dialog[open] select[name="+field+"]";
     await page.select(selector,value);
     await page.waitForFunction((s,v)=>document.querySelector(s)?.value===v && !document.querySelector(s).disabled,{},selector,value);
@@ -124,6 +125,7 @@ try {
       method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({owner,...body}),
     })).status,id,body),body.owner?401:400);
   }
+  await click("[data-section=settings]");
   await select("de");
   await page.keyboard.press("Escape");
   await page.reload();
@@ -135,7 +137,10 @@ try {
   assert.equal(await page.$eval(lang, (el) => el.value), "de");
   await click("dialog[open] nav button:first-child");
   await wait(nameInput);
-  assert.deepEqual(await page.$$eval("dialog[open] [name]",els=>els.slice(0,3).map(el=>el.value)),["QA 李明","20","30"]);
+  assert.equal(await page.$eval(nameInput, el => el.value), "QA 李明");
+  assert.equal(await page.$eval("[name=readingSize]", el => el.value), "20");
+  await click("[data-section=privacy]");
+  assert.equal(await page.$eval("[name=shareDays]", el => el.value), "30");
   console.log("PASS profile, reading size, share duration, persistence and owner checks");
   await page.keyboard.press("Escape");
   await click("main div button:nth-child(2)");

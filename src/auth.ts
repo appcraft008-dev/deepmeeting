@@ -13,6 +13,8 @@ type AccountPreferences = {
   uiLanguage?: string | null;
   timeZone?: string | null;
   speakerMode?: string;
+  meetingLanguage?: string;
+  minutesLanguage?: string;
   readingSize?: number;
   shareDays?: number;
 };
@@ -73,6 +75,7 @@ export const authOptions: NextAuthOptions = {
     async session({ session, user }) {
       const preferences = user as AccountPreferences;
       if (session.user) session.user = { ...session.user, id: user.id, emailVerified: !!user.emailVerified,
+        meetingLanguage: preferences.meetingLanguage, minutesLanguage: preferences.minutesLanguage,
         readingSize: preferences.readingSize, shareDays: preferences.shareDays,
         timeZone: preferences.timeZone, uiLanguage: preferences.uiLanguage, speakerMode: preferences.speakerMode };
       return session;

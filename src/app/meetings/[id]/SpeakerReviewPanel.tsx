@@ -4,6 +4,7 @@ import readerCopy from "./readerCopy.json";
 import { useI18n } from "@/lib/i18n";
 import { parseNames, type SpeakerReview, type SpeakerRow } from "@/lib/speakerReview";
 import { formatTime } from "./ResultMinutes";
+import MinutesLanguage from "./MinutesLanguage";
 import styles from "./result.module.css";
 
 export default function SpeakerReviewPanel({ review, path, refresh }: {
@@ -18,6 +19,7 @@ export default function SpeakerReviewPanel({ review, path, refresh }: {
     try { return parseNames(rows, JSON.parse(sessionStorage.getItem(draft) || "null")) || initial; }
     catch { return initial; }
   });
+  const [outputLang, setOutputLang] = useState(review.outputLang);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<keyof typeof reader | "">("");
   const audio = useRef<HTMLAudioElement>(null);
@@ -36,7 +38,7 @@ export default function SpeakerReviewPanel({ review, path, refresh }: {
     try {
       const result = await fetch(path + "/speakers", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, names, confirm }),
+        body: JSON.stringify({ token, names, confirm, outputLang }),
       });
       if (result.status === 409) {
         setError("reviewChanged");
@@ -86,6 +88,7 @@ export default function SpeakerReviewPanel({ review, path, refresh }: {
     }} />
     {rows.filter(row => row.uncertain).map(speaker)}
     {!!other.length && <details><summary>{reader.other} ({other.length})</summary>{other.map(speaker)}</details>}
+    <MinutesLanguage initial={review.outputLang} onChange={setOutputLang} />
     {error && <p role="alert">{reader[error]}</p>}
     <div className={styles.actions}>
       <button className="dm-primary" type="button" disabled={saving} onClick={() => void save(true)}>{reader.confirm}</button>

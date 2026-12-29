@@ -1,3 +1,4 @@
+import { resolveMinutesLanguage } from "@/lib/langDetect";
 import { createHash } from "node:crypto";
 import { hasFullResults } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
@@ -74,6 +75,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
 
     try {
+      const resolved = await resolveMinutesLanguage(outputLang, meeting.minutesFallback, segments);
       const { minutesText, briefText } = await generateMinutes({
         includeBrief: !!meeting.userId,
         title: meeting.title,
@@ -82,7 +84,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         location: meeting.location,
         background: meeting.meetingBackground,
         segments,
-        outputLang,
+        outputLang: resolved,
         durationSec: previewSec,
       });
       const saved = await prisma.minutes.updateMany({
@@ -94,7 +96,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             OR: [{ resultEmail: { not: null } }, { userId: { not: null } }, { previewExpiresAt: { gt: new Date() } }],
           },
         },
-        data: { minutesText, briefText, outputLang, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
+        data: { minutesText, briefText, outputLang: resolved, sourceHash, minutesJson: { preview: true, businessTemplateVersion: businessMinutesTemplateVersion, detailsHash } },
       });
       if (!saved.count) return NextResponse.json({ error: "meeting changed while updating minutes" }, { status: 409 });
       return NextResponse.json({ ok: true });
@@ -128,7 +130,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       segments: segs,
       mode,
       detailLevel,
-      outputLang,
+      outputLang: await resolveMinutesLanguage(outputLang, meeting.minutesFallback, segs),
       focus: focus || undefined,
     };
     const result = mode === "meeting"
@@ -163,7 +165,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       },
     } as Prisma.InputJsonValue;
     const data = {
-      outputLang,
+      outputLang: args.outputLang,
       minutesText,
       briefText: "briefText" in result ? result.briefText : meeting.minutes?.sourceHash === sourceHash ? meeting.minutes.briefText : null,
       minutesJson: nextJson,

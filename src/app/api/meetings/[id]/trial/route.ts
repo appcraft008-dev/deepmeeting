@@ -1,3 +1,4 @@
+import { isMinutesLanguage } from "@/lib/minutesModes";
 import { auth } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
@@ -11,6 +12,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   if (!["generate", "later", "cancel"].includes(body?.action) || !Number.isInteger(body.revision)) {
     return new Response(null, { status: 400 });
   }
+  if (body.outputLang !== undefined && !isMinutesLanguage(body.outputLang)) return new Response(null, { status: 400 });
   const meeting = await prisma.meeting.findUnique({
     where: { id, userId, archivedAt: null, payStatus: "FREE", NOT: { transcription: { prefix: true } } },
     select: {
@@ -54,7 +56,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
         data: {
           trialState: generate ? "RESERVED" : "LATER",
           ...(generate && { status: "MINUTES_QUEUED" }),
-          minutes: { update: { revision: { increment: 1 } } },
+          minutes: { update: {
+            revision: { increment: 1 }, ...(generate && body.outputLang && { outputLang: body.outputLang }),
+          } },
         },
       });
     });

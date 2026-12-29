@@ -15,6 +15,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   const meeting = await prisma.meeting.findUnique({ where: { id }, include: { transcript: true } });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (meeting.pendingLanguage) return NextResponse.json({ error: "Transcription in progress" }, { status: 409 });
   if (!meeting.transcript) return NextResponse.json({ error: "transcript not found" }, { status: 404 });
 
   // Product thresholds: focus on user-perceived gaps (>=8s).

@@ -1,3 +1,4 @@
+import { isMeetingLanguage, isMinutesLanguage } from "@/lib/minutesModes";
 import { displayName, readingSizes, shareDurations } from "@/lib/readingPreferences";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
@@ -8,6 +9,17 @@ export async function PUT(request: Request) {
   const user = (await auth())?.user;
   const body = await request.json().catch(() => null);
   if (!user || body?.owner !== user.id) return new Response(null, { status: 401 });
+  if (body.meetingLanguage !== undefined || body.minutesLanguage !== undefined) {
+    const recognition = body.meetingLanguage !== undefined;
+    if (recognition ? !isMeetingLanguage(body.meetingLanguage) || body.minutesLanguage !== undefined : !isMinutesLanguage(body.minutesLanguage)) {
+      return new Response(null, { status: 400 });
+    }
+    await prisma.user.update({
+      where: { id: user.id },
+      data: recognition ? { meetingLanguage: body.meetingLanguage } : { minutesLanguage: body.minutesLanguage },
+    });
+    return new Response(null, { status: 204 });
+  }
   if (body.name !== undefined) {
     const name = displayName(body.name);
     if (!name) return new Response(null, { status: 400 });

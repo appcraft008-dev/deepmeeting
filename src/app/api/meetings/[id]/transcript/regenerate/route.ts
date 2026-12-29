@@ -1,3 +1,5 @@
+import { isMeetingLanguage } from "@/lib/minutesModes";
+import { meetingAudioExpiresAt } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -10,18 +12,35 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const { id } = await ctx.params;
 
   const access = await requireMeetingAccess(req, id);
-  if (!access || (access.meeting.userId && access.meeting.userId !== access.userId)) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!access || (access.meeting.userId
+    ? access.meeting.userId !== access.userId
+    : !access.guestId || access.guestId !== access.meeting.guestId)) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const meeting = await prisma.meeting.findUnique({
     where: { id },
   });
   if (!meeting) return NextResponse.json({ error: "not found" }, { status: 404 });
 
-  // Async: just enqueue the job and return quickly.
+  if (meeting.status !== "DONE" && meeting.status !== "BRIEF_READY") {
+    return NextResponse.json({ error: "Meeting is not ready" }, { status: 409 });
+  }
+  const body = await req.json().catch(() => null);
+  if (!isMeetingLanguage(body?.language) || !Number.isSafeInteger(body.revision)) {
+    return NextResponse.json({ error: "Invalid transcription request" }, { status: 400 });
+  }
+  const expiry = meetingAudioExpiresAt(meeting);
+  if (!expiry || expiry.getTime() <= Date.now()) {
+    return NextResponse.json({ error: "Recording expired" }, { status: 410 });
+  }
   const queued = await prisma.meeting.updateMany({
-    where: { id, status: "DONE", payStatus: { in: ["FREE", "PAID"] } },
+    where: {
+      id, userId: meeting.userId, status: { in: ["DONE", "BRIEF_READY"] },
+      payStatus: { in: ["FREE", "PAID"] }, transcript: { revision: body.revision },
+      repairTasks: { none: { status: { in: ["PENDING", "RUNNING"] } } },
+    },
     data: {
       status: "RETRANSCRIBE_REQUESTED",
+      pendingLanguage: body.language,
       error: null,
     },
   });
