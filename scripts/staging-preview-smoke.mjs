@@ -49,6 +49,11 @@ globalThis.fetch = async (input, init) => {
     assert.equal(payload.model, "hy4-flash");
     assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-only");
     const message = payload.messages[1].content;
+    if (message.startsWith("Detect the primary language")) {
+      assert.match(message, /测试会议/);
+      if (!paymentsEnabled) assert.match(message, /Buenos días/);
+      return Response.json({ choices: [{ message: { content: "zh" } }] });
+    }
     let content = "Smoke-test minutes.";
     if (message.includes("Write business meeting minutes")) {
       assert.match(message, /- Detail: detailed/);
