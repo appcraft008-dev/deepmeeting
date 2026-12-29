@@ -16,6 +16,7 @@ import type { RepairReport, WordPatch } from "../lib/transcriptRepair";
 import { attendeesDisplayString, parseAttendees } from "../lib/attendees";
 import { shouldUseChunkedAsr, validateTranscriptCompleteness } from "../lib/transcriptQualityGate";
 import { deliverNextMeetingEmail } from "../lib/meetingDelivery";
+import { recoverSpeakerTurns } from "../lib/speakerAlignment";
 import { assemblyAiModel, matchesSpeakerCount, transcribeWithAssemblyAi } from "../lib/assemblyAi";
 import { defaultMinutesLanguage } from "../lib/minutesModes";
 
@@ -333,9 +334,11 @@ export async function processOnce() {
           .map(({ display }) => display)
           .filter((term) => term.length <= 50 && term.split(/\s+/).length <= 6)
           .slice(0, 30);
-        const transcription = await transcribeWithAssemblyAi(filePath, targetDur, keyterms, language, next.pendingSpeakerCount);
+        let transcription = await transcribeWithAssemblyAi(filePath, targetDur, keyterms, language, next.pendingSpeakerCount);
         if (next.pendingSpeakerCount && !matchesSpeakerCount(transcription.segments, next.pendingSpeakerCount)) {
-          throw new Error("Speaker count mismatch");
+          const recovered = await recoverSpeakerTurns(filePath, transcription, next.pendingSpeakerCount).catch(() => null);
+          if (!recovered) throw new Error("Speaker count mismatch");
+          transcription = recovered;
         }
         diarized = transcription.diarized;
         sentSec = targetDur;
