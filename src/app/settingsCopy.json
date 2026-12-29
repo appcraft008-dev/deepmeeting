@@ -18,7 +18,9 @@
     "sharing": "分享默认值",
     "fallback": "无主要语言时的纪要语言",
     "follow": "跟随会议主要语言",
-    "correct": "纠正识别语言"
+    "correct": "纠正识别语言",
+    "correctSpeakers": "纠正识别语言或发言人数",
+    "speakerCount": "实际发言人数（不确定时选自动识别）"
   },
   "en": {
     "settings": "Profile & general",
@@ -39,7 +41,9 @@
     "sharing": "Sharing defaults",
     "fallback": "Minutes language if no language dominates",
     "follow": "Use primary meeting language",
-    "correct": "Correct recognition language"
+    "correct": "Correct recognition language",
+    "correctSpeakers": "Correct language or speaker count",
+    "speakerCount": "Number of speakers (use automatic detection if unsure)"
   },
   "de": {
     "settings": "Profil & Allgemein",
@@ -60,7 +64,9 @@
     "sharing": "Freigaben",
     "fallback": "Protokollsprache ohne Hauptsprache",
     "follow": "Hauptsprache der Besprechung",
-    "correct": "Erkennungssprache korrigieren"
+    "correct": "Erkennungssprache korrigieren",
+    "correctSpeakers": "Sprache oder Sprecherzahl korrigieren",
+    "speakerCount": "Anzahl der Sprechenden (bei Unsicherheit automatisch erkennen)"
   },
   "ja": {
     "settings": "プロフィールと一般",
@@ -81,7 +87,9 @@
     "sharing": "共有の既定値",
     "fallback": "主言語がない場合の議事録の言語",
     "follow": "会議の主言語に合わせる",
-    "correct": "認識言語を修正"
+    "correct": "認識言語を修正",
+    "correctSpeakers": "言語または話者数を修正",
+    "speakerCount": "話者数（不明な場合は自動検出）"
   },
   "fr": {
     "settings": "Profil et préférences",
@@ -102,7 +110,9 @@
     "sharing": "Partage par défaut",
     "fallback": "Langue du compte rendu sans langue dominante",
     "follow": "Langue principale de la réunion",
-    "correct": "Corriger la langue de transcription"
+    "correct": "Corriger la langue de transcription",
+    "correctSpeakers": "Corriger la langue ou le nombre de locuteurs",
+    "speakerCount": "Nombre de locuteurs (détection automatique en cas de doute)"
   },
   "it": {
     "settings": "Profilo e preferenze",
@@ -123,7 +133,9 @@
     "sharing": "Condivisione",
     "fallback": "Lingua del verbale senza lingua prevalente",
     "follow": "Lingua principale della riunione",
-    "correct": "Correggi lingua di riconoscimento"
+    "correct": "Correggi lingua di riconoscimento",
+    "correctSpeakers": "Correggi lingua o numero di interlocutori",
+    "speakerCount": "Numero di interlocutori (rilevamento automatico in caso di dubbio)"
   },
   "es": {
     "settings": "Perfil y preferencias",
@@ -144,7 +156,9 @@
     "sharing": "Opciones de uso compartido",
     "fallback": "Idioma del acta sin idioma predominante",
     "follow": "Idioma principal de la reunión",
-    "correct": "Corregir idioma de reconocimiento"
+    "correct": "Corregir idioma de reconocimiento",
+    "correctSpeakers": "Corregir idioma o número de hablantes",
+    "speakerCount": "Número de hablantes (detección automática en caso de duda)"
   },
   "pt-BR": {
     "settings": "Perfil e preferências",
@@ -165,7 +179,9 @@
     "sharing": "Compartilhamento padrão",
     "fallback": "Idioma da ata sem idioma predominante",
     "follow": "Idioma principal da reunião",
-    "correct": "Corrigir idioma do reconhecimento"
+    "correct": "Corrigir idioma do reconhecimento",
+    "correctSpeakers": "Corrigir idioma ou número de falantes",
+    "speakerCount": "Número de falantes (use a detecção automática em caso de dúvida)"
   },
   "pl": {
     "settings": "Profil i preferencje",
@@ -186,7 +202,9 @@
     "sharing": "Udostępnianie",
     "fallback": "Język protokołu bez dominującego języka",
     "follow": "Główny język spotkania",
-    "correct": "Popraw język rozpoznawania"
+    "correct": "Popraw język rozpoznawania",
+    "correctSpeakers": "Popraw język lub liczbę mówców",
+    "speakerCount": "Liczba mówców (w razie wątpliwości wybierz wykrywanie automatyczne)"
   },
   "el": {
     "settings": "Προφίλ και γενικά",
@@ -207,7 +225,9 @@
     "sharing": "Κοινή χρήση",
     "fallback": "Γλώσσα πρακτικών χωρίς κύρια γλώσσα",
     "follow": "Κύρια γλώσσα συνάντησης",
-    "correct": "Διόρθωση γλώσσας αναγνώρισης"
+    "correct": "Διόρθωση γλώσσας αναγνώρισης",
+    "correctSpeakers": "Διόρθωση γλώσσας ή αριθμού ομιλητών",
+    "speakerCount": "Αριθμός ομιλητών (αυτόματη ανίχνευση αν δεν είστε σίγουροι)"
   },
   "ru": {
     "settings": "Профиль и общие",
@@ -228,7 +248,9 @@
     "sharing": "Общий доступ",
     "fallback": "Язык протокола при отсутствии основного языка",
     "follow": "Основной язык встречи",
-    "correct": "Исправить язык распознавания"
+    "correct": "Исправить язык распознавания",
+    "correctSpeakers": "Исправить язык или число говорящих",
+    "speakerCount": "Число говорящих (при сомнениях выберите автоопределение)"
   },
   "zh-Hant": {
     "settings": "個人資料與一般設定",
@@ -249,7 +271,9 @@
     "sharing": "分享預設值",
     "fallback": "無主要語言時的紀要語言",
     "follow": "跟隨會議主要語言",
-    "correct": "修正辨識語言"
+    "correct": "修正辨識語言",
+    "correctSpeakers": "修正辨識語言或發言人數",
+    "speakerCount": "實際發言人數（不確定時選自動辨識）"
   },
   "ko": {
     "settings": "프로필 및 일반",
@@ -270,6 +294,8 @@
     "sharing": "공유 기본값",
     "fallback": "주 언어가 없을 때 회의록 언어",
     "follow": "회의 주 언어 사용",
-    "correct": "인식 언어 수정"
+    "correct": "인식 언어 수정",
+    "correctSpeakers": "언어 또는 화자 수 수정",
+    "speakerCount": "화자 수 (확실하지 않으면 자동 감지 선택)"
   }
 }

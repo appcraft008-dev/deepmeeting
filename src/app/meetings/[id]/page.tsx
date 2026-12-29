@@ -61,6 +61,7 @@ type Meeting = QuotaMeeting & MeetingMetadata & {
   minutesPreview?: string;
   minutesOutputLang?: string;
   meetingLanguage: string;
+  canSpecifySpeakers: boolean;
   correctionFailed?: boolean;
   audioFilename: string;
   transcript?: {
@@ -664,13 +665,15 @@ export default function MeetingPage() {
               <details className={styles.disclosure} key={meeting.transcript?.revision} onToggle={event => {
                 if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: "center" });
               }}>
-                <summary>{settings.correct}</summary>
+                <summary>{meeting.canSpecifySpeakers ? settings.correctSpeakers : settings.correct}</summary>
                 <form className={styles.settingsForm} onSubmit={event => {
                   event.preventDefault();
-                  const language = new FormData(event.currentTarget).get("meetingLanguage");
+                  const form = new FormData(event.currentTarget);
+                  const language = form.get("meetingLanguage");
+                  const count = form.get("speakerCount");
                   if (window.confirm(ui.overwrite)) {
                     void runAction("retranscribe", "transcript/regenerate", "transcriptionQueued", "transcriptionFailed",
-                      { language, revision: meeting.transcript?.revision });
+                      { language, speakerCount: count ? Number(count) : undefined, revision: meeting.transcript?.revision });
                   }
                 }}>
                   <label>{settings.meeting}
@@ -679,6 +682,12 @@ export default function MeetingPage() {
                       {Object.entries(meetingLanguages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
                     </select>
                   </label>
+                  {meeting.canSpecifySpeakers && <label>{settings.speakerCount}
+                    <select className="dm-field" name="speakerCount" defaultValue="">
+                      <option value="">{settings.auto}</option>
+                      {Array.from({ length: 9 }, (_, i) => <option key={i} value={i + 2}>{i + 2}</option>)}
+                    </select>
+                  </label>}
                   <button className="dm-button" disabled={Boolean(working) || minutesDirty || notesDirty || transcriptDirty || writing}>
                     {ui.retranscribe}
                   </button>

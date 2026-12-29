@@ -33,6 +33,7 @@ model Meeting {
   meetingLanguage String @default("auto")
   minutesFallback String @default("en")
   pendingLanguage String?
+  pendingSpeakerCount Int?
 
   // Transcription output language preference.
   // - "auto": keep original language (auto-detect)

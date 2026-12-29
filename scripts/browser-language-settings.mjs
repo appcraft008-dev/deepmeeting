@@ -23,6 +23,10 @@ globalThis.fetch = async (url, opts) => {
     requests.push(body);
     if (fail) return new Response(null, { status: 400 });
     const text = body.language_code === "ja" ? "金曜日に公開します。" : "Nous publions vendredi. We launch on Friday.";
+    if (body.speakers_expected === 3) {
+      return Response.json({ id: "fixture", status: "completed", speech_model_used: "assemblyai-stt-3-7",
+        utterances: ["A","B","C"].map((speaker,i)=>({speaker,start:i*2600,end:(i+1)*2600,text})) });
+    }
     return Response.json({ id: "fixture", status: "completed", speech_model_used: "assemblyai-stt-3-7",
       utterances: [{ start: 0, end: 7800, speaker: "A", text }] });
   }
@@ -81,8 +85,8 @@ try {
   const { id } = db.prepare("SELECT id FROM Meeting WHERE userId=? AND uploadId=?").get(owner,uploadId);
   const url = base+"/api/meetings/"+id;
   const get = async () => (await (await fetch(url,{headers:headers()})).json()).meeting;
-  const correct = (language, revision, user) => fetch(url+"/transcript/regenerate", {
-    method:"POST", headers:headers(user), body:JSON.stringify({language,revision}),
+  const correct = (language, revision, user, speakerCount) => fetch(url+"/transcript/regenerate", {
+    method:"POST", headers:headers(user), body:JSON.stringify({language,revision,speakerCount}),
   });
   await processOnce();
   const original = await get();
@@ -96,12 +100,15 @@ try {
   const addPatch = () => db.prepare("INSERT INTO RepairPatch (id,meetingId,kind,fromSec,toSec,engine,segments,words) VALUES (?,?,'SEG_GAP',0,1,'openai','[]','[]')").run(crypto.randomUUID(),id);
   addPatch();
   assert.equal((await correct("ja",revision,other)).status,404);
+  assert.equal(requests[0].speakers_expected,undefined);
+  for (const count of [1,11,2.5,"3",null]) assert.equal((await correct("ja",revision,owner,count)).status,400);
   assert.equal((await correct("xx",revision)).status,400);
   assert.equal((await correct("ja",revision+1)).status,409);
   await page.goto(base+"/meetings/"+id);
   await click('button[aria-controls="meeting-transcript"]');
   await click("#meeting-transcript details summary");
   await page.select('#meeting-transcript select[name="meetingLanguage"]',"ja");
+  await page.select('#meeting-transcript select[name="speakerCount"]',"3");
   page.once("dialog", dialog=>dialog.accept());
   const queued = page.waitForResponse(r=>r.url()===url+"/transcript/regenerate");
   await click("#meeting-transcript form button");
@@ -110,6 +117,8 @@ try {
   await processOnce();
   const corrected = await get();
   assert.equal(patches(),0);
+  assert.equal(requests.at(-1).speakers_expected,3);
+  assert.deepEqual(corrected.transcript.rawJson.segments.map(s=>s.speakerRaw),["Speaker 1","Speaker 2","Speaker 3"]);
   assert.equal(corrected.meetingLanguage,"ja");
   assert.equal(corrected.transcript.revision,revision+1);
   assert.equal(corrected.minutes.minutesText,original.minutes.minutesText);
@@ -118,9 +127,17 @@ try {
   await page.waitForFunction(()=>document.querySelector("#meeting-transcript").innerText.includes("金曜日"));
   assert.equal(db.prepare("SELECT meetingLanguage FROM User WHERE id=?").get(owner).meetingLanguage,"fr");
   addPatch();
+  assert.equal((await correct("ja",revision+1,owner,2)).status,200);
+  await processOnce();
+  assert.equal(requests.at(-1).speakers_expected,2);
+  const mismatch = await get();
+  assert.equal(mismatch.correctionFailed,true);
+  assert.deepEqual(mismatch.transcript,corrected.transcript);
+  assert.equal(patches(),1);
   fail = true;
   assert.equal((await correct("auto",revision+1)).status,200);
   await processOnce();
+  assert.equal(requests.at(-1).speakers_expected,undefined);
   assert.equal(requests.at(-1).language_detection,true);
   const restored = await get();
   assert.equal(restored.correctionFailed,true);

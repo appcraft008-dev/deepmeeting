@@ -204,6 +204,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     previewExpiresAt: meeting.previewExpiresAt ? new Date(meeting.previewExpiresAt).toISOString() : null,
     expiresAt: expiresAt ? expiresAt.toISOString() : null,
     meetingLanguage: meeting.meetingLanguage,
+    canSpecifySpeakers: process.env.ASR_MODE?.toLowerCase() === "assemblyai",
     correctionFailed: meeting.error === "LANGUAGE_CORRECTION_FAILED",
     minutesOutputLang: (unlocked || (canShowPreview && !previewExpired && isPreviewMinutes)) ? meeting.minutes?.outputLang : undefined,
     minutesPreview: canShowPreview && !previewExpired && isPreviewMinutes ? meeting.minutes?.minutesText : "",
