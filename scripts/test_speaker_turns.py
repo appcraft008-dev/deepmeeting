@@ -6,7 +6,8 @@ import unittest
 
 import numpy as np
 
-find_split = runpy.run_path(str(Path(__file__).with_name("speaker-turns.py")))["find_split"]
+engine = runpy.run_path(str(Path(__file__).with_name("speaker-turns.py")))
+find_split = engine["find_split"]
 
 
 class SplitTests(unittest.TestCase):
@@ -47,6 +48,41 @@ class SplitTests(unittest.TestCase):
             return np.eye(2)[int(start // 4) % 2]
 
         find_split(words, turns, embed)
+
+    def test_short_continuation_needs_a_matching_acoustic_turn(self):
+        def embed(start, end):
+            self.assertGreaterEqual(end - start, 2)
+            return np.eye(2)[start // 4 % 2]
+
+        short = self.units + [(31, 31.3, 0, True)]
+        same = [SimpleNamespace(start=28, end=31.3)]
+        separate = [SimpleNamespace(start=28, end=31), SimpleNamespace(start=31, end=31.3)]
+        self.assertIn(8, find_split(short, same, embed))
+        self.assertNotIn(8, find_split(short, separate, embed))
+        self.assertNotIn(8, find_split(short, [], embed))
+        other = self.units + [(31, 31.3, 1, True)]
+        self.assertNotIn(8, find_split(other, same, embed))
+
+    def test_short_continuation_does_not_cross_a_word_gap_interruption(self):
+        words = self.units + [(31.03, 31.3, 0, True)]
+        turns = [SimpleNamespace(start=28, end=31.3), SimpleNamespace(start=31.01, end=31.02)]
+        self.assertNotIn(8, find_split(words, turns, lambda a, b: np.eye(2)[a // 4 % 2]))
+
+    def test_window_context_is_clipped_and_overlap_survives_the_join(self):
+        sizes = []
+
+        def process(audio):
+            sizes.append(len(audio) / 16000)
+            offset = 0 if len(sizes) == 1 else 295
+            turns = [SimpleNamespace(start=a-offset, end=b-offset)
+                     for a, b in [(297, 304), (299, 301)]]
+            return SimpleNamespace(sort_by_start_time=lambda: turns)
+
+        audio = np.zeros(302 * 16000, dtype=np.float32)
+        turns = engine["windowed_turns"](SimpleNamespace(process=process), audio)
+        self.assertEqual(sizes, [302, 7])
+        self.assertEqual([(t.start, t.end) for t in turns],
+                         [(297, 300), (299, 300), (300, 302), (300, 301)])
 
     def test_short_reply_is_not_used_for_training(self):
         units = self.units[:5] + [(20, 20.8, 0, True)]

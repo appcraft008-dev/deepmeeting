@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import sherpa_onnx as sherpa
@@ -41,6 +42,7 @@ def find_split(words, turns, embedding):
     # Cut at the affected words, not at the edges of an entire sentence.
     units = []
     spans = []
+    regions = []
     cursor = 0
     start = None
     for i, (a, b, label, boundary) in enumerate(words):
@@ -52,6 +54,7 @@ def find_split(words, turns, embedding):
             continue
         if start is None:
             start = i
+            regions.append(cursor)
             units.append([a, b, label])
             spans.append(range(i, i + 1))
         else:
@@ -78,16 +81,46 @@ def find_split(words, turns, embedding):
         # Retain the original number for the first confident voice.
         first = next(value for value in scores.values() if abs(value) >= 0.2)
         moved = [i for i, value in scores.items() if abs(value) >= 0.1 and value * first < 0]
-        candidates.append((margin, moved))
+        # Extend only across a punctuation break inside one uninterrupted turn.
+        anchors = {i for i in moved if abs(scores[i]) >= 0.2 and units[i][1]-units[i][0] >= 2}
+        for i, (a, b, speaker) in enumerate(units):
+            if speaker != label or b-a >= 0.5:
+                continue
+            neighbors = [
+                j for j in (i-1, i+1)
+                if 0 <= j < len(units) and units[j][2] == label
+                and regions[i] == regions[j]
+                and 0 <= max(a, units[j][0]) - min(b, units[j][1]) <= 0.04
+            ]
+            if neighbors and all(j in anchors and any(
+                t.start <= min(a, units[j][0]) and t.end >= max(b, units[j][1]) for t in turns
+            ) for j in neighbors):
+                moved.append(i)
+        candidates.append((margin, sorted(moved)))
     candidates.sort(reverse=True)
     if not candidates or (len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.05):
         return []
     return [word for i in candidates[0][1] for word in spans[i]]
 
 
-def main():
-    root, recording = sys.argv[1:]
-    words = json.load(sys.stdin)
+def windowed_turns(diarizer, audio):
+    # Local labels are discarded. Keep only the intervals in each window's core.
+    rate = 16000
+    step, context = 300 * rate, 5 * rate
+    turns = []
+    for pos in range(0, len(audio), step):
+        left = max(0, pos-context)
+        right = min(pos+step, len(audio))
+        part = audio[left:right+context]
+        for turn in diarizer.process(part).sort_by_start_time():
+            start = max(pos/rate, turn.start + left/rate)
+            end = min(right/rate, turn.end + left/rate)
+            if end > start:
+                turns.append(SimpleNamespace(start=start, end=end))
+    return turns
+
+
+def analyze(root, recording):
     models = Path(root)
     config = sherpa.OfflineSpeakerDiarizationConfig(
         segmentation=sherpa.OfflineSpeakerSegmentationModelConfig(
@@ -106,7 +139,7 @@ def main():
         "ffmpeg", "-nostdin", "-v", "error", "-i", recording, "-t", "3601", "-ar", "16000",
         "-ac", "1", "-f", "f32le", "-",
     ]), dtype=np.float32)
-    turns = sherpa.OfflineSpeakerDiarization(config).process(audio).sort_by_start_time()
+    turns = windowed_turns(sherpa.OfflineSpeakerDiarization(config), audio)
     extractor = sherpa.SpeakerEmbeddingExtractor(config.embedding)
 
     def embedding(start, end):
@@ -117,8 +150,10 @@ def main():
             return unit(np.array(extractor.compute(stream)))
         return None
 
-    json.dump(find_split(words, turns, embedding), sys.stdout)
+    return turns, embedding
 
 
 if __name__ == "__main__":
-    main()
+    words = json.load(sys.stdin)
+    turns, embedding = analyze(*sys.argv[1:])
+    json.dump(find_split(words, turns, embedding), sys.stdout)
