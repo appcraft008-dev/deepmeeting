@@ -43,6 +43,10 @@ test("detailed minutes use ordered evidence from the entire long transcript", as
   assert.ok(evidenceCalls.length >= 3);
   assert.deepEqual(evidenceCalls.flatMap((prompt) => [...prompt.matchAll(/^\[S(\d+)\]/gm)].map((match) => Number(match[1]))),
     segments.map((_, i) => i + 1));
+  for (const prompt of [finalPrompt, reviewPrompt]) {
+    assert.doesNotMatch(prompt, /\p{Script=Han}/u);
+    assert.match(prompt, /People and organizations/);
+  }
   assert.match(finalPrompt, /- Detail: detailed/);
   assert.match(finalPrompt, /\[S1\].*Fact 1[\s\S]+\[S60\].*Fact 60/);
   assert.match(reviewPrompt, /DRAFT:[\s\S]*First \{\{s:S1\}\}[\s\S]*later amendments/);
@@ -64,11 +68,15 @@ test("minutes continue using OpenAI when TokenHub is not configured", async (t) 
     assert.equal(new Headers(init.headers).get("authorization"), "Bearer openai-test-fixture");
     const payload = JSON.parse(String(init.body));
     assert.equal(payload.model, "fixture-model");
+    if (payload.messages[1].content.includes("Write business meeting minutes")) {
+      assert.doesNotMatch(payload.messages[1].content.split("MEETING META:")[0], /\p{Script=Han}/u);
+      assert.match(payload.messages[1].content, /東京/);
+    }
     assert.equal(payload.thinking, undefined);
     return Response.json({ choices: [{ message: { content: "Meeting information" } }] });
   });
   const result = await generateMinutes({
-    title: "Test", meetingAtIso: "2026-01-01", attendees: "", segments: [], outputLang: "en", detailLevel: "short",
+    title: "東京", meetingAtIso: "2026-01-01", attendees: "", segments: [], outputLang: "es", detailLevel: "short", includeBrief: true,
   });
   assert.equal(result.minutesText, "Meeting information");
 });
