@@ -269,9 +269,10 @@ export default function MeetingsLibrary({ timeZone, owner, name, email, signedIn
     folders={folders} onCreate={()=>open("create")} onAccount={()=>open("account")} onFolder={browse}
     onNewFolder={()=>open("folder")} />;
   const create = <div className={styles.actions}>
-    <button className="dm-primary" disabled={recorder.busy} onClick={()=>{
+    {owner ? <button className="dm-primary" disabled={recorder.busy} onClick={()=>{
       setPanel(null); recorder.start({title:"",meetingAt:""},locale);
     }}><Icon name="mic"/>{copy.record}</button>
+      : <Link className="dm-primary" href="/#start"><Icon name="mic"/>{copy.record}</Link>}
     <Link className="dm-button" href="/#upload"><Icon name="upload"/>{t["common.upload"]}</Link>
   </div>;
   const tabs = { all:t["library.all"], favorites:t["library.favorites"], trash:t["library.trash"] };

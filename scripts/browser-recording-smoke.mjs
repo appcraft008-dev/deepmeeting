@@ -51,7 +51,12 @@ try {
       return fetchOriginal(input, init);
     };
   });
-  await page.goto(process.argv[2] || "http://127.0.0.1:4122", { waitUntil: "networkidle0" });
+  const base = process.argv[2] || "http://127.0.0.1:4122";
+  await page.goto(new URL("/my-meetings", base).href, { waitUntil: "networkidle0" });
+  await page.locator("::-p-aria(Start recording)").click();
+  await page.waitForSelector("#start button.dm-primary", { visible: true, timeout: 5000 });
+  assert.equal(new URL(page.url()).hash, "#start");
+  assert.equal(await page.evaluate(() => window.recordingWakeLock.requests), 0);
   await page.locator("::-p-aria(Upload audio)").click();
   await page.waitForSelector("#upload-audio");
   assert.equal(await page.$eval("#upload-audio", (input) => input.accept), "application/octet-stream",
