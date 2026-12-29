@@ -28,6 +28,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!isMeetingLanguage(body?.language) || !Number.isSafeInteger(body.revision)) {
     return NextResponse.json({ error: "Invalid transcription request" }, { status: 400 });
   }
+  const count = body.speakerCount;
+  if (count !== undefined && (process.env.ASR_MODE?.toLowerCase() !== "assemblyai" ||
+      !Number.isInteger(count) || count < 2 || count > 10)) {
+    return NextResponse.json({ error: "Invalid speaker count" }, { status: 400 });
+  }
   const expiry = meetingAudioExpiresAt(meeting);
   if (!expiry || expiry.getTime() <= Date.now()) {
     return NextResponse.json({ error: "Recording expired" }, { status: 410 });
@@ -41,6 +46,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     data: {
       status: "RETRANSCRIBE_REQUESTED",
       pendingLanguage: body.language,
+      pendingSpeakerCount: count ?? null,
       error: null,
     },
   });

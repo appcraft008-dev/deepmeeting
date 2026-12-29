@@ -119,7 +119,7 @@ export async function composeTranscriptView(meetingId: string): Promise<{ segmen
   }
 
   // Speaker smoothing and naming (safe defaults).
-  if (!userSegments.length && !edited.confirmedSpeakers && !(meeting.userId && tr.diarized)) {
+  if (!userSegments.length && !edited.confirmedSpeakers && !tr.diarized) {
     segments = smoothSpeakers(segments);
   }
   segments = applySpeakerNameMap(segments, speakerNameMap);

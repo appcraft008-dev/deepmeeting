@@ -212,6 +212,7 @@ export async function processOnce() {
     asrOutputLang?: string;
     meetingLanguage: string;
     pendingLanguage: string | null;
+    pendingSpeakerCount: number | null;
     trialState: string | null;
     status: string;
     payStatus: string;
@@ -254,6 +255,7 @@ export async function processOnce() {
     const needsMinutes = next.status !== "RETRANSCRIBE_REQUESTED" || !next.minutes || hasPreviewMinutes || hasPartialMinutes;
     const useAssemblyAi = asrMode === "assemblyai" && fullAccess && (correcting || next.asrOutputLang === "auto")
       && next.status !== "PREVIEW_DONE" && !hasPreviewMinutes;
+    if (next.pendingSpeakerCount && !useAssemblyAi) throw new Error("Speaker count requires AssemblyAI");
     const useChunkedAsr = correcting || !!language || useAssemblyAi || !fullAccess || next.status === "PREVIEW_DONE" || hasPreviewMinutes || shouldUseChunkedAsr({
       asrMode: asrMode === "assemblyai" ? "deepgram" : asrMode,
       durationSec: audioDurationSec,
@@ -331,7 +333,12 @@ export async function processOnce() {
           .map(({ display }) => display)
           .filter((term) => term.length <= 50 && term.split(/\s+/).length <= 6)
           .slice(0, 30);
-        const transcription = await transcribeWithAssemblyAi(filePath, targetDur, keyterms, language);
+        const transcription = await transcribeWithAssemblyAi(filePath, targetDur, keyterms, language, next.pendingSpeakerCount);
+        if (next.pendingSpeakerCount) {
+          const speakers = new Set(transcription.segments.map(s => s.speakerRaw));
+          speakers.delete("Unknown speaker");
+          if (speakers.size !== next.pendingSpeakerCount) throw new Error("Speaker count mismatch");
+        }
         diarized = transcription.diarized;
         sentSec = targetDur;
         outSegs.push(...transcription.segments);
@@ -479,7 +486,7 @@ export async function processOnce() {
         await prisma.meeting.update({
           where: { id: next.id, status: "NORMALIZING", pendingLanguage: recognition },
           data: {
-            status: previousStatus, meetingLanguage: recognition, pendingLanguage: null, asrOutputLang: "auto",
+            status: previousStatus, meetingLanguage: recognition, pendingLanguage: null, pendingSpeakerCount: null, asrOutputLang: "auto",
             repairPatches: { deleteMany: {} },
             transcript: { update: {
               revision: { increment: 1 }, provider, diarized, durationSec: audioDurationSec,
@@ -1042,7 +1049,7 @@ export async function processOnce() {
       console.error("[worker] language correction failed", next.id, msg.slice(0, 160));
       await prisma.meeting.updateMany({
         where: { id: next.id, pendingLanguage: recognition },
-        data: { status: previousStatus, pendingLanguage: null, error: "LANGUAGE_CORRECTION_FAILED" },
+        data: { status: previousStatus, pendingLanguage: null, pendingSpeakerCount: null, error: "LANGUAGE_CORRECTION_FAILED" },
       });
     } else await processingFailed(next.id, msg);
     return true;

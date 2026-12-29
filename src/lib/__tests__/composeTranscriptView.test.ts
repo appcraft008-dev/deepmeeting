@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import * as transcriptView from "../composeTranscriptView";
+import { prisma } from "../db";
 
 type Segment = {
   startSec: number;
@@ -43,4 +44,17 @@ test("editor initialization prefers saved user segments", () => {
   const corrected = [{ startSec: 0, endSec: 5, speakerRaw: "Speaker 1", nameEdited: "杨扬", text: "Corrected" }];
 
   assert.deepEqual(pick!({ segments: generated, userSegments: corrected }, { segments: generated }), corrected);
+});
+
+test("guest transcript keeps a short reply from a different diarized speaker", async t => {
+  const segments = [
+    { startSec: 0, endSec: 3, speakerRaw: "Speaker 1", text: "Can we start?" },
+    { startSec: 3.1, endSec: 3.8, speakerRaw: "Speaker 2", text: "Yes." },
+  ];
+  const original = prisma.meeting.findUnique;
+  t.after(() => { prisma.meeting.findUnique = original; });
+  Object.assign(prisma.meeting, { findUnique: async () => ({
+    userId: null, transcript: { diarized: true, rawJson: { segments } },
+  }) });
+  assert.deepEqual((await transcriptView.composeTranscriptView("guest")).segments, segments);
 });
