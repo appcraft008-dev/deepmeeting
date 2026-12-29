@@ -52,3 +52,13 @@ test("exclude the isolated forced label before searching for a real split", () =
   const units = speakerUnits({ words, segments, diarized: true }, 3);
   assert.deepEqual(units?.map(u => u.speaker), [0, 0, 0, 0, 1]);
 });
+
+test("nested words cannot truncate the reconstructed speaker turn", () => {
+  const nested = [...words, { ...words[5], start: 21, end: 21.3 }];
+  const transcript = {
+    ...input, words: nested,
+    segments: [{ ...input.segments[0], text: nested.map(w => w.word).join(" ") }],
+  };
+  const result = applySpeakerSplit(transcript, speakerUnits(transcript, 3)!, [2, 5, 6], 3);
+  assert.equal(result?.segments.at(-1)?.endSec, 23);
+});

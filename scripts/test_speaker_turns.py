@@ -3,11 +3,39 @@ from pathlib import Path
 import runpy
 from types import SimpleNamespace
 import unittest
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
 engine = runpy.run_path(str(Path(__file__).with_name("speaker-turns.py")))
 find_split = engine["find_split"]
+
+
+class AdmissionTests(unittest.TestCase):
+    def test_only_one_review_per_shared_model_and_release_after_close(self):
+        with TemporaryDirectory() as root:
+            model = Path(root) / "nemo_en_titanet_small.onnx"
+            model.touch()
+            acquire = engine["acquire_model"]
+            with acquire(root):
+                self.assertIsNone(acquire(root))
+            with acquire(root) as lock:
+                self.assertFalse(lock.closed)
+
+    def test_memory_limit_and_host_pressure(self):
+        with TemporaryDirectory() as root:
+            group = Path(root)
+            mib = 1024**2
+            available = engine["has_headroom"]
+            (group / "memory.max").write_text(str(1536*mib))
+            (group / "memory.current").write_text(str(640*mib))
+            (group / "memory.stat").write_text("inactive_file 0")
+            self.assertFalse(available(group, 4096*mib))
+            (group / "memory.stat").write_text(f"inactive_file {256*mib}")
+            self.assertTrue(available(group, 4096*mib))
+            (group / "memory.max").write_text("max")
+            self.assertFalse(available(group, 512*mib))
+            self.assertTrue(available(group, 4096*mib))
 
 
 class SplitTests(unittest.TestCase):
@@ -53,6 +81,16 @@ class SplitTests(unittest.TestCase):
             return np.eye(2)[int(a > 8)]
 
         self.assertEqual(find_split(self.units, [], embed), [])
+
+    def test_nested_word_does_not_shorten_the_anchor_or_inherit_it(self):
+        words = self.units[:-1] + [(28, 31, 0, False), (30, 30.3, 0, True)]
+        turns = [SimpleNamespace(start=28, end=31)]
+        self.assertEqual(find_split(words, turns, lambda a, b: np.eye(2)[a // 4 % 2]),
+                         [1, 3, 5, 7])
+
+    def test_unrelated_outliers_cannot_confirm_their_own_cluster(self):
+        basis = np.eye(4)
+        self.assertEqual(find_split(self.units, [], lambda a, b: basis[min(a // 4, 3)]), [])
 
     def test_overlap_protects_only_the_interrupted_word(self):
         words = self.units + [(36, 39, 0, False), (39, 40, 0, False), (40, 43, 0, True)]

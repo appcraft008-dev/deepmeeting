@@ -1,4 +1,5 @@
 """Find one merged voice. Only numerical timing metadata crosses the process boundary."""
+import fcntl
 import json
 from pathlib import Path
 import subprocess
@@ -32,8 +33,15 @@ def partition(vectors, group):
         delta = unit(vectors[group].mean(axis=0)) - unit(vectors[~group].mean(axis=0))
         scores = vectors @ delta
         if np.array_equal(group, scores > 0):
-            if min((scores >= 0.2).sum(), (scores <= -0.2).sum()) < 3:
-                return None
+            # Each training sample must be scored without its own contribution.
+            for side in (group, ~group):
+                subset = vectors[side]
+                others = subset.sum(axis=0) - subset
+                own = others / np.maximum(np.linalg.norm(others, axis=1, keepdims=True), 1e-8)
+                opposite = unit(vectors[~side].mean(axis=0))
+                evidence = (subset * (own - opposite)).sum(axis=1)
+                if (evidence >= 0.2).sum() < 3:
+                    return None
             margin = np.quantile(np.abs(scores), 0.2)
             return (margin, delta) if margin >= 0.2 else None
         group = scores > 0
@@ -62,7 +70,8 @@ def find_split(words, turns, embedding):
         if cursor < len(overlaps) and b > overlaps[cursor][0]:
             start = None
             continue
-        if start is None:
+        # Interleaved word times can hide a speaker change inside one ASR label.
+        if start is None or a < units[-1][1]:
             start = i
             regions.append(cursor)
             units.append([a, b, label])
@@ -166,7 +175,43 @@ def analyze(root, recording):
     return turns, embedding
 
 
+def acquire_model(root):
+    # The kernel releases this read-only lock even if the worker kills the process.
+    handle = (Path(root) / "nemo_en_titanet_small.onnx").open("rb")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
+
+
+def has_headroom(group, available):
+    # Leave room for decoding an hour of audio and the model's peak working set.
+    required = 1024**3
+    if available < required:
+        return False
+    limit = group / "memory.max"
+    if not limit.exists() or (maximum := limit.read_text().strip()) == "max":
+        return True
+    current = int((group / "memory.current").read_text())
+    stats = dict(line.split() for line in (group / "memory.stat").read_text().splitlines())
+    return int(maximum) - current + int(stats.get("inactive_file", 0)) >= required
+
+
+def review(root, recording, words):
+    lock = acquire_model(root)
+    if lock is None:
+        return []
+    with lock:
+        if sys.platform == "linux":
+            mem = Path("/proc/meminfo").read_text().splitlines()
+            available = next(int(line.split()[1])*1024 for line in mem if line.startswith("MemAvailable:"))
+            if not has_headroom(Path("/sys/fs/cgroup"), available):
+                return []
+        turns, embedding = analyze(root, recording)
+        return find_split(words, turns, embedding)
+
+
 if __name__ == "__main__":
-    words = json.load(sys.stdin)
-    turns, embedding = analyze(*sys.argv[1:])
-    json.dump(find_split(words, turns, embedding), sys.stdout)
+    json.dump(review(*sys.argv[1:], json.load(sys.stdin)), sys.stdout)

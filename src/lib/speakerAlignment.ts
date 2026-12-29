@@ -44,7 +44,7 @@ export function applySpeakerSplit(input: Transcript, units: Unit[], indices: num
     const prev = segments.at(-1);
     if (prev?.speakerRaw === speakerRaw && word.start - prev.endSec < 1.5) {
       prev.text += " " + word.punctuated_word;
-      prev.endSec = word.end;
+      prev.endSec = Math.max(prev.endSec, word.end);
     } else {
       segments.push({ startSec: word.start, endSec: word.end, speakerRaw, text: word.punctuated_word });
     }
