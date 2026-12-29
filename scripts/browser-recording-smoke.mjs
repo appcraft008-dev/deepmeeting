@@ -56,6 +56,10 @@ try {
   await page.locator("::-p-aria(Start recording)").click();
   await page.waitForSelector("#start button.dm-primary", { visible: true, timeout: 5000 });
   assert.equal(new URL(page.url()).hash, "#start");
+  await page.waitForFunction(() => {
+    const rect = document.querySelector("#start button.dm-primary").getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight;
+  }, { timeout: 5000 });
   assert.equal(await page.evaluate(() => window.recordingWakeLock.requests), 0);
   await page.locator("::-p-aria(Upload audio)").click();
   await page.waitForSelector("#upload-audio");
@@ -94,6 +98,10 @@ try {
   await delay(800);
   await page.locator("::-p-aria(Stop recording)").click();
   await page.waitForFunction(() => document.body.textContent.includes("Retry upload"));
+  await page.waitForFunction(() => {
+    const rect = document.querySelector("#capture-feedback [role=alert]").getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight;
+  }, { timeout: 5000 });
   assert.equal(await page.evaluate(() => window.recordingWakeLock.releases), 2);
   const uploaded = await page.evaluate(() => sessionStorage.getItem("fixture.upload"));
   assert.match(uploaded, /\.webm$/, "The original browser recording should still be submitted");
