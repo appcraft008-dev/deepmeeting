@@ -6,6 +6,7 @@ import { languages, type Language } from "@/lib/workspaceLanguage";
 import { clips } from "@/lib/sampleMeeting";
 import siteCopy from "./siteCopy.json";
 import workspaceCopy from "./workspaceCopy.json";
+import { Brand } from "./PageFrame";
 import s from "./home.module.css";
 
 export function SiteNavigation() {
@@ -36,7 +37,7 @@ const cases = [
     result: "先询问最近一次真实使用经历，了解当时的具体问题，再讨论偏好。" },
 ] as const;
 
-export function SiteSections({ offer }: { offer: string }) {
+export function SiteSections({ offer, paymentsEnabled }: { offer: string; paymentsEnabled: boolean }) {
   const { locale } = useI18n();
   const t = siteCopy[locale];
   const w = workspaceCopy[locale];
@@ -76,8 +77,20 @@ export function SiteSections({ offer }: { offer: string }) {
     </section>
     <section id="pricing" className={s.offer}>
       <h2>{t["site.pricing"]}</h2>
-      <p>{offer}</p>
-      <a className="dm-primary" href="#start">{t["site.start"]}</a>
+      <div className={s.plan}>
+        <div>
+          <h3>{t["info.tagline"]}</h3>
+          <strong>{paymentsEnabled ? "€3.99" : w["usage.free"]}</strong>
+          {paymentsEnabled && <span>{t["site.once"]}</span>}
+          <a href="#start">{t["site.start"]}</a>
+        </div>
+        <div>
+          <h3>{t["faq.when"]}</h3>
+          <p>{offer}</p>
+          <h3>{t.check}</h3>
+          <p>{t["info.chapters"]}</p>
+        </div>
+      </div>
     </section>
     <section id="faq" className={s.faq}>
       <h2>{t["site.faq"]}</h2>
@@ -92,6 +105,7 @@ export function SiteSections({ offer }: { offer: string }) {
       <a href="#start">{t["site.start"]}</a>
     </div>
     <nav className={s.links}>
+      <div><Brand /><p>{t["info.tagline"]}</p></div>
       <div><h3>{t["info.product"]}</h3><a href="#features">{t["site.features"]}</a><a href="#pricing">{t["site.pricing"]}</a></div>
       <div><h3>{t["info.resources"]}</h3><a href="#cases">{t["site.uses"]}</a><a href="#faq">{t["site.faq"]}</a></div>
       <div><h3>{t["info.trust"]}</h3>

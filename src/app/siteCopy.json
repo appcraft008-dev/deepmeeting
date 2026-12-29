@@ -45,7 +45,11 @@
     "sample": "普通话 · 合成音频",
     "record": "如何录下正在进行的会议？",
     "upload": "已有录音可以直接上传吗？",
-    "check": "如何从纪要核对原话？"
+    "check": "如何从纪要核对原话？",
+    "info.capture": "录音或上传，自动生成逐字稿",
+    "info.live": "会议正在进行",
+    "info.existing": "已经有录音",
+    "info.tagline": "会议转写与智能纪要"
   },
   "zh-Hant": {
     "auth.login": "登入",
@@ -93,7 +97,11 @@
     "sample": "普通話 · 合成音訊",
     "record": "如何錄下進行中的會議？",
     "upload": "可以直接上傳現有錄音嗎？",
-    "check": "如何從紀要核對原話？"
+    "check": "如何從紀要核對原話？",
+    "info.capture": "錄音或上傳，自動產生逐字稿",
+    "info.live": "會議進行中",
+    "info.existing": "已有錄音",
+    "info.tagline": "會議轉錄與智慧紀錄"
   },
   "en": {
     "auth.login": "Sign in",
@@ -141,7 +149,11 @@
     "sample": "Mandarin · Synthesized audio",
     "record": "How do I record a meeting in progress?",
     "upload": "Can I upload an existing recording?",
-    "check": "How can I check the minutes against the recording?"
+    "check": "How can I check the minutes against the recording?",
+    "info.capture": "Record or upload for a transcript",
+    "info.live": "Meeting in progress",
+    "info.existing": "Already recorded?",
+    "info.tagline": "Transcription and AI minutes"
   },
   "de": {
     "auth.login": "Anmelden",
@@ -189,7 +201,11 @@
     "sample": "Mandarin · Synthetische Stimme",
     "record": "Wie nehme ich eine Besprechung auf?",
     "upload": "Kann ich eine Aufnahme hochladen?",
-    "check": "Wie prüfe ich das Protokoll am Original?"
+    "check": "Wie prüfe ich das Protokoll am Original?",
+    "info.capture": "Aufnehmen oder hochladen",
+    "info.live": "Im Meeting",
+    "info.existing": "Schon aufgenommen?",
+    "info.tagline": "Transkription und KI-Protokolle"
   },
   "fr": {
     "auth.login": "Connexion",
@@ -237,7 +253,11 @@
     "sample": "Mandarin · Voix de synthèse",
     "record": "Comment enregistrer une réunion en cours ?",
     "upload": "Puis-je importer un enregistrement ?",
-    "check": "Comment vérifier le compte rendu avec l’audio ?"
+    "check": "Comment vérifier le compte rendu avec l’audio ?",
+    "info.capture": "Enregistrez ou importez pour transcrire",
+    "info.live": "En réunion",
+    "info.existing": "Déjà enregistré ?",
+    "info.tagline": "Transcription et comptes rendus IA"
   },
   "it": {
     "auth.login": "Accedi",
@@ -285,7 +305,11 @@
     "sample": "Mandarino · Voce sintetica",
     "record": "Come registro una riunione in corso?",
     "upload": "Posso caricare una registrazione?",
-    "check": "Come confronto il verbale con l’audio?"
+    "check": "Come confronto il verbale con l’audio?",
+    "info.capture": "Registra o carica per trascrivere",
+    "info.live": "Riunione in corso",
+    "info.existing": "Hai già una registrazione?",
+    "info.tagline": "Trascrizione e verbali IA"
   },
   "es": {
     "auth.login": "Entrar",
@@ -333,7 +357,11 @@
     "sample": "Mandarín · Voz sintética",
     "record": "¿Cómo grabo una reunión en curso?",
     "upload": "¿Puedo subir una grabación existente?",
-    "check": "¿Cómo compruebo el acta con el audio?"
+    "check": "¿Cómo compruebo el acta con el audio?",
+    "info.capture": "Graba o sube para transcribir",
+    "info.live": "En reunión",
+    "info.existing": "¿Ya tienes la grabación?",
+    "info.tagline": "Transcripción y actas con IA"
   },
   "pt-BR": {
     "auth.login": "Entrar",
@@ -381,7 +409,11 @@
     "sample": "Mandarim · Voz sintética",
     "record": "Como gravar uma reunião em andamento?",
     "upload": "Posso enviar uma gravação existente?",
-    "check": "Como conferir a ata com o áudio?"
+    "check": "Como conferir a ata com o áudio?",
+    "info.capture": "Grave ou envie para transcrever",
+    "info.live": "Em reunião",
+    "info.existing": "Já gravou?",
+    "info.tagline": "Transcrição e atas com IA"
   },
   "ru": {
     "auth.login": "Войти",
@@ -429,7 +461,11 @@
     "sample": "Китайский · Синтез речи",
     "record": "Как записать встречу?",
     "upload": "Можно загрузить готовую запись?",
-    "check": "Как сверить протокол с записью?"
+    "check": "Как сверить протокол с записью?",
+    "info.capture": "Запишите или загрузите аудио",
+    "info.live": "Встреча идёт",
+    "info.existing": "Уже записали?",
+    "info.tagline": "Расшифровка и протоколы ИИ"
   },
   "pl": {
     "auth.login": "Zaloguj",
@@ -477,7 +513,11 @@
     "sample": "Mandaryński · Synteza mowy",
     "record": "Jak nagrać trwające spotkanie?",
     "upload": "Czy mogę przesłać gotowe nagranie?",
-    "check": "Jak porównać protokół z nagraniem?"
+    "check": "Jak porównać protokół z nagraniem?",
+    "info.capture": "Nagraj lub prześlij plik do transkrypcji",
+    "info.live": "W trakcie spotkania",
+    "info.existing": "Masz nagranie?",
+    "info.tagline": "Transkrypcja i protokoły AI"
   },
   "el": {
     "auth.login": "Σύνδεση",
@@ -525,7 +565,11 @@
     "sample": "Μανδαρινικά · Συνθετική φωνή",
     "record": "Πώς ηχογραφώ μια συνάντηση σε εξέλιξη;",
     "upload": "Μπορώ να ανεβάσω μια υπάρχουσα ηχογράφηση;",
-    "check": "Πώς ελέγχω τα πρακτικά με βάση την ηχογράφηση;"
+    "check": "Πώς ελέγχω τα πρακτικά με βάση την ηχογράφηση;",
+    "info.capture": "Εγγραφή ή μεταφόρτωση για μεταγραφή",
+    "info.live": "Σε συνάντηση",
+    "info.existing": "Έτοιμη εγγραφή;",
+    "info.tagline": "Μεταγραφή και πρακτικά AI"
   },
   "ja": {
     "auth.login": "ログイン",
@@ -573,7 +617,11 @@
     "sample": "中国語（普通話）· 合成音声",
     "record": "会議中に録音を始めるには？",
     "upload": "録音済みの音声をアップロードできますか？",
-    "check": "議事録の内容を音声で確認するには？"
+    "check": "議事録の内容を音声で確認するには？",
+    "info.capture": "録音やファイルを自動で文字起こし",
+    "info.live": "会議中",
+    "info.existing": "録音済みの場合",
+    "info.tagline": "文字起こしとAI議事録"
   },
   "ko": {
     "auth.login": "로그인",
@@ -621,6 +669,10 @@
     "sample": "중국어 표준어 · 합성 음성",
     "record": "진행 중인 회의는 어떻게 녹음하나요?",
     "upload": "기존 녹음을 업로드할 수 있나요?",
-    "check": "회의록을 원본 오디오와 어떻게 대조하나요?"
+    "check": "회의록을 원본 오디오와 어떻게 대조하나요?",
+    "info.capture": "녹음하거나 업로드하여 자동 전사",
+    "info.live": "회의 중",
+    "info.existing": "이미 녹음하셨나요?",
+    "info.tagline": "전사와 AI 회의록"
   }
 }

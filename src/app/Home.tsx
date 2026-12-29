@@ -372,6 +372,14 @@ export default function Home({ previewSeconds, uploadAccept }: { previewSeconds:
   const inCapture = isRecording || capture === "stopping";
   const recordingTime = new Date(elapsed * 1000).toISOString().slice(11, 19).replace(/^00:/, "");
 
+  useEffect(() => {
+    if (user || uploadView || authStatus === "loading") return;
+    if (inCapture) window.scrollTo(0, 0);
+    else if (uploadError || localRecording || isUploading) {
+      document.getElementById("capture-feedback")?.scrollIntoView({ block: "center" });
+    } else if (location.hash === "#start") document.getElementById("start")?.scrollIntoView();
+  }, [authStatus, user, uploadView, inCapture, uploadError, localRecording, isUploading]);
+
   function wave() {
     return <div className={styles.wave} aria-hidden="true">
       {waveHeights.map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}
@@ -425,7 +433,7 @@ export default function Home({ previewSeconds, uploadAccept }: { previewSeconds:
 
   return (
     <div id="top" className={styles.page} lang={locale}>
-      <header className={styles.header}>
+      <header>
         <div className={styles.headerInner}>
           <Brand />
           {!uploadView && capture === "idle" && <SiteNavigation />}
@@ -479,30 +487,47 @@ export default function Home({ previewSeconds, uploadAccept }: { previewSeconds:
         </main>
       ) : (
         <main>
-          <div className={styles.capture}>
-            <div>
-              <h1>{site["site.focus"]}<br />{site["site.notes"]}</h1>
-              <p className={styles.description}>{site["site.record"]} {site["site.replay"]}</p>
-            </div>
-            <section id="start" tabIndex={-1} className={styles.panel}>
-              {wave()}
+          <div className={styles.hero}>
+            <h1>{site["site.focus"]} <span>{site["site.notes"]}</span></h1>
+            <p>{site["site.record"]} <span>{site["site.replay"]}</span></p>
+            <a className="dm-primary" href="#start">{site["site.start"]}</a>
+          </div>
+          <MeetingDemo>
+            <section id="start" tabIndex={-1} className={styles.capture}>
+              <h2>{site["info.capture"]}</h2>
               <div className={styles.actions}>
-                <button type="button" className="dm-primary" disabled={capture !== "idle"} onClick={toggleRecording}>
-                  <span className={styles.recordMark} aria-hidden="true" />{legacyLabels ? t.start : labels["common.record"]}
-                </button>
-                <a className="dm-button" href="#upload" aria-disabled={capture !== "idle"}
-                  onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>{legacyLabels ? t.upload : labels["common.upload"]}</a>
+                <div>
+                  <div className={styles.preview} aria-hidden="true">
+                    <div><small>● {t.recording}</small><b>00:18:42</b>{wave()}</div>
+                  </div>
+                  <h3>{site["info.live"]}</h3>
+                  <p>{site["info.device"]}</p>
+                  <button type="button" className="dm-primary" disabled={capture !== "idle"} onClick={toggleRecording}>
+                    {legacyLabels ? t.start : labels["common.record"]}<span aria-hidden="true">›</span>
+                  </button>
+                </div>
+                <div>
+                  <div className={styles.preview} aria-hidden="true">
+                    <div lang="zh-CN">产品设计周会.m4a <time>38:24</time></div>
+                  </div>
+                  <h3>{site["info.existing"]}</h3>
+                  <p>{site["info.convert"]}</p>
+                  <a className="dm-button" href="#upload" aria-disabled={capture !== "idle"}
+                    onClick={(event) => { if (captureRef.current !== "idle") event.preventDefault(); }}>
+                    {legacyLabels ? t.upload : labels["common.upload"]}<span aria-hidden="true">›</span>
+                  </a>
+                </div>
               </div>
               {meetingDetails(labels)}
-              {feedback}
+              <div id="capture-feedback">{feedback}</div>
               {lastMeeting && capture === "idle" && <div className={styles.recent}>
                 <Link className="dm-link" href={`/meetings/${lastMeeting.id}`}>{t.lastMeeting}</Link>
                 <span>{lastMeeting.title}</span>
               </div>}
               {paymentsEnabled && <p className={styles.price}>{offer}</p>}
             </section>
-          </div>
-          {capture === "idle" && <><MeetingDemo /><SiteSections offer={offer} /></>}
+          </MeetingDemo>
+          {capture === "idle" && <SiteSections offer={offer} paymentsEnabled={paymentsEnabled} />}
         </main>
       )}
     </div>
