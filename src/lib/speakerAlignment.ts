@@ -1,65 +1,78 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
-import { promisify } from "node:util";
-import { matchesSpeakerCount, type normalizeAssemblyAi } from "./assemblyAi";
+import { isolatedSpeakerIndex, matchesSpeakerCount, type normalizeAssemblyAi } from "./assemblyAi";
 
 type Transcript = ReturnType<typeof normalizeAssemblyAi>;
-type Turn = { start: number; end: number; speaker: number };
+type Unit = { start: number; end: number; speaker: number; last: number };
 
-export function alignSpeakerTurns(input: Transcript, turns: Turn[], expected: number): Transcript | null {
-  if (!input.words.length || !turns.length) return null;
-  const text = input.segments.map(s => s.text).join(" ");
-  if (input.words.map(w => w.punctuated_word).join(" ") !== text) return null;
-  for (const [i, turn] of turns.entries()) {
-    if (!Number.isFinite(turn.start) || !Number.isFinite(turn.end) || turn.start >= turn.end ||
-        !Number.isInteger(turn.speaker) || turn.speaker < 0 || (i && turn.start < turns[i - 1].end)) return null;
+// Use the original punctuation and pause boundaries. Never pass transcript text to the model.
+export function speakerUnits(input: Transcript, expected: number): Unit[] | null {
+  const { words, segments } = input;
+  if (!words.length || words.map(w => w.punctuated_word).join(" ") !== segments.map(s => s.text).join(" ")) return null;
+  const fragment = segments[isolatedSpeakerIndex(segments)];
+  const units: Unit[] = [];
+  for (const [i, word] of words.entries()) {
+    const prev = units.at(-1);
+    const speaker = fragment && word.speaker !== undefined && fragment.speakerRaw === "Speaker " + (word.speaker + 1)
+      && word.start >= fragment.startSec && word.end <= fragment.endSec
+      ? prev?.speaker : word.speaker;
+    if (speaker === undefined) return null;
+    if (prev && prev.speaker === speaker && word.start - prev.end <= 0.6 &&
+        !/[.?!。！？]["’”]?$/.test(words[i - 1].punctuated_word)) {
+      prev.last = i;
+      prev.end = word.end;
+    } else {
+      units.push({ start: word.start, end: word.end, speaker, last: i });
+    }
   }
+  return new Set(units.map(u => u.speaker)).size === expected - 1 ? units : null;
+}
 
-  const speakers = new Map<number, number>();
+export function applySpeakerSplit(input: Transcript, units: Unit[], indices: number[], expected: number): Transcript | null {
+  if (!indices.length || indices.some(i => !Number.isInteger(i) || !units[i])) return null;
+  const source = units[indices[0]].speaker;
+  if (indices.some(i => units[i].speaker !== source)) return null;
+  const moved = new Set(indices);
+  const labels = new Set(units.map(u => u.speaker));
+  let extra = 0;
+  while (labels.has(extra)) extra++;
   const segments: Transcript["segments"] = [];
   const words: Transcript["words"] = [];
-  const sourceVotes = new Map<number, Map<number, number>>();
-  let i = 0;
-  for (const word of input.words) {
-    const mid = (word.start + word.end) / 2;
-    while (i + 1 < turns.length && mid >= (turns[i].end + turns[i + 1].start) / 2) i++;
-    const turn = turns[i];
-    if (mid < turn.start - 1 || mid > turn.end + 1) return null;
-    if (!speakers.has(turn.speaker)) speakers.set(turn.speaker, speakers.size);
-    const speaker = speakers.get(turn.speaker)!;
-    if (word.speaker !== undefined) {
-      const votes = sourceVotes.get(speaker) ?? new Map<number, number>();
-      votes.set(word.speaker, (votes.get(word.speaker) ?? 0) + 1);
-      sourceVotes.set(speaker, votes);
-    }
+  for (const [i, unit] of units.entries()) {
+    const speaker = moved.has(i) ? extra : unit.speaker;
     const speakerRaw = "Speaker " + (speaker + 1);
-    words.push({ ...word, speaker });
-    const prev = segments.at(-1);
-    if (prev?.speakerRaw === speakerRaw && word.start - prev.endSec < 1.5) {
-      prev.text += " " + word.punctuated_word;
-      prev.endSec = word.end;
-    } else {
-      segments.push({ startSec: word.start, endSec: word.end, speakerRaw, text: word.punctuated_word });
+    while (words.length <= unit.last) {
+      const word = input.words[words.length];
+      words.push({ ...word, speaker });
+      const prev = segments.at(-1);
+      if (prev?.speakerRaw === speakerRaw && word.start - prev.endSec < 1.5) {
+        prev.text += " " + word.punctuated_word;
+        prev.endSec = word.end;
+      } else {
+        segments.push({ startSec: word.start, endSec: word.end, speakerRaw, text: word.punctuated_word });
+      }
     }
   }
   if (!matchesSpeakerCount(segments, expected)) return null;
-  // A matching cluster count alone cannot establish that a voice is distinct.
-  for (let n = 1; n <= expected; n++) {
-    const samples = segments.filter(s => s.speakerRaw === "Speaker " + n && s.endSec - s.startSec >= 2);
+  // Only the two voices being split need repeated evidence. Preserve other brief interventions.
+  for (const n of [source, extra]) {
+    const samples = segments.filter(s => s.speakerRaw === "Speaker " + (n + 1) && s.endSec - s.startSec >= 2);
     if (samples.length < 2) return null;
-    // Allow splitting one source voice, but reject a cluster mixing several established voices.
-    const votes = [...(sourceVotes.get(n - 1)?.values() ?? [])];
-    if (!votes.length || Math.max(...votes) < 0.75 * votes.reduce((a, b) => a + b, 0)) return null;
   }
   return { segments, words, diarized: true };
 }
 
 export async function recoverSpeakerTurns(file: string, input: Transcript, count: number) {
   const root = process.env.SPEAKER_MODEL_DIR;
-  // The local model decodes PCM in memory. Keep the existing rollback for longer recordings.
   if (!root || !input.words.length || input.words.at(-1)!.end > 3600) return null;
-  const { stdout } = await promisify(execFile)(path.join(root, "bin/python"), [
-    "scripts/speaker-turns.py", root, file,
-  ], { env: { PATH: process.env.PATH, NODE_ENV: process.env.NODE_ENV }, timeout: 600_000, killSignal: "SIGKILL" });
-  return alignSpeakerTurns(input, JSON.parse(stdout), count);
+  const units = speakerUnits(input, count);
+  if (!units) return null;
+  const stdout = await new Promise<string>((resolve, reject) => {
+    const child = execFile(path.join(root, "bin/python"), ["scripts/speaker-turns.py", root, file], {
+      env: { PATH: process.env.PATH, NODE_ENV: process.env.NODE_ENV }, timeout: 600_000, killSignal: "SIGKILL",
+    }, (error, output) => error ? reject(error) : resolve(output));
+    child.stdin!.on("error", reject);
+    child.stdin!.end(JSON.stringify(units.map(u => [u.start, u.end, u.speaker])));
+  });
+  return applySpeakerSplit(input, units, JSON.parse(stdout), count);
 }
