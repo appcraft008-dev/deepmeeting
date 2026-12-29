@@ -17,7 +17,9 @@ import transcriptCopy from "./transcriptCopy.json";
 import readerCopy from "./readerCopy.json";
 import copy from "./meetingCopy.json";
 import { useI18n } from "@/lib/i18n";
-import { defaultMinutesLanguage, isMinutesLanguage, minutesLanguages, type MinutesJson } from "@/lib/minutesModes";
+import settingsCopy from "../../settingsCopy.json";
+import MinutesLanguage from "./MinutesLanguage";
+import { meetingLanguages, type MinutesJson } from "@/lib/minutesModes";
 import type { EditableTranscriptSegment } from "@/lib/transcriptSegments";
 import MeetingDetails, { type MeetingMetadata } from "./MeetingDetails";
 import ResultDelivery, { type Delivery } from "./ResultDelivery";
@@ -58,6 +60,8 @@ type Meeting = QuotaMeeting & MeetingMetadata & {
   previewExpired?: boolean;
   minutesPreview?: string;
   minutesOutputLang?: string;
+  meetingLanguage: string;
+  correctionFailed?: boolean;
   audioFilename: string;
   transcript?: {
     id?: string;
@@ -102,6 +106,7 @@ async function request(path: string, method: "POST" | "GET", body?: unknown) {
 
 export default function MeetingPage() {
   const { locale } = useI18n();
+  const settings = settingsCopy[locale];
   const ui = copy[locale];
   const { data: session } = useSession();
   const labels = launchCopy[locale];
@@ -128,6 +133,7 @@ export default function MeetingPage() {
   const [selection, setSelection] = useState("");
   const [writing, setWriting] = useState(false);
   const [initialSpeaker, setInitialSpeaker] = useState<string>();
+  const [trialLanguage, setTrialLanguage] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<{ key: keyof typeof ui | "copied" | "manualCopy"; error?: boolean } | null>(null);
   const [working, setWorking] = useState("");
@@ -404,7 +410,7 @@ export default function MeetingPage() {
         {meeting.prefixMinutes && <p className="dm-alert">{ui.fromStart} · {meeting.prefixMinutes}</p>}
         {paidFlag && !paid && <p className="dm-alert text-sm" role="status">{ui.paid}</p>}
         {canceledFlag && !paid && <p className="dm-alert text-sm" role="status">{ui.canceled}</p>}
-        {notice && <p className="dm-alert text-sm" data-tone={notice.error ? "error" : undefined} role={notice.error ? "alert" : "status"}>{notice.key === "copied" || notice.key === "manualCopy" ? reader[notice.key] : ui[notice.key]}</p>}
+        {notice && !(notice.key === "transcriptionQueued" && ready) && <p className="dm-alert text-sm" data-tone={notice.error ? "error" : undefined} role={notice.error ? "alert" : "status"}>{notice.key === "copied" || notice.key === "manualCopy" ? reader[notice.key] : ui[notice.key]}</p>}
 
         {localNotes && !ready && <details className="dm-alert">
           <summary>{reader.local}</summary>
@@ -568,10 +574,11 @@ export default function MeetingPage() {
                   <strong>{trialLabels["trial.homeHint"]} · ≤ {new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(trial.maxSeconds / 60)}</strong>
                   <p>{trialLabels["options.trialUse"]}</p>
                 </>}
+                {trial.eligible && <MinutesLanguage initial={meeting.minutesOutputLang} onChange={setTrialLanguage} />}
                 {!trial.eligible ? <p>{ui.shorter}</p> :
                   <div className={styles.actions}>
                     <button className="dm-primary" disabled={!!working || notesDirty || transcriptDirty} onClick={() =>
-                      void runAction("trial", "trial", "", "reload", { action: "generate", revision: trial.revision })}>
+                      void runAction("trial", "trial", "", "reload", { action: "generate", revision: trial.revision, outputLang: trialLanguage })}>
                       {meeting.trialState === "LATER" ? trialLabels["trial.use"] : trialLabels["trial.generate"]}
                     </button>
                     {meeting.trialState !== "LATER" && <button className="dm-button" disabled={!!working} onClick={() =>
@@ -617,11 +624,7 @@ export default function MeetingPage() {
                   <details className={styles.disclosure}>
                     <summary>{ui.options}</summary>
                     <div className={styles.settingsForm}>
-                      <label>{ui.language}
-                        <select className="dm-field" name="outputLang" defaultValue={isMinutesLanguage(meeting.minutesOutputLang) ? meeting.minutesOutputLang : defaultMinutesLanguage}>
-                          {Object.entries(minutesLanguages).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                        </select>
-                      </label>
+                      <MinutesLanguage initial={meeting.minutesOutputLang} />
                       {fullReady && <>
                         <label>{ui.format}
                           <select className="dm-field" name="mode" defaultValue={meeting.minutes?.mode || "meeting"}>
@@ -657,6 +660,31 @@ export default function MeetingPage() {
               </div>
               {(meeting.saved || meeting.canSave) && segments.length > 0 && <button type="button" className="dm-button" onClick={() => changeEditing(true)} disabled={Boolean(working)}>{reader.editTranscript}</button>}
             </div>}
+            {view === "transcript" && audioAvailable && (fullReady || briefReady) && (meeting.saved || meeting.canSave) &&
+              <details className={styles.disclosure} key={meeting.transcript?.revision} onToggle={event => {
+                if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: "center" });
+              }}>
+                <summary>{settings.correct}</summary>
+                <form className={styles.settingsForm} onSubmit={event => {
+                  event.preventDefault();
+                  const language = new FormData(event.currentTarget).get("meetingLanguage");
+                  if (window.confirm(ui.overwrite)) {
+                    void runAction("retranscribe", "transcript/regenerate", "transcriptionQueued", "transcriptionFailed",
+                      { language, revision: meeting.transcript?.revision });
+                  }
+                }}>
+                  <label>{settings.meeting}
+                    <select className="dm-field" name="meetingLanguage" defaultValue={meeting.meetingLanguage}>
+                      <option value="auto">{settings.auto}</option>
+                      {Object.entries(meetingLanguages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                    </select>
+                  </label>
+                  <button className="dm-button" disabled={Boolean(working) || minutesDirty || notesDirty || transcriptDirty || writing}>
+                    {ui.retranscribe}
+                  </button>
+                </form>
+              </details>}
+            {view === "transcript" && meeting.correctionFailed && <p role="alert">{ui.transcriptionFailed}</p>}
             {!audioAvailable && <p className="text-sm text-dm-muted">{reader.expired}</p>}
             {view === "transcript" && !editing && (segments.length ? (
               <ol className={styles.transcriptList}>
@@ -711,11 +739,6 @@ export default function MeetingPage() {
                   <div className={styles.actions}>
                     <button type="button" className="dm-button" disabled={Boolean(working)} onClick={() => runAction("repair", "repair/recommend", "repairQueued", "repairFailed")}>{ui.runRepair}</button>
                     <button type="button" className="dm-button" disabled={Boolean(working)} onClick={async () => { await refresh(); await scanQuality(); }}>{ui.refresh}</button>
-                    {fullReady && <button type="button" className="dm-button" disabled={Boolean(working) || minutesDirty || notesDirty || writing} onClick={() => {
-                      if (window.confirm(ui.overwrite)) {
-                        void runAction("retranscribe", "transcript/regenerate", "transcriptionQueued", "transcriptionFailed");
-                      }
-                    }}>{ui.retranscribe}</button>}
                   </div>
                 </div>
               </details>

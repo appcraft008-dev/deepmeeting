@@ -189,7 +189,9 @@ try {
   assert.equal(grant().usedAt,null);
   console.log("PASS incomplete minutes and cancellation while the worker is generating");
 
-  await page.goto(base+"/meetings/"+winner);
+  await page.goto(base+"/meetings/"+winner, {waitUntil:"networkidle0"});
+  await page.waitForSelector("select[name=outputLang]", {visible:true});
+  await page.select("select[name=outputLang]", "zh");
   await press("Use now");
   await page.waitForSelector("#processing-heading");
   await processOnce();
@@ -200,6 +202,7 @@ try {
   const success = await get(winner);
   assert.equal(success.status,"DONE");
   assert.equal(success.trialState,"USED");
+  assert.equal(success.minutesOutputLang,"zh");
   assert.ok(success.minutes.minutesText);
   const used = grant().usedAt;
   assert.ok(used);

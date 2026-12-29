@@ -8,7 +8,7 @@ export type SpeakerRow = {
   sample: { startSec: number; endSec: number; text: string };
   suggestions: { name: string; evidence: string; startSec: number }[];
 };
-export type SpeakerReview = { token: string; rows: SpeakerRow[] };
+export type SpeakerReview = { token: string; outputLang?: string; rows: SpeakerRow[] };
 
 export function reviewSpeakers({ segments, diarized, mode, names = {}, confirmed = [], attendees = [] }: {
   segments: Segment[]; diarized: boolean; mode: string;

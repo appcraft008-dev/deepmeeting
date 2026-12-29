@@ -189,6 +189,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     speakerReview: access.userId && access.userId === meeting.userId &&
       meeting.status === "SPEAKER_REVIEW" && meeting.transcript?.reviewToken ? {
         token: meeting.transcript.reviewToken,
+        outputLang: (meeting.transcript.editedJson as { reviewLanguage?: string })?.reviewLanguage,
         rows: (meeting.transcript.editedJson as { speakerDraft?: unknown })?.speakerDraft,
       } : null,
     briefText: !previewExpired && (briefReady || (unlocked && meeting.status === "DONE" && !isPreviewMinutes) ||
@@ -202,6 +203,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     previewExpired,
     previewExpiresAt: meeting.previewExpiresAt ? new Date(meeting.previewExpiresAt).toISOString() : null,
     expiresAt: expiresAt ? expiresAt.toISOString() : null,
+    meetingLanguage: meeting.meetingLanguage,
+    correctionFailed: meeting.error === "LANGUAGE_CORRECTION_FAILED",
     minutesOutputLang: (unlocked || (canShowPreview && !previewExpired && isPreviewMinutes)) ? meeting.minutes?.outputLang : undefined,
     minutesPreview: canShowPreview && !previewExpired && isPreviewMinutes ? meeting.minutes?.minutesText : "",
     delivery: meeting.resultEmail ? { email: meeting.resultEmail, status: meeting.deliveryStatus } : null,

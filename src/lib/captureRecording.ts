@@ -1,7 +1,7 @@
 import { sampleRate, saveRecording, silenceDetector, type Recording } from "./localRecording";
 
 export async function captureRecording(draft: Recording, onLevel: (frames: number, peak: number, silent: boolean) => void,
-  onInterrupted: (disconnected: boolean) => void, deviceId?: string) {
+  onInterrupted: (disconnected: boolean) => void, deviceId?: string, preferred?: string | null) {
   const context = new AudioContext({ sampleRate });
   let stream: MediaStream | undefined;
   let unlock: (() => void) | undefined;
@@ -74,7 +74,7 @@ export async function captureRecording(draft: Recording, onLevel: (frames: numbe
     }
     await context.audioWorklet.addModule("/recording-processor.js");
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
+      audio: { channelCount: 1, ...(deviceId ? { deviceId: { exact: deviceId } } : preferred ? { deviceId: { ideal: preferred } } : {}) },
     });
     const track = stream.getAudioTracks()[0];
     const node = new AudioWorkletNode(context, "recording-processor", { numberOfOutputs: 0 });

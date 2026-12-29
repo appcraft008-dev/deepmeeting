@@ -1,3 +1,4 @@
+import { isMinutesLanguage } from "@/lib/minutesModes";
 import { randomUUID } from "node:crypto";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
@@ -23,6 +24,10 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const names = parseNames(rows, body.names);
   if (!names || typeof body.confirm !== "boolean") return Response.json({ error: "Invalid names" }, { status: 400 });
 
+  if (body.outputLang !== undefined && !isMinutesLanguage(body.outputLang)) {
+    return Response.json({ error: "Unsupported minutes language" }, { status: 400 });
+  }
+  if (body.outputLang) edited.reviewLanguage = body.outputLang;
   const reviewToken = body.confirm ? null : randomUUID();
   const editedJson = body.confirm ? {
     ...edited, confirmedSpeakers: Object.keys(names),

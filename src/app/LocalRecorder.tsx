@@ -236,7 +236,7 @@ function Recorder({ children, owner }: { children: ReactNode; owner?: string }) 
         setSeconds(frames / sampleRate);
         setLevels(old => [...old.slice(-119), peak]);
         setSilent(silent);
-      }, interrupted, deviceId);
+      }, interrupted, deviceId, localStorage.getItem("dm.mic." + owner));
       if (!mounted.current) return session.leave();
       active.current = session;
       setMicrophone(session.label);

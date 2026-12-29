@@ -121,6 +121,8 @@ try {
   assert.equal(draft.rows[0].name, "王丽");
   await page.goto(base + "/my-meetings", { waitUntil: "networkidle0" });
   await click('li ' + link);
+  await wait(panel + " select[name=outputLang]");
+  await page.select(panel + " select[name=outputLang]", "es");
   await click(panel + " button.dm-primary");
   await page.waitForSelector(panel, { hidden: true });
   assert.equal((await patch(draft.token)).status, 409);
@@ -131,6 +133,7 @@ try {
   await processOnce();
   const done = await get();
   assert.equal(done.status, "DONE", done.error);
+  assert.equal(done.minutesOutputLang, "es");
   assert.equal(asr, 1);
   assert.match(prompts.at(-1), /\[S1\] 王丽:/);
   assert.match(prompts.at(-1), /\[S2\] Speaker 2:/);
@@ -147,6 +150,7 @@ try {
   await page.goto(base);
   await click("aside > button:last-child");
   await click("dialog[open] nav button:first-child");
+  await click("[data-section=ai]");
   const mode = "dialog[open] select:has(option[value=automatic])";
   await wait(mode);
   await Promise.all([page.waitForResponse(r => r.url().endsWith("/api/preferences") && r.status() === 204), page.select(mode, "automatic")]);

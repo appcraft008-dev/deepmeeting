@@ -1,3 +1,4 @@
+import { resolveMinutesLanguage } from "../lib/langDetect";
 import { processingFailed } from "../lib/meetingSettlement";
 import { completeTrialMinutes } from "../lib/proTrial";
 import { randomUUID } from "node:crypto";
@@ -7,7 +8,7 @@ import { attendeesDisplayString, parseAttendees } from "../lib/attendees";
 import { composeTranscriptView } from "../lib/composeTranscriptView";
 import { hasFullResults } from "../lib/meetingPayments";
 import { businessMinutesTemplateVersion, generateBrief, generateMinutes } from "../lib/minutesGenerate";
-import { defaultMinutesLanguage } from "../lib/minutesModes";
+import { defaultMinutesLanguage, isMinutesLanguage } from "../lib/minutesModes";
 import { computeMinutesSourceHash } from "../lib/minutesLLM";
 import { reviewSpeakers } from "../lib/speakerReview";
 import { pickEditableSegments, previewSegments } from "../lib/transcriptSegments";
@@ -58,22 +59,25 @@ export async function finishMeeting(id: string, resumed = false) {
     const segments = preview || meeting.user || edited.userSegments || edited.speakerNameMap
       ? view.segments : pickEditableSegments(edited, raw);
     if (!segments.length) throw new Error("No usable transcript");
-    const outputLang = meeting.minutes?.outputLang || defaultMinutesLanguage;
+    const reviewed = isMinutesLanguage(edited.reviewLanguage) ? edited.reviewLanguage : undefined;
+    const requestedLanguage = (reserved ? meeting.minutes?.outputLang : reviewed) || meeting.minutes?.outputLang || defaultMinutesLanguage;
     const words = view.wordPatches.flatMap(patch => patch.words);
     if (meeting.trialState && !reserved && meeting.trialState !== "USED") {
       const briefText = await generateBrief(segments, words);
       if (!briefText) throw new Error("Empty summary");
-      const data = { outputLang, minutesText: "", briefText, sourceHash: computeMinutesSourceHash(segments) };
+      const data = { outputLang: requestedLanguage, minutesText: "", briefText, sourceHash: computeMinutesSourceHash(segments) };
       await prisma.meeting.update({
         where: { ...active, trialState: meeting.trialState },
         data: { status: "BRIEF_READY", error: null, minutes: { upsert: { create: data, update: data } } },
       });
       return;
     }
+    const outputLang = await resolveMinutesLanguage(requestedLanguage, meeting.minutesFallback, segments);
     const { minutesText, briefText } = await generateMinutes({
       title: meeting.title, meetingAtIso: meeting.meetingAt.toISOString(),
       attendees: attendeesDisplayString(meeting.attendees), location: meeting.location,
-      background: meeting.meetingBackground, segments, outputLang,
+      background: meeting.meetingBackground, segments,
+      outputLang,
       words, durationSec: raw.durationSec,
       includeBrief: !!meeting.user,
     });

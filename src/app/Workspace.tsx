@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "next-auth";
+import { meetingLanguages, minutesLanguages } from "@/lib/minutesModes";
+import settingsCopy from "./settingsCopy.json";
+import { WaveMark } from "./PageFrame";
 import Icon from "./LibraryIcon";
 import WorkspaceNav from "./WorkspaceNav";
 import ShareDuration from "./ShareDuration";
@@ -20,6 +23,9 @@ import copy from "./workspaceCopy.json";
 import { sampleRate } from "@/lib/localRecording";
 import { clock, useRecorder } from "./LocalRecorder";
 import s from "./workspace.module.css";
+
+const settingsSections = { settings: "user", ai: "star", recording: "mic", privacy: "lock", usage: "card" } as const;
+type SettingsSection = keyof typeof settingsSections;
 
 type Item = { id: string; createdAt: string; title: string; status: string; durationMinutes: number | null };
 type Props = {
@@ -61,6 +67,7 @@ export default function Workspace(props: Props) {
   const [device, setDevice] = useState(() => systemLanguage(navigator.language));
   const locale = Object.hasOwn(languages, language) ? language as Language : device;
   const t = copy[locale];
+  const settings = settingsCopy[locale];
   const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "system");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -74,10 +81,11 @@ export default function Workspace(props: Props) {
     item.details.title.toLocaleLowerCase(locale).includes(search.trim().toLocaleLowerCase(locale)));
   const hideKey = "dm.sample.hidden." + user.id;
   const [hidden, setHidden] = useState(() => localStorage.getItem(hideKey) === "1");
-  const [panel, setPanel] = useState<"menu" | "account" | "usage" | "settings" | "sample" | "rules" | "create" | undefined>(() => new URLSearchParams(location.search).has("usage") ? "usage" : new URLSearchParams(location.search).has("settings") ? "settings" : undefined);
+  const [panel, setPanel] = useState<"menu" | "account" | SettingsSection | "sample" | "rules" | "create" | undefined>(() => new URLSearchParams(location.search).has("usage") ? "usage" : new URLSearchParams(location.search).has("settings") ? "settings" : undefined);
+  const section = panel && Object.hasOwn(settingsSections, panel) ? panel as SettingsSection : null;
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
-    if (panel !== "settings" || !navigator.mediaDevices) return;
+    if (panel !== "recording" || !navigator.mediaDevices) return;
     void navigator.mediaDevices.enumerateDevices().then(list => {
       setDevices(list.filter(d => d.kind === "audioinput" && d.label && d.deviceId && !["default", "communications"].includes(d.deviceId)));
     }).catch(() => setDevices([]));
@@ -155,7 +163,7 @@ export default function Workspace(props: Props) {
     else modal.current?.close();
   }, [panel]);
 
-  async function changePreference(key: "language" | "speakerMode" | "timeZone" | "name" | "readingSize" | "shareDays", value: string) {
+  async function changePreference(key: "language" | "speakerMode" | "timeZone" | "name" | "readingSize" | "shareDays" | "meetingLanguage" | "minutesLanguage", value: string) {
     setSaving(true);
     setSaveError(false);
     try {
@@ -164,7 +172,7 @@ export default function Workspace(props: Props) {
         body: JSON.stringify({ owner: user.id, [key]: key === "readingSize" || key === "shareDays" ? Number(value) : value }),
       });
       if (!response.ok) throw new Error();
-      if (key === "name" || key === "readingSize" || key === "shareDays") {
+      if (key === "name" || key === "readingSize" || key === "shareDays" || key === "meetingLanguage" || key === "minutesLanguage") {
         if (!await update()) throw new Error();
         if (key === "name") setDraftName(value.trim());
         return;
@@ -263,75 +271,130 @@ export default function Workspace(props: Props) {
       {props.error && <p role="alert">{props.retry ? t["capture.failed"] : props.error}</p>}
       {props.retry && <button className={s.primary} onClick={props.retry}>{t["capture.retry"]}</button>}
     </dialog>
-    <dialog className={panel === "settings" || panel === "usage" ? s.settings : undefined} ref={modal} aria-label={t["common.more"]} onClose={() => { player.current?.pause(); setPanel(undefined); }}>
-      {(panel === "settings" || panel === "usage") && <nav aria-label={t.settings}>
+    <dialog className={section ? s.settings : undefined} ref={modal} aria-label={section ? t.settings : t["common.more"]} onClose={() => { player.current?.pause(); setPanel(undefined); }}>
+      {section && <div className={s.rail}>
+        <button aria-label="DeepMeeting" onClick={() => setPanel(undefined)}><WaveMark /></button>
+        <button className={s.primary} aria-label={t["common.create"]} onClick={() => setPanel("create")}><Icon name="plus" /></button>
+        <button aria-label={t["common.home"]} onClick={() => setPanel(undefined)}><Icon name="home" /></button>
+        <Link aria-label={t["common.library"]} href="/my-meetings"><Icon name="library" /></Link>
+        <button className={s.account} aria-label={user.email ?? t.settings} onClick={() => setPanel("account")}>
+          <b>{Array.from(user.name || user.email || "")[0]?.toUpperCase()}</b>
+        </button>
+      </div>}
+      {section && <nav aria-label={t.settings}>
         <h2>{t.settings}</h2>
-        <button aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Icon name="user"/>{t.general}</button>
-        <button aria-current={panel === "usage" ? "page" : undefined} onClick={() => setPanel("usage")}><Icon name="card"/>{t["usage.title"]}</button>
+        {(Object.keys(settingsSections) as SettingsSection[]).map(key =>
+          <button key={key} data-section={key} aria-current={section === key ? "page" : undefined}
+            onClick={() => { setPanel(key); modal.current?.scrollTo(0, 0); }}>
+            <Icon name={settingsSections[key]} />{settings[key]}
+          </button>)}
       </nav>}
-      <header><h2>{panel === "usage" ? t["usage.title"] : panel === "sample" ? sampleTitle : panel === "settings" ? t.general : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
+      <header><h2>{section ? settings[section] : panel === "sample" ? sampleTitle : panel === "rules" ? t["trial.rules"] : panel === "create" ? t["common.create"] : user.email}</h2>
         <button aria-label={t["common.close"]} onClick={() => modal.current?.close()}>×</button></header>
       {panel === "menu" && nav(true)}
       {panel === "create" && actions}
       {panel === "usage" && <AccountUsage owner={user.id} locale={locale} />}
-      {(panel === "account" || panel === "settings") && <>
-        <label>{t.language}<select value={language} disabled={saving} onChange={e => void changePreference("language", e.target.value)}>
+      {saveError && <p role="alert">{t.unavailable}</p>}
+      {panel === "settings" && <>
+        <p className="text-dm-muted">{settings.profileHelp}</p>
+        <h3>{settings.profile}</h3>
+        <form onSubmit={event => { event.preventDefault(); void changePreference("name", draftName); }}>
+          <small>{user.email}</small>
+          <label>{launchCopy[locale].profileName}
+            <input className="dm-field" name="name" maxLength={80} value={draftName} disabled={saving}
+              onChange={event => setDraftName(event.target.value)} />
+          </label>
+          <button type="submit" disabled={saving || !displayName(draftName) || draftName.trim() === user.name}>
+            {launchCopy[locale].save}
+          </button>
+        </form>
+        <h3>{settings.general}</h3>
+      </>}
+      {(panel === "account" || panel === "settings") && <div className={section ? s.group : undefined}>
+        <label>{t.language}<select name="language" value={language} disabled={saving} onChange={e => void changePreference("language", e.target.value)}>
           <option value="system">{t["common.system"]} · {languages[device]}</option>
           {Object.entries(languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
         </select></label>
-        {saveError && <p role="alert">{t.unavailable}</p>}
-        <label>{t["common.appearance"]}<select value={theme} onChange={e => { localStorage.setItem("theme", e.target.value); setTheme(e.target.value); }}>
-          <option value="system">{t["common.system"]}</option><option value="light">{t["common.light"]}</option><option value="dark">{t["common.dark"]}</option>
-        </select></label>
-        {panel === "settings" && <>
-          <form onSubmit={event => { event.preventDefault(); void changePreference("name", draftName); }}>
-            <small>{user.email}</small>
-            <label>{launchCopy[locale].profileName}
-              <input className="dm-field" name="name" maxLength={80} value={draftName} disabled={saving}
-                onChange={event => setDraftName(event.target.value)} />
-            </label>
-            <button type="submit" disabled={saving || !displayName(draftName) || draftName.trim() === user.name}>
-              {launchCopy[locale].save}
-            </button>
-          </form>
-          <label>{launchCopy[locale].readingSize}
-            <select name="readingSize" value={user.readingSize ?? 16} disabled={saving}
-              onChange={event => void changePreference("readingSize", event.target.value)}>
-              {readingSizes.map(size => <option key={size} value={size}>{size} px</option>)}
-            </select>
-          </label>
-          <h3>{launchCopy[locale].sharing}</h3>
-          <ShareDuration locale={locale} days={user.shareDays ?? 7} disabled={saving}
-            onChange={days => void changePreference("shareDays", String(days))} />
-        </>}
-        {panel === "settings" && <label>{t.reviewMode}
-          <select value={speakerMode} disabled={saving} onChange={e => void changePreference("speakerMode", e.target.value)}>
-            <option value="exceptions">{t.exceptions}</option>
-            <option value="always">{t.always}</option>
-            <option value="automatic">{t.automatic}</option>
-          </select>
-        </label>}
-        {panel === "settings" && <label>{launchCopy[locale].zone}
+        {section && <label>{launchCopy[locale].zone}
           <select name="timeZone" value={zone} disabled={saving} onChange={e=>void changePreference("timeZone",e.target.value)}>
             <option value="system">{t["common.system"]} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</option>
             {["UTC",...Intl.supportedValuesOf("timeZone")].map(name=><option key={name}>{name}</option>)}
           </select>
           <small>{new Intl.DateTimeFormat(locale,{timeZone,timeZoneName:"longOffset",hour:"2-digit",minute:"2-digit"}).format(new Date())}</small>
         </label>}
-        {panel === "settings" && devices.length > 0 && <label>{t.backup}
-          <select key={devices.length} defaultValue={localStorage.getItem("dm.backup." + user.id) || ""}
-            onChange={event => localStorage.setItem("dm.backup." + user.id, event.target.value)}>
-            <option value="">{t.off}</option>
-            {devices.map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
-          </select>
-        </label>}
-        {panel === "account" && <nav>
-          <button onClick={() => setPanel("settings")}>{t.settings}</button>
-          <button onClick={() => setPanel("usage")}>{t["usage.title"]}</button>
-          <button onClick={() => setPanel("sample")}>{t["library.open"]}</button>
-          {!busy && !uploadView && <button onClick={() => signOut({ callbackUrl: "/" })}>{t.signOut}</button>}
-        </nav>}
+        <label>{t["common.appearance"]}<select name="theme" value={theme} onChange={e => { localStorage.setItem("theme", e.target.value); setTheme(e.target.value); }}>
+          <option value="system">{t["common.system"]}</option><option value="light">{t["common.light"]}</option><option value="dark">{t["common.dark"]}</option>
+        </select></label>
+        {section && <>
+          <label>{launchCopy[locale].readingSize}
+            <select name="readingSize" value={user.readingSize ?? 16} disabled={saving}
+              onChange={event => void changePreference("readingSize", event.target.value)}>
+              {readingSizes.map(size => <option key={size} value={size}>{size} px</option>)}
+            </select>
+          </label>
+        </>}
+      </div>}
+      {panel === "ai" && <>
+        <h3>{settings.transcription}</h3>
+        <div className={s.group}>
+          <label>{settings.meeting}
+            <select name="meetingLanguage" value={user.meetingLanguage ?? "auto"} disabled={saving}
+              onChange={e => void changePreference("meetingLanguage", e.target.value)}>
+              <option value="auto">{settings.auto}</option>
+              {Object.entries(meetingLanguages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+          </label>
+          <label>{settings.fallback}
+            <select name="minutesLanguage" value={user.minutesLanguage ?? "auto"} disabled={saving}
+              onChange={e => void changePreference("minutesLanguage", e.target.value)}>
+              <option value="auto">{t.language}</option>
+              {Object.entries(minutesLanguages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+          </label>
+        </div>
+        <h3>{settings.speakers}</h3>
+        <div className={s.group}>
+          <label>{t.reviewMode}
+            <select value={speakerMode} disabled={saving} onChange={e => void changePreference("speakerMode", e.target.value)}>
+              <option value="exceptions">{t.exceptions}</option>
+              <option value="always">{t.always}</option>
+              <option value="automatic">{t.automatic}</option>
+            </select>
+          </label>
+        </div>
       </>}
+      {panel === "privacy" && <>
+        <h3>{settings.sharing}</h3>
+        <div className={s.group}>
+          <ShareDuration locale={locale} days={user.shareDays ?? 7} disabled={saving}
+            onChange={days => void changePreference("shareDays", String(days))} />
+        </div>
+      </>}
+      {panel === "recording" && <>
+        <h3>{settings.recordings}</h3>
+        <div className={s.group}>
+          <label>{settings.mic}
+            <select name="microphone" key={devices.length} defaultValue={localStorage.getItem("dm.mic." + user.id) || ""}
+              onChange={event => localStorage.setItem("dm.mic." + user.id, event.target.value)}>
+              <option value="">{settings.defaultMic}</option>
+              {devices.map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
+            </select>
+          </label>
+          {devices.length > 0 && <label>{t.backup}
+            <select key={devices.length} defaultValue={localStorage.getItem("dm.backup." + user.id) || ""}
+              onChange={event => localStorage.setItem("dm.backup." + user.id, event.target.value)}>
+              <option value="">{t.off}</option>
+              {devices.map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
+            </select>
+          </label>}
+        </div>
+      </>}
+      {panel === "account" && <nav>
+        <button onClick={() => setPanel("settings")}>{t.settings}</button>
+        <button onClick={() => setPanel("usage")}>{t["usage.title"]}</button>
+        <button onClick={() => setPanel("sample")}>{t["library.open"]}</button>
+        {!busy && !uploadView && <button onClick={() => signOut({ callbackUrl: "/" })}>{t.signOut}</button>}
+      </nav>}
       {panel === "rules" && <p>{t["library.free"]} {trialSeconds ? t["trial.homeHint"] + " (≤ " + new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(trialSeconds / 60) + "). " + t["options.trialUse"] : t.rules} {props.price}</p>}
       {panel === "sample" && <section lang="zh-CN">
         <h2>{t["meeting.minutes"]}</h2>
