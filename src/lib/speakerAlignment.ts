@@ -3,7 +3,7 @@ import path from "node:path";
 import { isolatedSpeakerIndex, matchesSpeakerCount, type normalizeAssemblyAi } from "./assemblyAi";
 
 type Transcript = ReturnType<typeof normalizeAssemblyAi>;
-type Unit = { start: number; end: number; speaker: number; last: number };
+type Unit = { start: number; end: number; speaker: number; boundary: boolean };
 
 // Use the original punctuation and pause boundaries. Never pass transcript text to the model.
 export function speakerUnits(input: Transcript, expected: number): Unit[] | null {
@@ -11,19 +11,17 @@ export function speakerUnits(input: Transcript, expected: number): Unit[] | null
   if (!words.length || words.map(w => w.punctuated_word).join(" ") !== segments.map(s => s.text).join(" ")) return null;
   const fragment = segments[isolatedSpeakerIndex(segments)];
   const units: Unit[] = [];
-  for (const [i, word] of words.entries()) {
+  for (const word of words) {
     const prev = units.at(-1);
     const speaker = fragment && word.speaker !== undefined && fragment.speakerRaw === "Speaker " + (word.speaker + 1)
       && word.start >= fragment.startSec && word.end <= fragment.endSec
       ? prev?.speaker : word.speaker;
     if (speaker === undefined) return null;
-    if (prev && prev.speaker === speaker && word.start - prev.end <= 0.6 &&
-        !/[.?!。！？]["’”]?$/.test(words[i - 1].punctuated_word)) {
-      prev.last = i;
-      prev.end = word.end;
-    } else {
-      units.push({ start: word.start, end: word.end, speaker, last: i });
-    }
+    if (prev && (speaker !== prev.speaker || word.start - prev.end > 0.6)) prev.boundary = true;
+    units.push({
+      start: word.start, end: word.end, speaker,
+      boundary: /[.?!。！？]["’”]?$/.test(word.punctuated_word),
+    });
   }
   return new Set(units.map(u => u.speaker)).size === expected - 1 ? units : null;
 }
@@ -41,16 +39,14 @@ export function applySpeakerSplit(input: Transcript, units: Unit[], indices: num
   for (const [i, unit] of units.entries()) {
     const speaker = moved.has(i) ? extra : unit.speaker;
     const speakerRaw = "Speaker " + (speaker + 1);
-    while (words.length <= unit.last) {
-      const word = input.words[words.length];
-      words.push({ ...word, speaker });
-      const prev = segments.at(-1);
-      if (prev?.speakerRaw === speakerRaw && word.start - prev.endSec < 1.5) {
-        prev.text += " " + word.punctuated_word;
-        prev.endSec = word.end;
-      } else {
-        segments.push({ startSec: word.start, endSec: word.end, speakerRaw, text: word.punctuated_word });
-      }
+    const word = input.words[i];
+    words.push({ ...word, speaker });
+    const prev = segments.at(-1);
+    if (prev?.speakerRaw === speakerRaw && word.start - prev.endSec < 1.5) {
+      prev.text += " " + word.punctuated_word;
+      prev.endSec = word.end;
+    } else {
+      segments.push({ startSec: word.start, endSec: word.end, speakerRaw, text: word.punctuated_word });
     }
   }
   if (!matchesSpeakerCount(segments, expected)) return null;
@@ -72,7 +68,7 @@ export async function recoverSpeakerTurns(file: string, input: Transcript, count
       env: { PATH: process.env.PATH, NODE_ENV: process.env.NODE_ENV }, timeout: 600_000, killSignal: "SIGKILL",
     }, (error, output) => error ? reject(error) : resolve(output));
     child.stdin!.on("error", reject);
-    child.stdin!.end(JSON.stringify(units.map(u => [u.start, u.end, u.speaker])));
+    child.stdin!.end(JSON.stringify(units.map(u => [u.start, u.end, u.speaker, u.boundary])));
   });
   return applySpeakerSplit(input, units, JSON.parse(stdout), count);
 }

@@ -38,7 +38,7 @@ test("sentence ends, natural pauses and turns bound the acoustic samples", () =>
   }));
   const segments = [{ startSec: 0, endSec: 3, speakerRaw: "Speaker 1", text: tokens.join(" ") }];
   const units = speakerUnits({ words, segments, diarized: true }, 3);
-  assert.deepEqual(units?.map(u => u.last), [2, 3, 4, 5]);
+  assert.deepEqual(units?.map(u => u.boundary), [false, false, true, true, true, true]);
 });
 
 test("exclude the isolated forced label before searching for a real split", () => {
@@ -50,5 +50,5 @@ test("exclude the isolated forced label before searching for a real split", () =
     startSec: w.start, endSec: w.end, speakerRaw: "Speaker " + (w.speaker + 1), text: w.word,
   }));
   const units = speakerUnits({ words, segments, diarized: true }, 3);
-  assert.deepEqual(units?.map(u => u.speaker), [0, 1]);
+  assert.deepEqual(units?.map(u => u.speaker), [0, 0, 0, 0, 1]);
 });

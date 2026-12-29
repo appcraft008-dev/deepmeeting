@@ -29,7 +29,7 @@ def separation(vectors):
     return None
 
 
-def find_split(units, turns, embedding):
+def find_split(words, turns, embedding):
     # Mark intersections, including nested interruptions. Never train on or move these spans.
     overlaps = []
     end = 0
@@ -38,10 +38,31 @@ def find_split(units, turns, embedding):
             overlaps.append((turn.start, min(end, turn.end)))
         end = max(end, turn.end)
 
+    # Cut at the affected words, not at the edges of an entire sentence.
+    units = []
+    spans = []
+    cursor = 0
+    start = None
+    for i, (a, b, label, boundary) in enumerate(words):
+        while cursor < len(overlaps) and overlaps[cursor][1] <= a:
+            start = None
+            cursor += 1
+        if cursor < len(overlaps) and b > overlaps[cursor][0]:
+            start = None
+            continue
+        if start is None:
+            start = i
+            units.append([a, b, label])
+            spans.append(range(i, i + 1))
+        else:
+            units[-1][1] = b
+            spans[-1] = range(start, i + 1)
+        if boundary:
+            start = None
+
     candidates = []
     for label in {speaker for _, _, speaker in units}:
-        clean = [i for i, (a, b, speaker) in enumerate(units) if speaker == label
-                 and b-a >= 0.5 and not any(a < stop and b > start for start, stop in overlaps)]
+        clean = [i for i, (a, b, speaker) in enumerate(units) if speaker == label and b-a >= 0.5]
         training = [i for i in clean if units[i][1] - units[i][0] >= 2]
         if len(training) < 6:
             continue
@@ -61,12 +82,12 @@ def find_split(units, turns, embedding):
     candidates.sort(reverse=True)
     if not candidates or (len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.05):
         return []
-    return candidates[0][1]
+    return [word for i in candidates[0][1] for word in spans[i]]
 
 
 def main():
     root, recording = sys.argv[1:]
-    units = json.load(sys.stdin)
+    words = json.load(sys.stdin)
     models = Path(root)
     config = sherpa.OfflineSpeakerDiarizationConfig(
         segmentation=sherpa.OfflineSpeakerSegmentationModelConfig(
@@ -96,7 +117,7 @@ def main():
             return unit(np.array(extractor.compute(stream)))
         return None
 
-    json.dump(find_split(units, turns, embedding), sys.stdout)
+    json.dump(find_split(words, turns, embedding), sys.stdout)
 
 
 if __name__ == "__main__":

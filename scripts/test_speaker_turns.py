@@ -11,7 +11,7 @@ find_split = runpy.run_path(str(Path(__file__).with_name("speaker-turns.py")))["
 
 class SplitTests(unittest.TestCase):
     def setUp(self):
-        self.units = [(i*4, i*4+3, 0) for i in range(8)]
+        self.units = [(i*4, i*4+3, 0, True) for i in range(8)]
 
     def test_nested_interruption_is_neither_a_sample_nor_a_new_label(self):
         turns = [SimpleNamespace(start=0, end=32), SimpleNamespace(start=4.5, end=5),
@@ -25,11 +25,31 @@ class SplitTests(unittest.TestCase):
 
     def test_do_not_split_a_single_voice_or_tied_candidates(self):
         self.assertEqual(find_split(self.units, [], lambda a, b: np.array([1., 0.])), [])
-        units = self.units + [(a+32, b+32, 1) for a, b, _ in self.units]
+        units = self.units + [(a+32, b+32, 1, True) for a, b, _, _ in self.units]
         self.assertEqual(find_split(units, [], lambda a, b: np.eye(2)[a // 4 % 2]), [])
 
+    def test_overlap_protects_only_the_interrupted_word(self):
+        words = self.units + [(36, 39, 0, False), (39, 40, 0, False), (40, 43, 0, True)]
+        turns = [SimpleNamespace(start=36, end=43), SimpleNamespace(start=39.1, end=39.7)]
+
+        def embed(start, end):
+            self.assertFalse(start < 40 and end > 39)
+            return np.eye(2)[1 if start >= 36 else start // 4 % 2]
+
+        self.assertEqual(find_split(words, turns, embed), [1, 3, 5, 7, 8, 10])
+
+    def test_interruption_in_a_word_gap_still_splits_the_sample(self):
+        words = self.units + [(36, 39, 0, False), (39.5, 42, 0, True)]
+        turns = [SimpleNamespace(start=36, end=42), SimpleNamespace(start=39.1, end=39.4)]
+
+        def embed(start, end):
+            self.assertFalse(start < 39.4 and end > 39.1)
+            return np.eye(2)[int(start // 4) % 2]
+
+        find_split(words, turns, embed)
+
     def test_short_reply_is_not_used_for_training(self):
-        units = self.units[:5] + [(20, 20.8, 0)]
+        units = self.units[:5] + [(20, 20.8, 0, True)]
         self.assertEqual(find_split(units, [], lambda a, b: self.fail("too few samples")), [])
 
 
