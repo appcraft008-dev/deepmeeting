@@ -14,16 +14,26 @@ def unit(vector):
 
 
 def separation(vectors):
-    # Deterministic two-way cosine clustering within ONE existing label.
     centered = vectors - vectors.mean(axis=0)
     axis = np.linalg.svd(centered, full_matrices=False)[2][0]
-    group = centered @ axis > 0
+    result = partition(vectors, centered @ axis > 0)
+    if result is not None:
+        return result
+    # A rare voice may contribute less variance than the dominant speaker.
+    center = unit(vectors.mean(axis=0))
+    seed = vectors[np.argmin(vectors @ center)]
+    return partition(vectors, vectors @ (seed - center) > 0)
+
+
+def partition(vectors, group):
     for _ in range(12):
         if min(group.sum(), (~group).sum()) < 3:
             return None
         delta = unit(vectors[group].mean(axis=0)) - unit(vectors[~group].mean(axis=0))
         scores = vectors @ delta
         if np.array_equal(group, scores > 0):
+            if min((scores >= 0.2).sum(), (scores <= -0.2).sum()) < 3:
+                return None
             margin = np.quantile(np.abs(scores), 0.2)
             return (margin, delta) if margin >= 0.2 else None
         group = scores > 0
@@ -78,8 +88,11 @@ def find_split(words, turns, embedding):
             continue
         margin, delta = result
         scores = {i: float(v @ delta) for i, v in vectors.items() if v is not None}
-        # Retain the original number for the first confident voice.
+        # Keep the first voice unless the other has over twice the strong evidence.
         first = next(value for value in scores.values() if abs(value) >= 0.2)
+        support = [scores[i] for i in training if abs(scores.get(i, 0)) >= 0.2]
+        if sum(value * first > 0 for value in support) * 3 < len(support):
+            first = -first
         moved = [i for i, value in scores.items() if abs(value) >= 0.1 and value * first < 0]
         # Extend only across a punctuation break inside one uninterrupted turn.
         anchors = {i for i in moved if abs(scores[i]) >= 0.2 and units[i][1]-units[i][0] >= 2}

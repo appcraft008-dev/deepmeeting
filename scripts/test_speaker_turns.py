@@ -29,6 +29,31 @@ class SplitTests(unittest.TestCase):
         units = self.units + [(a+32, b+32, 1, True) for a, b, _, _ in self.units]
         self.assertEqual(find_split(units, [], lambda a, b: np.eye(2)[a // 4 % 2]), [])
 
+    def test_dominant_voice_keeps_protected_words_when_it_speaks_second(self):
+        words = [(i*4, i*4+3, 0, True) for i in range(11)]
+        turns = [SimpleNamespace(start=40, end=43), SimpleNamespace(start=41, end=42)]
+        moved = find_split(words, turns, lambda a, b: np.eye(2)[int(a >= 12)])
+        self.assertEqual(moved, [0, 1, 2])
+
+    def test_rare_voice_needs_three_samples_despite_dominant_variation(self):
+        vectors = [np.array([np.cos(0.3), sign*np.sin(0.3), 0.])
+                   for sign in [1, -1]*32] + [np.array([0., 0., 1.])]*3
+        words = [(i*4, i*4+3, 0, True) for i in range(len(vectors))]
+        def embed(a, b):
+            return vectors[a // 4]
+
+        self.assertEqual(find_split(words, [], embed), [64, 65, 66])
+        self.assertEqual(find_split(words[:-1], [], embed), [])
+        self.assertEqual(find_split(words[:-3], [], embed), [])
+
+    def test_two_clear_samples_and_a_borderline_one_are_not_enough(self):
+        def embed(a, b):
+            if a == 8:
+                return np.array([0.71, 0.70])
+            return np.eye(2)[int(a > 8)]
+
+        self.assertEqual(find_split(self.units, [], embed), [])
+
     def test_overlap_protects_only_the_interrupted_word(self):
         words = self.units + [(36, 39, 0, False), (39, 40, 0, False), (40, 43, 0, True)]
         turns = [SimpleNamespace(start=36, end=43), SimpleNamespace(start=39.1, end=39.7)]
