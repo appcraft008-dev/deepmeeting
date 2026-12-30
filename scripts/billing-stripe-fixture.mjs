@@ -22,6 +22,18 @@ https.request = function(opts,...args) {
     let response;
     const livemode = false;
     if(path==="/v1/customers") response={id:"cus_"+params.get("metadata[userId]"),livemode};
+    else if(path==="/v1/checkout/sessions" && params.has("metadata[singlePro]")) {
+      const singlePro=params.get("metadata[singlePro]");
+      const key=crypto.randomUUID();
+      const cancel=params.get("cancel_url").includes("revision=0&");
+      response={id:"cs_test_"+key,metadata:{singlePro},livemode,status:"open",mode:"payment",
+        amount_total:Number(params.get("line_items[0][price_data][unit_amount]")),currency:"eur",
+        url:params.get(cancel?"cancel_url":"success_url")};
+      sessions.set(key,cancel?response:{...response,status:"complete",payment_status:"paid"});
+    } else if(path.endsWith("/expire")) {
+      response=sessions.get(path.split("/").at(-2).split("_").pop());
+      response.status="expired";
+    } else if(session?.metadata.singlePro) response=session;
     else if(path==="/v1/checkout/sessions") {
       const key = params.get("metadata[dmOrder]");
       const plan = params.get("mode")==="subscription";

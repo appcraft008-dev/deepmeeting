@@ -31,7 +31,7 @@ export async function purgeTrash(owner: string, items: {id:string; archivedAt:st
       },
       select:{id:true,archivedAt:true,audioObjectKey:true,trialState:true},
     });
-    if (rows.length !== ids.length || rows.some(r=>r.archivedAt?.toISOString() !== versions.get(r.id) || r.trialState==="RESERVED" || r.trialState==="CREDIT")) return null;
+    if (rows.length !== ids.length || rows.some(r=>r.archivedAt?.toISOString() !== versions.get(r.id) || r.trialState==="RESERVED" || r.trialState==="CREDIT" || r.trialState==="PRO_RETRY")) return null;
     const where = {meetingId:{in:ids}};
     await tx.meetingShare.deleteMany({where});
     await tx.privateNote.deleteMany({where});

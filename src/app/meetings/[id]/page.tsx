@@ -19,6 +19,7 @@ import copy from "./meetingCopy.json";
 import { useI18n } from "@/lib/i18n";
 import billingCopy from "../../billingCopy.json";
 import settingsCopy from "../../settingsCopy.json";
+import SinglePro, { type Quote } from "./SinglePro";
 import MinutesLanguage from "./MinutesLanguage";
 import { meetingLanguages, type MinutesJson } from "@/lib/minutesModes";
 import type { EditableTranscriptSegment } from "@/lib/transcriptSegments";
@@ -45,6 +46,7 @@ type Meeting = QuotaMeeting & MeetingMetadata & {
   speakerReview?: SpeakerReview;
   briefText?: string;
   credits?: number;
+  pro?: Quote;
   creditRevision?: number;
   trialState?: string;
   cancelRevision?: number;
@@ -129,6 +131,7 @@ export default function MeetingPage() {
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [showPartial, setShowPartial] = useState(false);
+  const [compactPro,setCompactPro] = useState(false);
   const [selectedView, setView] = useState<"brief" | "minutes" | "transcript" | "notes">("brief");
   const view = selectedView === "brief" && !meeting?.briefText ? "minutes" : selectedView;
   const [notesOpened, setNotesOpened] = useState(false);
@@ -193,6 +196,12 @@ export default function MeetingPage() {
   const correction = meeting?.correction;
   const reviewing = Boolean(correction?.segments);
   const correctionBusy = Boolean(working) || minutesDirty || notesDirty || transcriptDirty || writing;
+  const proControl = meeting?.pro && <SinglePro id={id} title={meeting.title} offer={meeting.pro}
+    compact={compactPro} view={view} disabled={correctionBusy || reviewing} refresh={refresh}
+    toggle={() => {
+      if (compactPro && view !== "brief") openView("brief");
+      setCompactPro(!compactPro);
+    }} />;
   function decide(action: "apply" | "discard" | "undo") {
     void runAction("correction", "transcript/regenerate", "", "transcriptionFailed",
       { action, id: correction?.id, revision: meeting?.transcript?.revision });
@@ -248,6 +257,36 @@ export default function MeetingPage() {
     setSelection("");
     setView(next);
   }
+
+  useEffect(() => {
+    const action = searchParams.get("pro");
+    if (!session?.user?.id || meeting?.id !== id || (action !== "cancel" && action !== "return")) return;
+    const key = "pro-"+id;
+    const saved = sessionStorage.getItem(key);
+    if (!saved) return;
+    const {view,compact,y,revision} = JSON.parse(saved);
+    if (String(revision) !== searchParams.get("revision")) return;
+    sessionStorage.removeItem(key);
+    const url = new URL(location.href);
+    url.searchParams.delete("pro");
+    url.searchParams.delete("revision");
+    window.history.replaceState(window.history.state,"",url);
+    void (async () => {
+      if (meeting.pro?.action === "resume") {
+        try {
+          await fetch(path+"/pro",{method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({action,revision})});
+        } catch { setLoadError(true); }
+        await refresh();
+      }
+      if (action === "cancel") {
+        setCompactPro(compact);
+        if (view === "notes") setNotesOpened(true);
+        if (["brief","notes","transcript"].includes(view)) setView(view);
+        requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,y)));
+      }
+    })();
+  },[id,meeting,path,refresh,searchParams,session?.user?.id]);
 
   function captureSelection() {
     if (!meeting?.saved || view === "notes") return;
@@ -401,13 +440,14 @@ export default function MeetingPage() {
             {ready && meeting.saved && <span>{ui.saved}</span>}
             {ready && <span className={styles.status}>{briefReady ? ui.brief : fullReady ? ui.full : ui.preview}</span>}
           </div>
-          {(fullReady || briefReady) && view !== "notes" && <div className={styles.actions}>
-            {meeting.saved && !meeting.archivedAt && (meeting.minutes?.minutesText || meeting.briefText) && <ShareDialog
+          {((fullReady || briefReady) && view !== "notes" || (compactPro && meeting.pro)) && <div className={styles.actions}>
+            {compactPro && proControl}
+            {view !== "notes" && meeting.saved && !meeting.archivedAt && (meeting.minutes?.minutesText || meeting.briefText) && <ShareDialog
               publicDefault={!!session?.user?.publicDefault && !!session.user.publicAvailable}
               downloadDefault={!!session?.user?.downloadDefault} defaultDays={session?.user?.shareDays ?? 7} transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
               minutes={meeting.minutes?.minutesText ?? ""} brief={meeting.briefText}
               initial={briefReady || view === "brief" ? "brief" : "minutes"} disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
-            {fullReady && <WordExport preset={session?.user?.exportTemplate} path={path} view={view} brief={meeting.briefText} minutes={meeting.minutes?.minutesText ?? ""} segments={segments} title={meeting.title}
+            {view !== "notes" && fullReady && <WordExport preset={session?.user?.exportTemplate} path={path} view={view} brief={meeting.briefText} minutes={meeting.minutes?.minutesText ?? ""} segments={segments} title={meeting.title}
               disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
           </div>}
           {ready && meeting.canSave && (
@@ -585,6 +625,7 @@ export default function MeetingPage() {
               {previewReady && <p>{reader.previewOnly}</p>}
               {minutesOutdated && <p>{reader.outdated}</p>}
               <ResultMinutes text={meeting.briefText} segments={segments} onListen={audioAvailable ? time => listen(time, true) : undefined} />
+              {!compactPro && proControl}
               {briefReady && trial && <div lang={locale} className={styles.trial}>
                 {meeting.trialState === "FAILED" && <p role="alert">{ui.trialFailed}</p>}
                 {meeting.trialState === "LATER" ? <p>{trialLabels["trial.save"]}</p> : <>

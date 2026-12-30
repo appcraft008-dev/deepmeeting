@@ -52,9 +52,10 @@ export async function finishMeeting(id: string, resumed = false) {
   const status = resumed || meeting.user ? "GENERATING" : "SUMMARIZING";
   if (!resumed) await prisma.meeting.update({ where: { id }, data: { status } });
   const credit = meeting.trialState === "CREDIT";
-  const reserved = credit || meeting.trialState === "RESERVED";
+  const single = meeting.trialState === "PRO_PAID";
+  const reserved = single || credit || meeting.trialState === "RESERVED";
   const active = { id, status, ...(reserved && {
-    trialState: credit ? "CREDIT" : "RESERVED", minutes: { revision: meeting.minutes?.revision },
+    trialState: meeting.trialState, minutes: { revision: meeting.minutes?.revision },
   }) };
   try {
     if (!preview && !hasFullResults(meeting.payStatus)) throw new Error("Full results unavailable");
@@ -104,7 +105,7 @@ export async function finishMeeting(id: string, resumed = false) {
       if (credit) await tx.creditUse.update({
         where:{meetingId:id,completedAt:null,grant:{refunded:0}}, data:{completedAt:now},
       });
-      else if (reserved) await tx.proTrial.update({
+      else if (reserved && !single) await tx.proTrial.update({
         where: { userId: meeting.userId!, meetingId: id, usedAt: null }, data: { usedAt: now },
       });
       await tx.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: { ...data, revision: { increment: 1 } } });
@@ -112,9 +113,9 @@ export async function finishMeeting(id: string, resumed = false) {
   } catch (error) {
     if (reserved) {
       await prisma.$transaction(async tx => {
-        const failed = await tx.meeting.updateMany({ where: active, data: { status: "BRIEF_READY", trialState: "FAILED" } });
+        const failed = await tx.meeting.updateMany({ where: active, data: { status: "BRIEF_READY", trialState: single ? "PRO_RETRY" : "FAILED" } });
         if (failed.count && credit) await releaseCredit(tx,id);
-        else if (failed.count) await tx.proTrial.updateMany({
+        else if (failed.count && !single) await tx.proTrial.updateMany({
           where: { userId: meeting.userId!, meetingId: id, usedAt: null }, data: { meetingId: null },
         });
       });

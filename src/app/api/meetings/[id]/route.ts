@@ -1,3 +1,4 @@
+import { proOffer } from "@/lib/singlePro";
 import { balance } from "@/lib/billing";
 import { correctionView } from "@/lib/transcriptCorrection";
 import { currentQuote } from "@/lib/transcriptionQuota";
@@ -167,7 +168,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const refund = saved && meeting.status === "FAILED" ? await prisma.meetingRefund.findUnique({
     where: { meetingId: id }, select: { state: true, cents: true },
   }) : null;
+  const pro = saved && briefReady ? await proOffer(prisma,id,access.userId!) : null;
   const safeMeeting = {
+    pro,
     settlement: saved && meeting.status === "FAILED" ? {
       free: allocation?.free, released: allocation?.releasedAt, cents: refund?.cents, refund: refund?.state,
       language: access.session?.user?.uiLanguage,
@@ -181,8 +184,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     trialState: saved ? meeting.trialState : undefined,
     cancelRevision: saved && meeting.trialState === "RESERVED" ? meeting.minutes?.revision : undefined,
     creditRevision: saved && briefReady ? meeting.minutes?.revision : undefined,
-    credits: saved && briefReady && !meeting.archivedAt && !allocation?.prefix ? await balance(prisma,access.userId!) : 0,
-    trial: !allocation?.prefix && grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
+    credits: !pro && saved && briefReady && !meeting.archivedAt && !allocation?.prefix ? await balance(prisma,access.userId!) : 0,
+    trial: !pro && !allocation?.prefix && grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
       language: access.session?.user?.uiLanguage,
       eligible: eligibleForTrial(meeting.transcript?.rawJson, grant.maxSeconds),
       maxSeconds: grant.maxSeconds, revision: meeting.minutes.revision,
