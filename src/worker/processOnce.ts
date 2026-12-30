@@ -1,3 +1,4 @@
+import { removePurgedAudio } from "../lib/purgeTrash";
 import { generateBrief } from "../lib/minutesGenerate";
 import { computeMinutesSourceHash } from "../lib/minutesLLM";
 import { resolveMinutesLanguage } from "../lib/langDetect";
@@ -30,6 +31,11 @@ export async function processOnce() {
   // Lightweight maintenance: enforce preview TTL/quota by deleting unpaid audio ASAP.
   try {
     const now = new Date();
+
+    const pending = await prisma.meeting.findFirst({
+      where: { status:"PURGED", audioObjectKey:{not:""} }, select: {audioObjectKey:true},
+    });
+    if (pending) await removePurgedAudio(pending.audioObjectKey);
 
     // 1) Convert expired previews into PREVIEW_EXPIRED.
     await prisma.meeting.updateMany({
@@ -77,6 +83,7 @@ export async function processOnce() {
     const fullAudioCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const expiredFullAudio = await prisma.meeting.findMany({
       where: {
+        status: { not: "PURGED" },
         OR: [
           { payStatus: "PAID", paidAt: { lt: fullAudioCutoff } },
           { payStatus: "FREE", createdAt: { lt: fullAudioCutoff } },
@@ -330,7 +337,8 @@ export async function processOnce() {
       let sentSec = 0;
       await prisma.meeting.update({ where: { id: next.id }, data: { status: "NORMALIZING" } });
       if (useAssemblyAi) {
-        const keyterms = parseAttendees([next.recognitionTerms, attendeesDisplayString(next.attendees)].join(","))
+        const profile = next.userId ? await prisma.user.findUnique({ where: { id: next.userId }, select: { glossary: true } }) : null;
+        const keyterms = parseAttendees([next.recognitionTerms, attendeesDisplayString(next.attendees), profile?.glossary].join(","))
           .map(({ display }) => display)
           .filter((term) => term.length <= 50 && term.split(/\s+/).length <= 6)
           .slice(0, 30);

@@ -4,6 +4,7 @@ import type { Language } from "@/lib/workspaceLanguage";
 import { Brand } from "./PageFrame";
 import copy from "./workspaceCopy.json";
 import library from "./my-meetings/libraryCopy.json";
+import { Avatar } from "./AccountFields";
 import Icon from "./LibraryIcon";
 import s from "./workspace.module.css";
 
@@ -33,7 +34,7 @@ export default function WorkspaceNav({ mobile, locale, account, folders, onCreat
         onClick={onFolder ? e=>{e.preventDefault();onFolder(path);} : undefined}><Icon name="folder"/><span>{path}</span></Link>)}
     </div>}
     {account ? <button className={s.account} onClick={onAccount} title={account}>
-      <b>{Array.from(account)[0]?.toUpperCase()}</b><span>{account}</span><Icon name="down"/>
+      <Avatar name={account}/><span>{account}</span><Icon name="down"/>
     </button> : <Link className={s.account} href="/signin?callbackUrl=%2Fmy-meetings" title={l.signIn}><Icon name="home"/><span>{l.signIn}</span></Link>}
   </>;
   if (mobile) return <nav className={s.sidebar}>{nav}</nav>;

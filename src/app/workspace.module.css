@@ -199,3 +199,18 @@ aside.sidebar[data-compact=true] { width: 76px; padding-inline: 12px; }
   .usage dl > div { margin-block: 0; }
   .usage ul:not(:empty) { padding: 12px; }
 }
+
+.preferences { min-width: 0; overflow-wrap: anywhere; }
+.preferences summary { cursor: pointer; color: var(--accent); min-height: 44px; align-content: center; }
+.preferences textarea { margin-top: 10px; width: 100%; }
+.preferences h3 { margin-top: 24px; font-weight: 600; }
+.workspace .preferences .group { padding-block: 14px; }
+.preferences input { min-width: 0; max-width: 100%; }
+.workspace .preferences button { color: var(--accent); min-height: 44px; white-space: normal; }
+.preferences input[type=checkbox] { justify-self: end; width: 20px; height: 20px; accent-color: var(--accent); }
+.person { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) auto; gap: 8px; margin-block: 8px; }
+.person input { background: var(--paper); border: 1px solid var(--line); padding: 8px; border-radius: 10px; }
+@media (max-width: 680px) {
+  .person { grid-template-columns: 1fr; }
+  .workspace .preferences label:has(input[type=checkbox]) { grid-template-columns: 1fr auto; }
+}

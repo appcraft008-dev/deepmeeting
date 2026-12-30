@@ -1,3 +1,4 @@
+import { AttendeePicker } from "../../AccountFields";
 import { useState, type FormEvent } from "react";
 import { attendeesDisplayString } from "@/lib/attendees";
 import readerCopy from "./readerCopy.json";
@@ -32,6 +33,8 @@ export default function MeetingDetails({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const attendees = attendeesDisplayString(meeting.attendees);
+
+  const [names,setNames] = useState(attendees);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,7 +73,8 @@ export default function MeetingDetails({
         <form className={styles.settingsForm} onSubmit={save}>
           <label>{ui.title}<input className="dm-field" name="title" defaultValue={meeting.title} required maxLength={200} /></label>
           <label>{ui.meetingAt}<input className="dm-field" name="meetingAt" type="datetime-local" defaultValue={localDateTime(meeting.meetingAt)} required /></label>
-          <label>{ui.attendeesOptional}<textarea className="dm-field" name="attendees" rows={2} defaultValue={attendees} maxLength={2000} /></label>
+          <AttendeePicker locale={locale} value={names} change={setNames}/>
+          <label>{ui.attendeesOptional}<textarea className="dm-field" name="attendees" rows={2} value={names} onChange={e=>setNames(e.target.value)} maxLength={2000} /></label>
           <label>{ui.locationOptional}<input className="dm-field" name="location" defaultValue={meeting.location ?? ""} maxLength={250} /></label>
           <label>{ui.backgroundOptional}
             <textarea className="dm-field" name="meetingBackground" defaultValue={meeting.meetingBackground ?? ""} rows={3} maxLength={1200} />
@@ -96,7 +100,7 @@ export default function MeetingDetails({
             {meeting.recognitionTerms && <div><dt>{ui.recognitionTerms}</dt><dd>{meeting.recognitionTerms}</dd></div>}
             <div><dt>{readerCopy[locale].recording}</dt><dd>{meeting.audioFilename}</dd></div>
           </dl>
-          <button type="button" className="dm-button" onClick={() => setEditing(true)}>{ui.editDetails}</button>
+          <button type="button" className="dm-button" onClick={() => {setNames(attendees);setEditing(true);}}>{ui.editDetails}</button>
         </div>
       )}
     </details>

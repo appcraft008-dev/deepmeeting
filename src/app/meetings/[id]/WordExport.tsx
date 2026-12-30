@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import transcriptCopy from "./transcriptCopy.json";
 import { useI18n } from "@/lib/i18n";
 import { actionCsv, exportLayout, plainText, subtitles, type Layout } from "@/lib/launchExport";
@@ -15,15 +16,24 @@ const formats = {
   transcript: ["Word","TXT","Markdown","SRT","VTT"],
 };
 const defaults = exportLayout(new URLSearchParams());
+function presetLayout(key?: string, custom?: string): Layout {
+  if (key === "custom" && custom) return JSON.parse(custom);
+  if (key === "formal") return { ...defaults, margin:25, size:12, line:1.5, pages:true };
+  if (key === "compact") return { ...defaults, margin:12, size:10, line:1 };
+  return defaults;
+}
 
-export default function WordExport({ path, view, minutes, brief, segments, title, disabled }: {
-  path: string; view: View; minutes: string; brief?: string; segments: EditableTranscriptSegment[]; title: string; disabled: boolean;
+export default function WordExport({ preset, path, view, minutes, brief, segments, title, disabled }: {
+  preset?: string; path: string; view: View; minutes: string; brief?: string; segments: EditableTranscriptSegment[]; title: string; disabled: boolean;
 }) {
   const { locale } = useI18n();
   const t = copy[locale];
+  const {data: session, update} = useSession();
+  const account = session?.user;
+  const initial = presetLayout(preset,account?.customLayout);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState(view);
-  const [layout, setLayout] = useState(defaults);
+  const [layout, setLayout] = useState(initial);
   const [preferred, setPreferred] = useState(() => {
     try { return localStorage.getItem("dm.export.format") || "Word"; } catch { return "Word"; }
   });
@@ -46,7 +56,7 @@ export default function WordExport({ path, view, minutes, brief, segments, title
   function url(kind: View, format: string, custom = false) {
     const params = new URLSearchParams();
     if (kind === "brief") params.set("content","summary");
-    if (custom) for (const [key,value] of Object.entries(layout)) {
+    for (const [key,value] of Object.entries(custom ? layout : preset && preset !== "normal" ? initial : {})) {
       params.set(key,typeof value === "boolean" ? String(Number(value)) : String(value));
     }
     return path + (kind === "transcript" ? "/transcript" : "/minutes") + (format === "PDF" ? ".pdf" : ".docx")
@@ -97,11 +107,22 @@ export default function WordExport({ path, view, minutes, brief, segments, title
     } catch { setError(true); }
     finally { setBusy(false); }
   }
-  function saveTemplate() {
+  async function saveTemplate() {
+    setBusy(true);
+    setError(false);
     try {
-      localStorage.setItem("dm.export.template",new URL(url("minutes","Word",true),location.origin).search);
+      const customLayout = new URL(url("minutes","Word",true),location.origin).search;
+      if (account) {
+        const response = await fetch("/api/preferences", {
+          method:"PUT", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({owner:account.id,customLayout}),
+        });
+        if (!response.ok) throw new Error();
+        await update();
+      } else localStorage.setItem("dm.export.template",customLayout);
       setTemplate(layout);
     } catch { setError(true); }
+    finally { setBusy(false); }
   }
   const fields = { font:["Arial","Times New Roman"], paper:["A4","Letter"], margin:[12,16,20,25], size:[10,11,12,14], line:[1,1.15,1.5,2] };
   const names = { font:t["options.font"], paper:t["options.paper"], margin:t["options.margin"]+" (mm)", size:t["options.size"]+" (pt)", line:t["options.spacing"] };
@@ -119,9 +140,13 @@ export default function WordExport({ path, view, minutes, brief, segments, title
       {available.map(format => download(view,format,format))}
       <button className="dm-primary" onClick={() => {
         try {
-          const saved = localStorage.getItem("dm.export.template");
-          if (saved) setTemplate(exportLayout(new URLSearchParams(saved)));
+          if (account) setTemplate(account.customLayout ? JSON.parse(account.customLayout) : undefined);
+          else {
+            const saved = localStorage.getItem("dm.export.template");
+            if (saved) setTemplate(exportLayout(new URLSearchParams(saved)));
+          }
         } catch { /* Device storage disabled */ }
+        setLayout(initial);
         setAdvanced(true); setCurrent(view); setOpen(false); setError(false); toggle.current?.focus(); dialog.current?.showModal();
       }}>{t["export.advanced"]}</button>
       {views.filter(kind=>kind!==view).map(kind=>download(kind,"Word",labels[kind]+" · Word"))}
@@ -136,8 +161,7 @@ export default function WordExport({ path, view, minutes, brief, segments, title
         </select></label>
         <div className={styles.actions}>{(["normal","formal","compact"] as const).map(key=>
           <button className="dm-button" key={key} onClick={()=>{
-            setPreview(""); setLayout(key==="normal" ? defaults : key==="formal" ?
-              {...defaults,margin:25,size:12,line:1.5,pages:true} : {...defaults,margin:12,size:10,line:1});
+            setPreview(""); setLayout(presetLayout(key));
           }}>{t["export."+key as keyof typeof t]}</button>)}</div>
         {(Object.keys(fields) as (keyof typeof fields)[]).map(key=>
           <label key={key}>{names[key]}<select name={key} value={layout[key]}

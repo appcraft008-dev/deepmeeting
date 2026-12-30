@@ -1,3 +1,4 @@
+import { templateFocus } from "../lib/accountSettings";
 import { resolveMinutesLanguage } from "../lib/langDetect";
 import { processingFailed } from "../lib/meetingSettlement";
 import { completeTrialMinutes } from "../lib/proTrial";
@@ -17,7 +18,7 @@ import { pickEditableSegments, previewSegments } from "../lib/transcriptSegments
 export async function finishMeeting(id: string, resumed = false) {
   const meeting = await prisma.meeting.findUnique({
     where: { id },
-    include: { transcript: true, minutes: { select: { outputLang: true, revision: true, briefText: true } }, user: { select: { speakerMode: true } } },
+    include: { transcript: true, minutes: { select: { outputLang: true, revision: true, briefText: true } }, user: { select: { speakerMode: true, minutesTemplate: true, customInstructions: true, notifyReady: true, emailVerified: true, email: true } } },
   });
   if (!meeting?.transcript) throw new Error("Missing transcript");
   if (resumed && meeting.status !== "GENERATING") return;
@@ -76,7 +77,7 @@ export async function finishMeeting(id: string, resumed = false) {
     const { minutesText, briefText } = await generateMinutes({
       title: meeting.title, meetingAtIso: meeting.meetingAt.toISOString(),
       attendees: attendeesDisplayString(meeting.attendees), location: meeting.location,
-      background: meeting.meetingBackground, segments,
+      background: meeting.meetingBackground, segments, focus: templateFocus(meeting.user?.minutesTemplate, meeting.user?.customInstructions),
       outputLang,
       words, durationSec: raw.durationSec,
       includeBrief: !!meeting.user,
@@ -92,7 +93,12 @@ export async function finishMeeting(id: string, resumed = false) {
       prisma.meeting.update({ where: active, data: preview ? {
         status: "PREVIEW_DONE", previewUsedAt: meeting.previewUsedAt ?? now,
         previewExpiresAt: new Date(now.getTime() + 15 * 60_000), error: null,
-      } : { status: "DONE", error: null, ...(reserved && { trialState: "USED" }) } }),
+      } : {
+        status: "DONE", error: null, ...(reserved && { trialState: "USED" }),
+        ...(!meeting.resultEmail && meeting.user?.notifyReady && meeting.user.emailVerified && meeting.user.email && {
+          resultEmail: meeting.user.email, deliveryStatus: "PENDING", deliveryNextAt: now,
+        }),
+      } }),
       ...(reserved ? [prisma.proTrial.update({
         where: { userId: meeting.userId!, meetingId: id, usedAt: null }, data: { usedAt: now },
       })] : []),

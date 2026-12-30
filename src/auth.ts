@@ -17,6 +17,15 @@ type AccountPreferences = {
   minutesLanguage?: string;
   readingSize?: number;
   shareDays?: number;
+  customInstructions?: string;
+  customLayout?: string;
+  minutesTemplate?: string;
+  exportTemplate?: string;
+  notifyReady?: boolean;
+  publicDefault?: boolean;
+  downloadDefault?: boolean;
+  publicAvailable?: boolean;
+  googleAvailable?: boolean;
 };
 
 declare module "next-auth" {
@@ -76,6 +85,11 @@ export const authOptions: NextAuthOptions = {
       const preferences = user as AccountPreferences;
       if (session.user) session.user = { ...session.user, id: user.id, emailVerified: !!user.emailVerified,
         meetingLanguage: preferences.meetingLanguage, minutesLanguage: preferences.minutesLanguage,
+        customInstructions: preferences.customInstructions, customLayout: preferences.customLayout,
+        minutesTemplate: preferences.minutesTemplate, exportTemplate: preferences.exportTemplate,
+        notifyReady: preferences.notifyReady, publicDefault: preferences.publicDefault, downloadDefault: preferences.downloadDefault,
+        publicAvailable: process.env.DEEPMEETING_PUBLIC_SHARES === "true",
+        googleAvailable: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
         readingSize: preferences.readingSize, shareDays: preferences.shareDays,
         timeZone: preferences.timeZone, uiLanguage: preferences.uiLanguage, speakerMode: preferences.speakerMode };
       return session;

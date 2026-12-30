@@ -238,6 +238,15 @@ model User {
   timeZone      String?
   readingSize   Int @default(16)
   shareDays     Int @default(7)
+  glossary      String @default("")
+  contacts      Json @default("[]")
+  customInstructions String @default("")
+  customLayout String @default("")
+  minutesTemplate String @default("standard")
+  exportTemplate String @default("normal")
+  notifyReady Boolean @default(false)
+  publicDefault Boolean @default(false)
+  downloadDefault Boolean @default(false)
   organization  LibraryEntry[]
   folders       LibraryFolder[]
   speakerMode   String    @default("exceptions")

@@ -1,7 +1,7 @@
 // Run with node --import tsx against an isolated, migrated local instance with no worker.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import puppeteer from "puppeteer-core";
 
@@ -9,7 +9,7 @@ const base = process.argv[2] || "http://127.0.0.1:4197";
 assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.match(process.env.DATABASE_URL, /^file:\/(private\/)?tmp\/dm-language-[\w-]+\.db$/);
 const db = new Database(process.env.DATABASE_URL.slice(5), { fileMustExist: true });
-assert.equal(db.prepare("SELECT count(*) n FROM Meeting WHERE status NOT IN ('DONE','BRIEF_READY')").get().n, 0);
+assert.equal(db.prepare("SELECT count(*) n FROM Meeting WHERE status NOT IN ('DONE','BRIEF_READY','PURGED')").get().n, 0);
 Object.assign(process.env, { ASR_MODE: "assemblyai", ASSEMBLYAI_API_KEY: "fixture", OPENAI_API_KEY: "fixture", TOKENHUB_API_KEY: "" });
 const { processOnce } = createRequire(import.meta.url)("../src/worker/processOnce.ts");
 const requests = [], prompts = [];
@@ -67,12 +67,70 @@ try {
       return field.value === value && !field.disabled;
     }, {}, name, value);
   };
+  await page.waitForSelector("select[name=minutesTemplate]");
+  await preference("minutesTemplate","sync");
+  await preference("exportTemplate","formal");
+  const saveField = async action => {
+    const saved = page.waitForResponse(r=>r.request().method()==="PUT" && r.url().startsWith(base+"/api/preferences"));
+    await action();
+    assert.equal((await saved).status(),204);
+    await page.waitForSelector("fieldset:not([disabled]) [role=status]");
+  };
+  await click("::-p-text(Custom vocabulary)");
+  await click("::-p-text(Frequent attendees)");
+  await page.type("textarea[name=customInstructions]","Track open questions");
+  await saveField(()=>click("::-p-text(Save · Custom minutes structure)"));
+  await preference("minutesTemplate","custom");
+  await preference("minutesTemplate","sync");
+  await page.type("textarea[name=glossary]","Orion");
+  await saveField(()=>click("::-p-text(Save · Custom vocabulary)"));
+  await click("::-p-text(+ Add)");
+  await page.type("dialog input[name=name]","Alex");
+  await page.type("dialog input[name=team]","QA");
+  await saveField(()=>click("::-p-text(Save · Frequent attendees)"));
   await preference("meetingLanguage","fr");
   await preference("minutesLanguage","de");
   await page.reload();
   await click("[data-section=ai]");
-  assert.deepEqual(await page.$$eval("dialog[open] select[name]", els => els.map(e=>e.value)), ["fr","de"]);
-  for (const body of [{ meetingLanguage: "xx" }, { minutesLanguage: "constructor" }, { meetingLanguage: "es", owner: other }]) {
+  await page.waitForSelector("dialog input[name=team]");
+  assert.deepEqual(await page.$$eval("dialog[open] select[name]", els => els.map(e=>e.value)), ["fr","de","sync","formal"]);
+  assert.equal(await page.$eval("dialog input[name=team]",el=>el.value),"QA");
+  assert.deepEqual((await (await fetch(base+"/api/preferences",{headers:headers(other)})).json()).contacts,[]);
+  for (const width of [320,390,768,1440]) {
+    await page.setViewport({width,height:820});
+    assert(await page.$eval("dialog[open]",d=>d.scrollWidth<=d.clientWidth+1),String(width));
+  }
+  await click("[data-section=privacy]");
+  await page.waitForSelector("select[name=publicDefault]");
+  await preference("publicDefault","public");
+  for (const field of ["downloadDefault","notifyReady"]) {
+    await saveField(()=>click("input[name="+field+"]"));
+  }
+  const exported = await page.evaluate(async () => {
+    const original = HTMLAnchorElement.prototype.click;
+    let contents;
+    try {
+      HTMLAnchorElement.prototype.click = function () { contents = fetch(this.href).then(r=>r.json()); };
+      Array.from(document.querySelectorAll("dialog[open] button")).find(b=>b.textContent.includes("Download account data")).click();
+      return await contents;
+    } finally { HTMLAnchorElement.prototype.click = original; }
+  });
+  assert.equal(exported.owner,owner);
+  assert.equal(exported.contacts[0].name,"Alex");
+  assert.equal(exported.profile.notifyReady,true);
+  assert(!JSON.stringify(exported).includes("sessionToken"));
+  db.prepare("INSERT INTO Account (id,userId,type,provider,providerAccountId) VALUES (?,?,'oauth','google',?)").run(owner,owner,owner);
+  await click("[data-section=settings]");
+  page.once("dialog",d=>d.accept());
+  await saveField(()=>click("::-p-text(Disconnect Google)"));
+  assert.equal(db.prepare("SELECT count(*) n FROM Account WHERE userId=?").get(owner).n,0);
+  const avatar = await page.waitForSelector("dialog[open] input[accept*='image/png']");
+  await saveField(()=>avatar.uploadFile(process.cwd()+"/public/meeting-recording.webp"));
+  assert.match(db.prepare("SELECT image FROM User WHERE id=?").get(owner).image,/^data:image\/webp/);
+  await saveField(()=>click("::-p-text(Remove · Avatar)"));
+  assert.equal(db.prepare("SELECT image FROM User WHERE id=?").get(owner).image,null);
+  console.log("PASS account, directory isolation, responsive settings, avatar and sharing preferences");
+  for (const body of [{minutesTemplate:"bogus"}, {exportTemplate:"custom"}, {contacts:[{}]}, {notifyReady:"true"}, { meetingLanguage: "xx" }, { minutesLanguage: "constructor" }, { meetingLanguage: "es", owner: other }]) {
     const res = await fetch(base+"/api/preferences",{ method:"PUT", headers:headers(), body:JSON.stringify({owner,...body}) });
     assert.equal(res.status, body.owner ? 401 : 400);
   }
@@ -91,6 +149,11 @@ try {
   await processOnce();
   const original = await get();
   assert.equal(original.status,"DONE",original.error);
+  assert.deepEqual(requests[0].keyterms_prompt,["Orion"]);
+  assert(prompts.some(p=>p.includes("Group updates by workstream")));
+  assert.equal(db.prepare("SELECT deliveryStatus FROM Meeting WHERE id=?").get(id).deliveryStatus,"PENDING");
+  db.prepare("UPDATE Meeting SET deliveryStatus=NULL,resultEmail=NULL,deliveryNextAt=NULL WHERE id=?").run(id);
+  db.prepare("UPDATE User SET notifyReady=false WHERE id=?").run(owner);
   assert.equal(requests[0].language_code,"fr");
   assert.equal(requests[0].language_detection,undefined);
   assert(prompts.some(p=>p.includes("language code de")));
@@ -105,6 +168,30 @@ try {
   assert.equal((await correct("xx",revision)).status,400);
   assert.equal((await correct("ja",revision+1)).status,409);
   await page.goto(base+"/meetings/"+id);
+  const word = await page.waitForSelector('a[href*=".docx"][href*="margin=25"]');
+  const doc = await fetch(await word.evaluate(a=>a.href),{headers:headers()});
+  assert.equal(doc.status,200);
+  assert.equal(Buffer.from(await doc.arrayBuffer()).subarray(0,2).toString(),"PK");
+  const press = label=>click("::-p-aria("+label+")");
+  await press("Choose export content");
+  await press("Advanced export");
+  await page.select('dialog[open] select[name=margin]',"12");
+  const templateSaved = page.waitForResponse(r=>r.request().method()==="PUT" && r.url()===base+"/api/preferences");
+  await click("::-p-text(Save template)");
+  assert.equal((await templateSaved).status(),204);
+  assert.equal(JSON.parse(db.prepare("SELECT customLayout FROM User WHERE id=?").get(owner).customLayout).margin,12);
+  await page.keyboard.press("Escape");
+  await press("Share");
+  await page.waitForFunction(()=>document.querySelectorAll("dialog[open] input:checked").length===2);
+  await page.keyboard.press("Escape");
+  await click("::-p-text(Meeting details)");
+  await press("Edit details");
+  const picker = await page.waitForSelector('select[aria-label="Frequent attendees"]');
+  await picker.select("Alex");
+  assert.equal(await page.$eval("textarea[name=attendees]",el=>el.value),"Alex");
+  await press("Save details");
+  await page.waitForSelector("textarea[name=attendees]",{hidden:true});
+  console.log("PASS Word preset, share defaults and attendee selection");
   await click('button[aria-controls="meeting-transcript"]');
   await click("#meeting-transcript details summary");
   await page.select('#meeting-transcript select[name="meetingLanguage"]',"ja");
@@ -225,6 +312,45 @@ try {
   assert.equal((await get()).transcript.editedJson.speakerNameMap["Speaker 1"],"Host");
   db.prepare("UPDATE Meeting SET createdAt=? WHERE id=?").run(Date.now()-8*86400000,id);
   assert.equal((await correct("en",revision+6)).status,410);
+  const endpoint = base+"/api/library/trash";
+  const purge = (actor,items)=>fetch(endpoint,{method:"DELETE",headers:headers(actor),body:JSON.stringify({owner:actor,items})});
+  const archive = async () => {
+    assert.equal((await fetch(url+"/archive",{method:"POST",headers:headers()})).status,200);
+    return {id,archivedAt:new Date(db.prepare("SELECT archivedAt FROM Meeting WHERE id=?").get(id).archivedAt).toISOString()};
+  };
+  const entry = await archive();
+  assert.equal((await purge(other,[entry])).status,409);
+  db.prepare("INSERT INTO MeetingCheckout(sessionId,meetingId) VALUES(?,?)").run(id,id);
+  assert.equal((await purge(owner,[entry])).status,409);
+  db.prepare("UPDATE MeetingCheckout SET failedAt=? WHERE sessionId=?").run(Date.now(),id);
+  assert.equal((await purge(owner,[entry,entry])).status,409);
+  assert.equal((await purge(owner,[entry,{...entry,id:"unknown"}])).status,409);
+  db.prepare("UPDATE Meeting SET status='GENERATING' WHERE id=?").run(id);
+  assert.equal((await purge(owner,[entry])).status,409);
+  db.prepare("UPDATE Meeting SET status='DONE',archivedAt=NULL WHERE id=?").run(id);
+  assert.equal((await purge(owner,[entry])).status,409);
+  await archive();
+  assert.equal((await purge(owner,[entry])).status,409);
+  const file = "data/uploads/"+db.prepare("SELECT audioObjectKey FROM Meeting WHERE id=?").get(id).audioObjectKey;
+  assert(existsSync(file));
+  db.prepare("INSERT OR IGNORE INTO Transcription(meetingId,userId,minutes) VALUES(?,?,1)").run(id,owner);
+  await page.goto(base+"/my-meetings");
+  await press("Trash");
+  await click("main input[type=checkbox]");
+  page.once("dialog",d=>d.dismiss());
+  await press("Delete permanently");
+  assert(existsSync(file));
+  page.once("dialog",d=>d.accept());
+  const deleted = page.waitForResponse(r=>r.url()===endpoint);
+  await click("::-p-text(Empty trash)");
+  assert.equal((await deleted).status(),204);
+  assert(!existsSync(file));
+  assert.equal((await fetch(url,{headers:headers()})).status,404);
+  assert.equal(patches(),0);
+  assert(db.prepare("SELECT 1 FROM Transcription WHERE meetingId=?").get(id));
+  assert(!db.prepare("SELECT 1 FROM Transcript WHERE meetingId=?").get(id));
+  assert(!db.prepare("SELECT 1 FROM Minutes WHERE meetingId=?").get(id));
+  console.log("PASS trash cancellation, cross-account, stale, busy, permanent removal and quota preservation");
   assert.deepEqual(errors,[]);
   console.log("PASS saved settings, ASR language, mixed-language fallback, correction, access, revision, rollback and expiry");
 } finally {

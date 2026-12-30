@@ -7,11 +7,11 @@ import ResultMinutes from "./ResultMinutes";
 import styles from "./result.module.css";
 
 type Props = {
-  defaultDays: number; path: string; title: string; minutes: string; brief?: string;
+  publicDefault: boolean; downloadDefault: boolean; defaultDays: number; path: string; title: string; minutes: string; brief?: string;
   transcript: string; audioAvailable: boolean; initial: ShareKind; disabled: boolean;
 };
 
-export default function ShareDialog({ defaultDays, path, title, minutes, brief, initial, disabled, transcript, audioAvailable }: Props) {
+export default function ShareDialog({ publicDefault, downloadDefault, defaultDays, path, title, minutes, brief, initial, disabled, transcript, audioAvailable }: Props) {
   const { locale } = useI18n();
   const [days, setDays] = useState(defaultDays);
   const t = copy[locale];
@@ -58,7 +58,9 @@ export default function ShareDialog({ defaultDays, path, title, minutes, brief, 
   async function load() {
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) throw new Error();
-    setAllowPublic(response.headers.get("X-Public-Shares") === "true");
+    const available = response.headers.get("X-Public-Shares") === "true";
+    setAllowPublic(available);
+    if (!available) setPublicRead(false);
     setLinks(await response.json());
   }
 
@@ -133,9 +135,9 @@ export default function ShareDialog({ defaultDays, path, title, minutes, brief, 
     <button ref={trigger} className="dm-button" type="button" disabled={disabled || busy} onClick={() => {
       setLinks([]);
       setReview(undefined);
-      setPublicRead(false);
+      setPublicRead(publicDefault);
       setAudio(false);
-      setDownload(false);
+      setDownload(downloadDefault);
       setIncludeTranscript(false);
       setKind(initial);
       setDays(defaultDays);

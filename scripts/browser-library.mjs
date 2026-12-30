@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
 import Database from "better-sqlite3";
 
-const base = "http://127.0.0.1:4192";
-assert.match(process.env.DATABASE_URL, /^file:\/private\/tmp\/dmv2-[\w-]+\.db$/);
+const base = process.argv[2] || "http://127.0.0.1:4192";
+assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
+assert.match(process.env.DATABASE_URL, /^file:\/private\/tmp\/(?:dmv2|dm-language)-[\w-]+\.db$/);
 const db = new Database(process.env.DATABASE_URL.slice(5), {fileMustExist:true});
 const owner = crypto.randomUUID(), other = crypto.randomUUID();
 for (const id of [owner,other]) {

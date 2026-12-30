@@ -7,6 +7,7 @@ import settingsCopy from "./settingsCopy.json";
 import { WaveMark } from "./PageFrame";
 import Icon from "./LibraryIcon";
 import WorkspaceNav from "./WorkspaceNav";
+import AccountFields, { Avatar } from "./AccountFields";
 import ShareDuration from "./ShareDuration";
 import { displayName, readingSizes } from "@/lib/readingPreferences";
 import { signOut, useSession } from "next-auth/react";
@@ -278,7 +279,7 @@ export default function Workspace(props: Props) {
         <button aria-label={t["common.home"]} onClick={() => setPanel(undefined)}><Icon name="home" /></button>
         <Link aria-label={t["common.library"]} href="/my-meetings"><Icon name="library" /></Link>
         <button className={s.account} aria-label={user.email ?? t.settings} onClick={() => setPanel("account")}>
-          <b>{Array.from(user.name || user.email || "")[0]?.toUpperCase()}</b>
+          <Avatar name={user.name || user.email || ""}/>
         </button>
       </div>}
       {section && <nav aria-label={t.settings}>
@@ -308,6 +309,7 @@ export default function Workspace(props: Props) {
             {launchCopy[locale].save}
           </button>
         </form>
+        <AccountFields section="profile" locale={locale}/>
         <h3>{settings.general}</h3>
       </>}
       {(panel === "account" || panel === "settings") && <div className={section ? s.group : undefined}>
@@ -352,24 +354,26 @@ export default function Workspace(props: Props) {
             </select>
           </label>
         </div>
-        <h3>{settings.speakers}</h3>
-        <div className={s.group}>
-          <label>{t.reviewMode}
-            <select value={speakerMode} disabled={saving} onChange={e => void changePreference("speakerMode", e.target.value)}>
-              <option value="exceptions">{t.exceptions}</option>
-              <option value="always">{t.always}</option>
-              <option value="automatic">{t.automatic}</option>
-            </select>
-          </label>
-        </div>
+        <AccountFields section="ai" locale={locale}>
+          <h3>{settings.speakers}</h3>
+          <div className={s.group}>
+            <label>{t.reviewMode}
+              <select value={speakerMode} disabled={saving} onChange={e => void changePreference("speakerMode", e.target.value)}>
+                <option value="exceptions">{t.exceptions}</option>
+                <option value="always">{t.always}</option>
+                <option value="automatic">{t.automatic}</option>
+              </select>
+            </label>
+          </div>
+        </AccountFields>
       </>}
-      {panel === "privacy" && <>
+      {panel === "privacy" && <AccountFields section="privacy" locale={locale}>
         <h3>{settings.sharing}</h3>
         <div className={s.group}>
           <ShareDuration locale={locale} days={user.shareDays ?? 7} disabled={saving}
             onChange={days => void changePreference("shareDays", String(days))} />
         </div>
-      </>}
+      </AccountFields>}
       {panel === "recording" && <>
         <h3>{settings.recordings}</h3>
         <div className={s.group}>

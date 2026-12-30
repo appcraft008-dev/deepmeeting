@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import copy from "./flowCopy.json";
+import { AttendeePicker } from "./AccountFields";
 import { useI18n } from "@/lib/i18n";
 import { Brand } from "./PageFrame";
 import RecordingDownload from "./RecordingDownload";
@@ -406,6 +407,7 @@ export default function Home({ previewSeconds, uploadAccept }: { previewSeconds:
         onChange={(event) => setDetails({ ...details, meetingBackground: event.target.value })} /><small>{t.contextHelp}</small></label>
       <label>{labels.recognitionTerms}<textarea className="dm-field" rows={2} maxLength={500} value={details.recognitionTerms}
         onChange={(event) => setDetails({ ...details, recognitionTerms: event.target.value })} /><small>{t.termsHelp}</small></label>
+      <AttendeePicker locale={locale} value={details.attendees} change={attendees=>setDetails({...details,attendees})}/>
       <label>{labels.attendees}<textarea className="dm-field" rows={2} maxLength={2000} value={details.attendees}
         onChange={(event) => setDetails({ ...details, attendees: event.target.value })} /></label>
       <label>{labels.meetingAt}<input className="dm-field" type="datetime-local" value={details.meetingAt}
