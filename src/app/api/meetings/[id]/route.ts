@@ -1,3 +1,4 @@
+import { balance } from "@/lib/billing";
 import { correctionView } from "@/lib/transcriptCorrection";
 import { currentQuote } from "@/lib/transcriptionQuota";
 import { eligibleForTrial } from "@/lib/proTrial";
@@ -179,6 +180,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     ...meetingDetails,
     trialState: saved ? meeting.trialState : undefined,
     cancelRevision: saved && meeting.trialState === "RESERVED" ? meeting.minutes?.revision : undefined,
+    creditRevision: saved && briefReady ? meeting.minutes?.revision : undefined,
+    credits: saved && briefReady && !meeting.archivedAt && !allocation?.prefix ? await balance(prisma,access.userId!) : 0,
     trial: !allocation?.prefix && grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
       language: access.session?.user?.uiLanguage,
       eligible: eligibleForTrial(meeting.transcript?.rawJson, grant.maxSeconds),

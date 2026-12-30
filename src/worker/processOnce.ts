@@ -238,7 +238,7 @@ export async function processOnce() {
   const correcting = next.pendingLanguage !== null;
   const recognition = next.pendingLanguage ?? next.meetingLanguage;
   const language = recognition === "auto" ? undefined : recognition;
-  const briefOnly = next.trialState && !["USED", "RESERVED"].includes(next.trialState);
+  const briefOnly = next.trialState && !["USED", "RESERVED", "CREDIT"].includes(next.trialState);
   const previousStatus = briefOnly ? "BRIEF_READY" : "DONE";
   let clip: string | undefined;
   try {

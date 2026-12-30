@@ -229,6 +229,7 @@ model RepairPatch {
 
 // Auth.js (NextAuth) models
 model User {
+  billing BillingCustomer?
   id            String    @id @default(cuid())
   name          String?
   email         String?   @unique
@@ -371,4 +372,49 @@ model LibraryEntry {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([meetingId, userId])
+}
+
+model BillingCustomer {
+  userId String @id
+  stripeId String @unique
+  user User @relation(fields:[userId], references:[id])
+  orders BillingOrder[]
+}
+
+model BillingOrder {
+  id String @id @default(uuid())
+  userId String
+  customer BillingCustomer @relation(fields:[userId], references:[userId])
+  kind String
+  cents Int
+  credits Int
+  createdAt DateTime @default(now())
+  activeKey String? @unique
+  sessionId String? @unique
+  subscriptionId String? @unique
+  state String @default("pending")
+  grants CreditGrant[]
+  @@index([userId, createdAt])
+}
+
+model CreditGrant {
+  invoiceId String @id
+  orderId String
+  order BillingOrder @relation(fields:[orderId], references:[id])
+  intent String @unique
+  paidAt DateTime
+  expiresAt DateTime?
+  remaining Int
+  refunded Int @default(0)
+  uses CreditUse[]
+  @@index([orderId])
+}
+
+model CreditUse {
+  meetingId String @id
+  invoiceId String
+  grant CreditGrant @relation(fields:[invoiceId], references:[invoiceId])
+  createdAt DateTime @default(now())
+  completedAt DateTime?
+  @@index([invoiceId])
 }

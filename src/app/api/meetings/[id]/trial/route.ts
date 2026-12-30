@@ -1,3 +1,4 @@
+import { reserveCredit, testBillingKey } from "@/lib/billing";
 import { isMinutesLanguage } from "@/lib/minutesModes";
 import { auth } from "@/auth";
 import { Prisma } from "@/generated/prisma/client";
@@ -9,7 +10,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const userId = (await auth())?.user?.id;
   if (!userId) return new Response(null, { status: 401 });
   const body = await request.json().catch(() => null);
-  if (!["generate", "later", "cancel"].includes(body?.action) || !Number.isInteger(body.revision)) {
+  if (!["generate", "later", "cancel", "credit"].includes(body?.action) || !Number.isInteger(body.revision)) {
     return new Response(null, { status: 400 });
   }
   if (body.outputLang !== undefined && !isMinutesLanguage(body.outputLang)) return new Response(null, { status: 400 });
@@ -21,6 +22,30 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     },
   });
   const grant = meeting?.user?.proTrial;
+  if (body.action === "credit") {
+    if (!testBillingKey() || !meeting?.trialState) return new Response(null,{status:404});
+    if (grant && !grant.usedAt && !grant.meetingId && eligibleForTrial(meeting.transcript?.rawJson,grant.maxSeconds)) {
+      return new Response(null,{status:409});
+    }
+    try {
+      const queued = await prisma.$transaction(async tx => {
+        if (!await reserveCredit(tx,userId,id)) return false;
+        await tx.meeting.update({
+          where:{id,userId,status:"BRIEF_READY",archivedAt:null,payStatus:"FREE",
+            trialState:{in:["BRIEF","LATER","FAILED"]},minutes:{revision:body.revision},
+            transcript:{revision:meeting.transcript?.revision}},
+          data:{status:"MINUTES_QUEUED",trialState:"CREDIT",minutes:{update:{
+            revision:{increment:1},...(body.outputLang && {outputLang:body.outputLang}),
+          }}},
+        });
+        return true;
+      });
+      return new Response(null,{status:queued?204:409});
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2025","P2002"].includes(error.code)) return new Response(null,{status:409});
+      throw error;
+    }
+  }
   if (!meeting?.trialState || !grant) return new Response(null, { status: 404 });
   if (grant.meetingId === id && body.action === "generate") return Response.json({ ok: true });
   const conflict = () => new Response(null, { status: 409 });

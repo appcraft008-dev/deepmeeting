@@ -214,3 +214,8 @@ aside.sidebar[data-compact=true] { width: 76px; padding-inline: 12px; }
   .person { grid-template-columns: 1fr; }
   .workspace .preferences label:has(input[type=checkbox]) { grid-template-columns: 1fr auto; }
 }
+
+.billing { min-width: 0; margin-bottom: 24px; overflow-wrap: anywhere; }
+.workspace .billing button { display: block; min-height: 44px; text-align: start; white-space: normal; }
+.workspace .billing .group { display: grid; gap: 8px; padding-block: 16px; }
+.billing .group button { justify-self: start; }

@@ -1,3 +1,4 @@
+import { releaseCredit } from "../lib/billing";
 import { templateFocus } from "../lib/accountSettings";
 import { resolveMinutesLanguage } from "../lib/langDetect";
 import { processingFailed } from "../lib/meetingSettlement";
@@ -50,9 +51,10 @@ export async function finishMeeting(id: string, resumed = false) {
 
   const status = resumed || meeting.user ? "GENERATING" : "SUMMARIZING";
   if (!resumed) await prisma.meeting.update({ where: { id }, data: { status } });
-  const reserved = meeting.trialState === "RESERVED";
+  const credit = meeting.trialState === "CREDIT";
+  const reserved = credit || meeting.trialState === "RESERVED";
   const active = { id, status, ...(reserved && {
-    trialState: "RESERVED", minutes: { revision: meeting.minutes?.revision },
+    trialState: credit ? "CREDIT" : "RESERVED", minutes: { revision: meeting.minutes?.revision },
   }) };
   try {
     if (!preview && !hasFullResults(meeting.payStatus)) throw new Error("Full results unavailable");
@@ -89,8 +91,8 @@ export async function finishMeeting(id: string, resumed = false) {
       minutesJson: preview ? { preview: true, businessTemplateVersion: businessMinutesTemplateVersion } : Prisma.DbNull,
     };
     const now = new Date();
-    await prisma.$transaction([
-      prisma.meeting.update({ where: active, data: preview ? {
+    await prisma.$transaction(async tx => {
+      await tx.meeting.update({ where: active, data: preview ? {
         status: "PREVIEW_DONE", previewUsedAt: meeting.previewUsedAt ?? now,
         previewExpiresAt: new Date(now.getTime() + 15 * 60_000), error: null,
       } : {
@@ -98,17 +100,21 @@ export async function finishMeeting(id: string, resumed = false) {
         ...(!meeting.resultEmail && meeting.user?.notifyReady && meeting.user.emailVerified && meeting.user.email && {
           resultEmail: meeting.user.email, deliveryStatus: "PENDING", deliveryNextAt: now,
         }),
-      } }),
-      ...(reserved ? [prisma.proTrial.update({
+      } });
+      if (credit) await tx.creditUse.update({
+        where:{meetingId:id,completedAt:null,grant:{refunded:0}}, data:{completedAt:now},
+      });
+      else if (reserved) await tx.proTrial.update({
         where: { userId: meeting.userId!, meetingId: id, usedAt: null }, data: { usedAt: now },
-      })] : []),
-      prisma.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: { ...data, revision: { increment: 1 } } }),
-    ]);
+      });
+      await tx.minutes.upsert({ where: { meetingId: id }, create: { meetingId: id, ...data }, update: { ...data, revision: { increment: 1 } } });
+    });
   } catch (error) {
     if (reserved) {
       await prisma.$transaction(async tx => {
         const failed = await tx.meeting.updateMany({ where: active, data: { status: "BRIEF_READY", trialState: "FAILED" } });
-        if (failed.count) await tx.proTrial.updateMany({
+        if (failed.count && credit) await releaseCredit(tx,id);
+        else if (failed.count) await tx.proTrial.updateMany({
           where: { userId: meeting.userId!, meetingId: id, usedAt: null }, data: { meetingId: null },
         });
       });

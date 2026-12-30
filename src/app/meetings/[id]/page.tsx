@@ -17,6 +17,7 @@ import transcriptCopy from "./transcriptCopy.json";
 import readerCopy from "./readerCopy.json";
 import copy from "./meetingCopy.json";
 import { useI18n } from "@/lib/i18n";
+import billingCopy from "../../billingCopy.json";
 import settingsCopy from "../../settingsCopy.json";
 import MinutesLanguage from "./MinutesLanguage";
 import { meetingLanguages, type MinutesJson } from "@/lib/minutesModes";
@@ -43,6 +44,8 @@ type Meeting = QuotaMeeting & MeetingMetadata & {
   status: string;
   speakerReview?: SpeakerReview;
   briefText?: string;
+  credits?: number;
+  creditRevision?: number;
   trialState?: string;
   cancelRevision?: number;
   trial?: { language?: string | null; eligible: boolean; maxSeconds: number; revision: number };
@@ -600,6 +603,15 @@ export default function MeetingPage() {
                       {trialLabels["trial.later"]}
                     </button>}
                   </div>}
+              </div>}
+              {briefReady && !trial?.eligible && !!meeting.credits && <div className={styles.trial}>
+                <strong>{billingCopy[locale].credits} · {meeting.credits}</strong>
+                <p>{billingCopy[locale].terms}</p>
+                <MinutesLanguage initial={meeting.minutesOutputLang} onChange={setTrialLanguage}/>
+                <button className="dm-primary" disabled={!!working} onClick={()=>
+                  void runAction("trial","trial","","reload",{action:"credit",revision:meeting.creditRevision,outputLang:trialLanguage})}>
+                  {billingCopy[locale].spend}
+                </button>
               </div>}
               {fullReady && meeting.trialState === "USED" && <button className="dm-button" onClick={() => openView("minutes")}>
                 {trialLabels["trial.ready"]} →

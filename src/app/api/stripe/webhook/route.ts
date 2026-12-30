@@ -1,3 +1,4 @@
+import { billingEvent } from "@/lib/billingStripe";
 import { recordRefund } from "@/lib/meetingSettlement";
 import { settleTranscription } from "@/lib/transcriptionCheckout";
 import { NextRequest, NextResponse } from "next/server";
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    await billingEvent(event);
     if (event.type === "refund.updated" && event.livemode === false && process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) {
       await recordRefund(event.data.object);
     }
