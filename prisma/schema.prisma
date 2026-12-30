@@ -141,6 +141,16 @@ model Transcript {
   rawJson   Json
   editedJson Json?
   reviewToken String?
+  correction TranscriptCorrection?
+}
+
+model TranscriptCorrection {
+  id String @id @default(cuid())
+  transcriptId String @unique
+  transcript Transcript @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  revision Int
+  undo Boolean @default(false)
+  snapshot Json
 }
 
 model Minutes {

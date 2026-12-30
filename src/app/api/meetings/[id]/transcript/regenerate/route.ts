@@ -1,3 +1,4 @@
+import { resolveCorrection } from "@/lib/transcriptCorrection";
 import { isMeetingLanguage } from "@/lib/minutesModes";
 import { meetingAudioExpiresAt } from "@/lib/meetingPayments";
 import { NextRequest, NextResponse } from "next/server";
@@ -16,6 +17,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     ? access.meeting.userId !== access.userId
     : !access.guestId || access.guestId !== access.meeting.guestId)) return NextResponse.json({ error: "not found" }, { status: 404 });
 
+  const body = await req.json().catch(() => null);
+  if (body?.action !== undefined) {
+    if (!["apply", "discard", "undo"].includes(body.action) ||
+        typeof body.id !== "string" || !Number.isSafeInteger(body.revision)) {
+      return NextResponse.json({ error: "Invalid correction" }, { status: 400 });
+    }
+    const { userId, guestId } = access.meeting;
+    const ok = await resolveCorrection(id, { userId, guestId }, body.id, body.revision, body.action);
+    return ok ? NextResponse.json({ ok }) : NextResponse.json({ error: "Stale correction" }, { status: 409 });
+  }
   const meeting = await prisma.meeting.findUnique({
     where: { id },
   });
@@ -24,7 +35,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (meeting.status !== "DONE" && meeting.status !== "BRIEF_READY") {
     return NextResponse.json({ error: "Meeting is not ready" }, { status: 409 });
   }
-  const body = await req.json().catch(() => null);
   if (!isMeetingLanguage(body?.language) || !Number.isSafeInteger(body.revision)) {
     return NextResponse.json({ error: "Invalid transcription request" }, { status: 400 });
   }
@@ -39,8 +49,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   }
   const queued = await prisma.meeting.updateMany({
     where: {
-      id, userId: meeting.userId, status: { in: ["DONE", "BRIEF_READY"] },
-      payStatus: { in: ["FREE", "PAID"] }, transcript: { revision: body.revision },
+      id, userId: access.meeting.userId, guestId: access.meeting.guestId, status: { in: ["DONE", "BRIEF_READY"] },
+      payStatus: { in: ["FREE", "PAID"] }, transcript: {
+        revision: body.revision, NOT: { correction: { revision: body.revision, undo: false } },
+      },
       repairTasks: { none: { status: { in: ["PENDING", "RUNNING"] } } },
     },
     data: {

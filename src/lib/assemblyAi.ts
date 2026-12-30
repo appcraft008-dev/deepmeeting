@@ -101,14 +101,21 @@ export function normalizeAssemblyAi(transcript: Pick<Transcript, "utterances" | 
   return { segments, words, diarized: speakers.size > 0 };
 }
 
+type SpeakerSegment = { startSec: number; endSec: number; speakerRaw: string; text: string };
+
+export function matchesSpeakerCount(segments: SpeakerSegment[], expected: number) {
+  const labels = new Set(segments.map(s => s.speakerRaw));
+  labels.delete("Unknown speaker");
+  return labels.size === expected && isolatedSpeakerIndex(segments) < 0;
+}
+
 // A forced extra label can split a single word out of an otherwise uninterrupted sentence.
-export function matchesSpeakerCount(segments: { startSec: number; endSec: number; speakerRaw: string; text: string }[], expected: number) {
+export function isolatedSpeakerIndex(segments: SpeakerSegment[]) {
   const turns = new Map<string, number>();
   for (const { speakerRaw } of segments) {
     if (speakerRaw !== "Unknown speaker") turns.set(speakerRaw, (turns.get(speakerRaw) ?? 0) + 1);
   }
-  if (turns.size !== expected) return false;
-  return !segments.some(({ speakerRaw, startSec, endSec, text }, i) => {
+  return segments.findIndex(({ speakerRaw, startSec, endSec, text }, i) => {
     const before = segments[i - 1], after = segments[i + 1];
     return turns.get(speakerRaw) === 1 && endSec - startSec < 1 && /^\p{Ll}+$/u.test(text)
       && before && after && before.speakerRaw !== "Unknown speaker" && before.speakerRaw === after.speakerRaw

@@ -63,6 +63,7 @@ type Meeting = QuotaMeeting & MeetingMetadata & {
   meetingLanguage: string;
   canSpecifySpeakers: boolean;
   correctionFailed?: boolean;
+  correction?: { id: string; undo: boolean; language: string; segments?: EditableTranscriptSegment[] };
   audioFilename: string;
   transcript?: {
     id?: string;
@@ -186,6 +187,13 @@ export default function MeetingPage() {
   const briefReady = fullAccess && meeting?.status === "BRIEF_READY";
   const trial = meeting?.trial;
   const trialLabels = workspaceCopy[locale];
+  const correction = meeting?.correction;
+  const reviewing = Boolean(correction?.segments);
+  const correctionBusy = Boolean(working) || minutesDirty || notesDirty || transcriptDirty || writing;
+  function decide(action: "apply" | "discard" | "undo") {
+    void runAction("correction", "transcript/regenerate", "", "transcriptionFailed",
+      { action, id: correction?.id, revision: meeting?.transcript?.revision });
+  }
   const ready = previewReady || fullReady || briefReady;
   const upgrading = fullAccess && meeting?.status === "PREVIEW_DONE";
   const pendingMail = meeting?.delivery?.status === "PENDING" || meeting?.delivery?.status === "SENDING";
@@ -295,7 +303,7 @@ export default function MeetingPage() {
       await refresh();
       if (success) setNotice({ key: success });
     } catch {
-      if (action === "trial") await refresh();
+      if (action === "trial" || action === "correction") await refresh();
       setNotice({ key: error, error: true });
     } finally {
       setWorking("");
@@ -407,6 +415,9 @@ export default function MeetingPage() {
           {(meeting.saved || meeting.canSave) && <MeetingDetails key={meeting.id} meeting={meeting} onSaved={onMetadataSaved} />}
         </header>
 
+        {reviewing && view !== "transcript" && <div role="status" className="dm-alert">
+          <button type="button" className="dm-link" onClick={() => openView("transcript")}>{settings.previewCorrection}</button>
+        </div>}
         {loadError && <p className="dm-alert text-sm" role="alert">{ui.refreshFailed} <button type="button" className="dm-link" onClick={refresh}>{ui.retry}</button></p>}
         {meeting.prefixMinutes && <p className="dm-alert">{ui.fromStart} · {meeting.prefixMinutes}</p>}
         {paidFlag && !paid && <p className="dm-alert text-sm" role="status">{ui.paid}</p>}
@@ -659,9 +670,38 @@ export default function MeetingPage() {
                 <h2 ref={transcriptHeading} tabIndex={-1} className="dm-section-title" id="transcript-heading">{previewReady ? reader.transcriptPreview : labels["meeting.transcript"]}</h2>
                 {previewReady && <p>{reader.previewOnly}</p>}
               </div>
-              {(meeting.saved || meeting.canSave) && segments.length > 0 && <button type="button" className="dm-button" onClick={() => changeEditing(true)} disabled={Boolean(working)}>{reader.editTranscript}</button>}
+              {!reviewing && (meeting.saved || meeting.canSave) && segments.length > 0 && <button type="button" className="dm-button" onClick={() => changeEditing(true)} disabled={Boolean(working)}>{reader.editTranscript}</button>}
             </div>}
-            {view === "transcript" && audioAvailable && (fullReady || briefReady) && (meeting.saved || meeting.canSave) &&
+            {view === "transcript" && correction?.undo &&
+              <div className={styles.actions}>
+                <button className="dm-button" disabled={correctionBusy} onClick={() => decide("undo")}>{settings.undoCorrection}</button>
+              </div>}
+            {view === "transcript" && correction?.segments && <section className={styles.review} aria-label={settings.previewCorrection}>
+              <p>{settings.checkSpeakers}</p>
+              <div className={styles.comparison}>
+                {[segments, correction.segments].map((rows, column) => {
+                  const title = column ? settings.proposed : settings.original;
+                  const code = column ? correction.language : meeting.meetingLanguage;
+                  const names = new Set(rows.map(s => s.speakerEdited || s.speakerRaw));
+                  return <div key={title}>
+                    <h3>{title} · {code === "auto" ? settings.auto : code} · {ui.speaker} × {names.size}</h3>
+                    <ol className={styles.transcriptList} aria-label={title} tabIndex={0}>
+                      {rows.map((row, i) => <li key={i}>
+                        {audioAvailable ? <button className={styles.timestamp} type="button" onClick={() => listen(row.startSec)}
+                          aria-label={reader.playFrom.replace("{time}", formatTime(row.startSec))}>{formatTime(row.startSec)}</button>
+                          : <span>{formatTime(row.startSec)}</span>}
+                        <div><strong>{row.nameEdited || speakerLabel(row.speakerEdited || row.speakerRaw, locale)}</strong><p>{row.text}</p></div>
+                      </li>)}
+                    </ol>
+                  </div>;
+                })}
+              </div>
+              <div className={styles.actions}>
+                <button className="dm-button" disabled={correctionBusy} onClick={() => decide("discard")}>{settings.keepOriginal}</button>
+                <button className="dm-primary" data-correction="apply" disabled={correctionBusy} onClick={() => decide("apply")}>{settings.applyCorrection}</button>
+              </div>
+            </section>}
+            {view === "transcript" && !reviewing && audioAvailable && (fullReady || briefReady) && (meeting.saved || meeting.canSave) &&
               <details className={styles.disclosure} key={meeting.transcript?.revision} onToggle={event => {
                 if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: "center" });
               }}>
@@ -671,10 +711,8 @@ export default function MeetingPage() {
                   const form = new FormData(event.currentTarget);
                   const language = form.get("meetingLanguage");
                   const count = form.get("speakerCount");
-                  if (window.confirm(ui.overwrite)) {
-                    void runAction("retranscribe", "transcript/regenerate", "transcriptionQueued", "transcriptionFailed",
-                      { language, speakerCount: count ? Number(count) : undefined, revision: meeting.transcript?.revision });
-                  }
+                  void runAction("retranscribe", "transcript/regenerate", "transcriptionQueued", "transcriptionFailed",
+                    { language, speakerCount: count ? Number(count) : undefined, revision: meeting.transcript?.revision });
                 }}>
                   <label>{settings.meeting}
                     <select className="dm-field" name="meetingLanguage" defaultValue={meeting.meetingLanguage}>
@@ -688,14 +726,14 @@ export default function MeetingPage() {
                       {Array.from({ length: 9 }, (_, i) => <option key={i} value={i + 2}>{i + 2}</option>)}
                     </select>
                   </label>}
-                  <button className="dm-button" disabled={Boolean(working) || minutesDirty || notesDirty || transcriptDirty || writing}>
-                    {ui.retranscribe}
+                  <button className="dm-button" disabled={correctionBusy}>
+                    {settings.previewCorrection}
                   </button>
                 </form>
               </details>}
-            {view === "transcript" && meeting.correctionFailed && <p role="alert">{ui.transcriptionFailed}</p>}
+            {view === "transcript" && meeting.correctionFailed && <p role="alert">{settings.correctionFailed}</p>}
             {!audioAvailable && <p className="text-sm text-dm-muted">{reader.expired}</p>}
-            {view === "transcript" && !editing && (segments.length ? (
+            {view === "transcript" && !reviewing && !editing && (segments.length ? (
               <ol className={styles.transcriptList}>
                 {segments.map((segment, index) => {
                   const time = formatTime(segment.startSec);
