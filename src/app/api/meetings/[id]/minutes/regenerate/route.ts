@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { requireMeetingAccess } from "@/lib/requireMeetingAccess";
 import type { Prisma } from "@/generated/prisma/client";
 import { businessMinutesTemplateVersion, generateMinutes, type TranscriptSeg } from "@/lib/minutesGenerate";
+import { templateFocus } from "@/lib/accountSettings";
 import { composeTranscriptView } from "@/lib/composeTranscriptView";
 import { detectMinutesModeLLM, generateMinutesJsonLLM, computeMinutesSourceHash } from "@/lib/minutesLLM";
 import { minutesModel } from "@/lib/openai";
@@ -56,6 +57,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const segs = view.segments as unknown as TranscriptSeg[];
   if (!Array.isArray(segs) || segs.length === 0) return NextResponse.json({ error: "no transcript segments" }, { status: 409 });
 
+  const preference = access.session?.user;
+  const defaultFocus = templateFocus(preference?.minutesTemplate, preference?.customInstructions);
   if (preview) {
     if (!meeting.minutes || typeof raw?.previewSec !== "number") {
       return NextResponse.json({ error: "meeting preview is not ready" }, { status: 409 });
@@ -66,7 +69,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (!segments.length) return NextResponse.json({ error: "no transcript segments" }, { status: 409 });
     const sourceHash = computeMinutesSourceHash(segments);
     const detailsHash = createHash("sha256").update(JSON.stringify([
-      meeting.title, meeting.meetingAt, meeting.attendees, meeting.location, meeting.meetingBackground, minutesModel(), outputLang,
+      meeting.title, meeting.meetingAt, meeting.attendees, meeting.location, meeting.meetingBackground, minutesModel(), outputLang, defaultFocus,
     ])).digest("hex");
     const previewMeta = meeting.minutes.minutesJson as { businessTemplateVersion?: number; detailsHash?: string } | null;
     if (sourceHash === meeting.minutes.sourceHash && previewMeta?.businessTemplateVersion === businessMinutesTemplateVersion
@@ -82,6 +85,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         meetingAtIso: meeting.meetingAt.toISOString(),
         attendees: attendeesDisplayString(meeting.attendees),
         location: meeting.location,
+        focus: defaultFocus,
         background: meeting.meetingBackground,
         segments,
         outputLang: resolved,
@@ -131,7 +135,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       mode,
       detailLevel,
       outputLang: await resolveMinutesLanguage(outputLang, meeting.minutesFallback, segs),
-      focus: focus || undefined,
+      focus: focus || (mode === "meeting" ? defaultFocus : undefined),
     };
     const result = mode === "meeting"
       ? {

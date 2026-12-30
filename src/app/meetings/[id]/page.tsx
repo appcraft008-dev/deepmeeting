@@ -399,10 +399,12 @@ export default function MeetingPage() {
             {ready && <span className={styles.status}>{briefReady ? ui.brief : fullReady ? ui.full : ui.preview}</span>}
           </div>
           {(fullReady || briefReady) && view !== "notes" && <div className={styles.actions}>
-            {meeting.saved && !meeting.archivedAt && (meeting.minutes?.minutesText || meeting.briefText) && <ShareDialog defaultDays={session?.user?.shareDays ?? 7} transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
+            {meeting.saved && !meeting.archivedAt && (meeting.minutes?.minutesText || meeting.briefText) && <ShareDialog
+              publicDefault={!!session?.user?.publicDefault && !!session.user.publicAvailable}
+              downloadDefault={!!session?.user?.downloadDefault} defaultDays={session?.user?.shareDays ?? 7} transcript={transcriptText(segments)} audioAvailable={audioAvailable} path={path} title={meeting.title}
               minutes={meeting.minutes?.minutesText ?? ""} brief={meeting.briefText}
               initial={briefReady || view === "brief" ? "brief" : "minutes"} disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
-            {fullReady && <WordExport path={path} view={view} brief={meeting.briefText} minutes={meeting.minutes?.minutesText ?? ""} segments={segments} title={meeting.title}
+            {fullReady && <WordExport preset={session?.user?.exportTemplate} path={path} view={view} brief={meeting.briefText} minutes={meeting.minutes?.minutesText ?? ""} segments={segments} title={meeting.title}
               disabled={minutesDirty || transcriptDirty || Boolean(working)} />}
           </div>}
           {ready && meeting.canSave && (

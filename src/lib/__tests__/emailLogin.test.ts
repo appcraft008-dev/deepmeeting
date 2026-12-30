@@ -22,6 +22,7 @@ async function setup(t: TestContext) {
     "20261221000700_launch_preferences",
     "20261221000800_reading_share_preferences",
     "20261229000100_language_preferences",
+    "20261230000200_account_defaults",
   ];
   for (const migration of migrations) {
     const sql = readFileSync(`prisma/migrations/${migration}/migration.sql`, "utf8");

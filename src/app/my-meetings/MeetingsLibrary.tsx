@@ -6,6 +6,8 @@ import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRecorder } from "../LocalRecorder";
+import { Avatar } from "../AccountFields";
+import settings from "../settingsCopy.json";
 import WorkspaceNav from "../WorkspaceNav";
 import Icon from "../LibraryIcon";
 import { Brand } from "../PageFrame";
@@ -146,7 +148,7 @@ export default function MeetingsLibrary({ timeZone, owner, name, email, signedIn
   }, [load]);
 
   const items = Array.isArray(rows) ? rows : [];
-  const scope = items.filter(item => !owner || (tab === "trash" ? item.archivedAt :
+  const scope = items.filter(item => !owner || (tab === "trash" ? item.saved && item.archivedAt :
     !item.archivedAt && (tab !== "favorites" || item.favorite)));
   const options = { ready: copy.ready, preview: copy.preview, review: copy.review, processing: copy.processing, failed: copy.failed };
   const folders = [...new Set(paths.flatMap(path=>path.split("/").map((_,i)=>path.split("/").slice(0,i+1).join("/"))))].sort();
@@ -213,6 +215,12 @@ export default function MeetingsLibrary({ timeZone, owner, name, email, signedIn
   async function send(url: string, method: string, body?: object) {
     const response = await fetch(url,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     if (!response.ok) throw new Error();
+  }
+  const trash = settings[locale];
+  function purge(targets: MeetingRow[]) {
+    if (!targets.length || !window.confirm(trash.confirmPurge.replace("{count}",String(targets.length)))) return;
+    const items = targets.map(({id,archivedAt})=>({id,archivedAt}));
+    void run(()=>send("/api/library/trash","DELETE",{owner,items}));
   }
   function change(targets: MeetingRow[], action: "favorite" | "archive" | "restore") {
     if (action === "archive" && !window.confirm(copy.confirm)) return;
@@ -287,7 +295,7 @@ export default function MeetingsLibrary({ timeZone, owner, name, email, signedIn
         <button aria-label={w["common.more"]} onClick={()=>open("menu")}><Icon name="menu"/></button>
         <Brand/>
         {signedIn && <button className={styles.avatar} aria-label={email || w.settings} onClick={()=>open("account")}>
-          <b>{Array.from(name || email || "D")[0].toUpperCase()}</b>
+          <Avatar name={name || email || "D"}/>
         </button>}
       </div>
       <header>
@@ -329,6 +337,8 @@ export default function MeetingsLibrary({ timeZone, owner, name, email, signedIn
                 <Icon name={key==="all"?"library":key==="favorites"?"star":"trash"}/>{tabs[key]}
               </button>))}
           </div>}
+          {tab==="trash" && scope.length>0 && <button className="dm-button" disabled={!!working}
+            onClick={()=>purge(scope)}>{trash.empty} · {scope.length}</button>}
           {!!scope.length && <>
             {!!retryable.length && <button className="dm-button" disabled={!!working} onClick={retryFailed}>
               {copy.retryFiles} · {retryable.length}
@@ -417,7 +427,10 @@ export default function MeetingsLibrary({ timeZone, owner, name, email, signedIn
                 onChange={()=>setSelected(all?[]:selectable.map(item=>item.id))}/></label> : <span/>}
               {chosen.length ? <div className={styles.actions}>
                 <strong>{copy.selected} · {chosen.length}</strong>
-                {tab==="trash" ? <button disabled={!!working} onClick={()=>change(chosen,"restore")}>{copy.restore}</button> : <>
+                {tab==="trash" ? <>
+                  <button disabled={!!working} onClick={()=>change(chosen,"restore")}>{copy.restore}</button>
+                  <button disabled={!!working} onClick={()=>purge(chosen)}>{trash.purge}</button>
+                </> : <>
                   <button disabled={!!working} onClick={()=>open("move")}>{copy.move}</button>
                   <button disabled={!!working} onClick={()=>change(chosen,"favorite")}>{chosen.every(item=>item.favorite)?copy.unfavorite:copy.favorite}</button>
                   <button disabled={!!working || !chosen.every(canExport)} onClick={download}>{t["meeting.export"]} · Word</button>
