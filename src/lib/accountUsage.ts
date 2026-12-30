@@ -12,7 +12,7 @@ export function usageMonth(value: string | null, now: Date) {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value <= current ? value : null;
 }
 
-type Usage = { status: string; payStatus: string; seconds: number | null };
+type Usage = { credit?: number; status: string; payStatus: string; seconds: number | null };
 export type UsageRow = Usage & SettlementRow & { id: string; title: string; created: string; paid: string | null };
 
 export function usageSummary<T extends Usage>(rows: T[]) {

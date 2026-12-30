@@ -1,5 +1,6 @@
 "use client";
 
+import Billing from "./Billing";
 import Settlement from "./Settlement";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -46,6 +47,7 @@ export default function AccountUsage({ owner, locale }: { owner: string; locale:
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
   const amount = new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" });
   return <section className={s.usage}>
+    <Billing owner={owner} locale={locale}/>
     <label>{t["usage.month"]} (UTC)
       <input type="month" placeholder="YYYY-MM" required defaultValue={month || data?.month || current}
         onBlur={event => { event.target.value = month || data?.month || current; }}
@@ -70,7 +72,8 @@ export default function AccountUsage({ owner, locale }: { owner: string; locale:
         <small>{date.format(new Date(item.created))} · {item.status.startsWith("PREVIEW_") && t["usage.preview"] + " · "}
           {item.seconds === null ? "—" : duration(item.seconds)}</small>
         <Settlement row={item} locale={locale}/>
-        {!item.cents && !item.free && <span>{item.payStatus === "PAID" ? t["usage.paid"] : item.payStatus === "REFUNDED" ? t["usage.refunded"]
+        {!!item.credit && <span>Pro · −1</span>}
+        {!item.credit && !item.cents && !item.free && <span>{item.payStatus === "PAID" ? t["usage.paid"] : item.payStatus === "REFUNDED" ? t["usage.refunded"]
           : item.payStatus === "FREE" ? t["usage.free"] : t["usage.unpaid"]}</span>}
         {item.paid && <small>{t["usage.paid"]} · {date.format(new Date(item.paid))}</small>}
       </li>)}</ul>

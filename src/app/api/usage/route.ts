@@ -13,7 +13,7 @@ export async function GET(request: Request) {
 
   // Extract only timing metadata. SQLite stores both ISO timestamps and legacy epoch milliseconds.
   const rows = await prisma.$queryRaw<UsageRow[]>`
-    SELECT m.id, m.title, m.status, m.payStatus, CAST(a.free AS REAL) AS free, CAST(a.releasedAt AS TEXT) AS released, r.state AS refund,
+    SELECT m.id, m.title, m.status, m.payStatus, CAST(c.completedAt IS NOT NULL AS REAL) AS credit, CAST(a.free AS REAL) AS free, CAST(a.releasedAt AS TEXT) AS released, r.state AS refund,
       CAST(COALESCE(r.cents, CASE WHEN a.paidAt IS NOT NULL THEN a.cents END) AS REAL) AS cents,
       strftime('%Y-%m-%dT%H:%M:%SZ', CASE WHEN typeof(m.createdAt) = 'integer'
         THEN datetime(m.createdAt / 1000, 'unixepoch') ELSE m.createdAt END) AS created,
@@ -25,6 +25,7 @@ export async function GET(request: Request) {
     FROM Meeting m LEFT JOIN Transcript t ON t.meetingId = m.id
     LEFT JOIN Transcription a ON a.meetingId=m.id
     LEFT JOIN MeetingRefund r ON r.meetingId=m.id
+    LEFT JOIN CreditUse c ON c.meetingId=m.id
     WHERE m.userId = ${userId} AND substr(created, 1, 7) = ${month}
       AND (a.month IS NOT NULL OR t.id IS NOT NULL OR m.payStatus IN ('PAID', 'REFUNDED'))
     ORDER BY created DESC, m.id DESC
