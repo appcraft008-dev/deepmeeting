@@ -88,6 +88,19 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(find_split(words, turns, lambda a, b: np.eye(2)[a // 4 % 2]),
                          [1, 3, 5, 7])
 
+    def test_weak_separation_is_insufficient_even_for_repeated_samples(self):
+        voices = [np.array([1., 0.]), np.array([0.75, np.sqrt(1 - 0.75**2)])]
+        self.assertEqual(find_split(self.units, [], lambda a, b: voices[a // 4 % 2]), [])
+
+    def test_borderline_separation_needs_repeated_support_on_both_sides(self):
+        voices = [np.array([1., 0.]), np.array([0.75, np.sqrt(1 - 0.75**2)])]
+        words = [(i*4, i*4+3, 0, True) for i in range(20)]
+        def embed(a, b):
+            return voices[a // 4 % 2]
+
+        self.assertEqual(find_split(words[:-1], [], embed), [])
+        self.assertEqual(find_split(words, [], embed), list(range(1, 20, 2)))
+
     def test_unrelated_outliers_cannot_confirm_their_own_cluster(self):
         basis = np.eye(4)
         self.assertEqual(find_split(self.units, [], lambda a, b: basis[min(a // 4, 3)]), [])

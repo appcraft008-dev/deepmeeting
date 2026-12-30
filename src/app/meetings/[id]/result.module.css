@@ -441,3 +441,10 @@ button.timestamp:hover { text-decoration: underline; }
 @media (max-width: 720px) {
   .proof article { padding: 20px !important; }
 }
+
+.review, .comparison { display: grid; gap: 1rem; min-width: 0; }
+.comparison { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.comparison > div { min-width: 0; }
+.comparison h3 { font-weight: 650; padding-block: .5rem; }
+.comparison ol { max-height: 42vh; overflow-y: auto; overflow-wrap: anywhere; }
+.review .actions { justify-content: flex-end; }

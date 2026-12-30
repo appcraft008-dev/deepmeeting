@@ -156,7 +156,7 @@ export async function processOnce() {
       },
       // Prioritize paid meetings (commercial path). Unpaid backlog must not block paid users.
       orderBy: [{ paidAt: "desc" }, { createdAt: "asc" }],
-      include: { transcription: true, minutes: { select: { minutesJson: true, outputLang: true } } },
+      include: { transcription: true, minutes: { select: { minutesJson: true, outputLang: true, revision: true } } },
     });
 
     if (!next) return null;
@@ -225,7 +225,7 @@ export async function processOnce() {
     meetingBackground: string | null;
     recognitionTerms: string | null;
     title: string;
-    minutes?: { minutesJson: unknown; outputLang: string } | null;
+    minutes?: { minutesJson: unknown; outputLang: string; revision: number } | null;
   };
 
   const correcting = next.pendingLanguage !== null;
@@ -484,20 +484,30 @@ export async function processOnce() {
           mergedSegs, mergedPatches.flatMap(patch => patch.words),
         ) : null;
         if (briefOnly && !briefText) throw new Error("Empty summary");
-        await prisma.meeting.update({
-          where: { id: next.id, status: "NORMALIZING", pendingLanguage: recognition },
-          data: {
-            status: previousStatus, meetingLanguage: recognition, pendingLanguage: null, pendingSpeakerCount: null, asrOutputLang: "auto",
-            repairPatches: { deleteMany: {} },
-            transcript: { update: {
-              revision: { increment: 1 }, provider, diarized, durationSec: audioDurationSec,
+        if (!meetingFull?.transcript) throw new Error("Missing original transcript");
+        const correction = {
+          id: crypto.randomUUID(),
+          revision: meetingFull.transcript.revision,
+          undo: false,
+          snapshot: {
+            status: previousStatus, meetingLanguage: recognition, asrOutputLang: "auto",
+            transcript: {
+              provider, diarized, durationSec: audioDurationSec,
               rawJson: { ...editedJson, durationSec: targetDur, preview: false, segmentsFine: mergedSegs, raw: null },
               editedJson,
-            } },
-            ...(briefText && { minutes: { update: {
-              briefText, revision: { increment: 1 },
-              sourceHash: computeMinutesSourceHash(mergedSegs),
-            } } }),
+            },
+            briefRevision: briefText ? next.minutes?.revision : null,
+            brief: briefText ? { briefText, sourceHash: computeMinutesSourceHash(mergedSegs) } : null,
+          },
+        };
+        await prisma.meeting.update({
+          where: {
+            id: next.id, status: "NORMALIZING", pendingLanguage: recognition,
+            transcript: { revision: correction.revision },
+          },
+          data: {
+            status: previousStatus, pendingLanguage: null, pendingSpeakerCount: null,
+            transcript: { update: { correction: { upsert: { create: correction, update: correction } } } },
           },
         });
         return true;

@@ -33,6 +33,11 @@ def partition(vectors, group):
         delta = unit(vectors[group].mean(axis=0)) - unit(vectors[~group].mean(axis=0))
         scores = vectors @ delta
         if np.array_equal(group, scores > 0):
+            margin = np.quantile(np.abs(scores), 0.2)
+            if margin < 0.2:
+                return None
+            # Weak separation needs repeated evidence from both voices.
+            required = 10 if margin < 0.3 else 3
             # Each training sample must be scored without its own contribution.
             for side in (group, ~group):
                 subset = vectors[side]
@@ -40,10 +45,9 @@ def partition(vectors, group):
                 own = others / np.maximum(np.linalg.norm(others, axis=1, keepdims=True), 1e-8)
                 opposite = unit(vectors[~side].mean(axis=0))
                 evidence = (subset * (own - opposite)).sum(axis=1)
-                if (evidence >= 0.2).sum() < 3:
+                if (evidence >= 0.2).sum() < required:
                     return None
-            margin = np.quantile(np.abs(scores), 0.2)
-            return (margin, delta) if margin >= 0.2 else None
+            return margin, delta
         group = scores > 0
     return None
 

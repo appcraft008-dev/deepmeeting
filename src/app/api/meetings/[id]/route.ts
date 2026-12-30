@@ -1,3 +1,4 @@
+import { correctionView } from "@/lib/transcriptCorrection";
 import { currentQuote } from "@/lib/transcriptionQuota";
 import { eligibleForTrial } from "@/lib/proTrial";
 import { confirmCheckout } from "@/lib/meetingCheckout";
@@ -205,6 +206,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     expiresAt: expiresAt ? expiresAt.toISOString() : null,
     meetingLanguage: meeting.meetingLanguage,
     canSpecifySpeakers: process.env.ASR_MODE?.toLowerCase() === "assemblyai",
+    correction: (saved || canSave) && unlocked && transcriptView && (briefReady || meeting.status === "DONE")
+      ? await correctionView(transcriptView.id, transcriptView.revision) : null,
     correctionFailed: meeting.error === "LANGUAGE_CORRECTION_FAILED",
     minutesOutputLang: (unlocked || (canShowPreview && !previewExpired && isPreviewMinutes)) ? meeting.minutes?.outputLang : undefined,
     minutesPreview: canShowPreview && !previewExpired && isPreviewMinutes ? meeting.minutes?.minutesText : "",

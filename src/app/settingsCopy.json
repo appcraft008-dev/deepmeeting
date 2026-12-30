@@ -20,7 +20,15 @@
     "follow": "跟随会议主要语言",
     "correct": "纠正识别语言",
     "correctSpeakers": "纠正识别语言或发言人数",
-    "speakerCount": "实际发言人数（不确定时选自动识别）"
+    "speakerCount": "实际发言人数（不确定时选自动识别）",
+    "previewCorrection": "生成纠正预览",
+    "original": "当前逐字稿",
+    "proposed": "建议逐字稿",
+    "checkSpeakers": "请回听并核对发言人。应用后会替换当前编辑和修复。",
+    "applyCorrection": "确认应用",
+    "keepOriginal": "保留原稿",
+    "undoCorrection": "撤销上次纠正",
+    "correctionFailed": "纠正未完成，原稿已保留。请检查发言人数或选择自动识别。"
   },
   "en": {
     "settings": "Profile & general",
@@ -43,7 +51,15 @@
     "follow": "Use primary meeting language",
     "correct": "Correct recognition language",
     "correctSpeakers": "Correct language or speaker count",
-    "speakerCount": "Number of speakers (use automatic detection if unsure)"
+    "speakerCount": "Number of speakers (use automatic detection if unsure)",
+    "previewCorrection": "Preview correction",
+    "original": "Current transcript",
+    "proposed": "Proposed transcript",
+    "checkSpeakers": "Listen and check speakers. Applying replaces current edits and repairs.",
+    "applyCorrection": "Apply correction",
+    "keepOriginal": "Keep original",
+    "undoCorrection": "Undo last correction",
+    "correctionFailed": "Correction failed. The original is unchanged. Check the speaker count or use automatic detection."
   },
   "de": {
     "settings": "Profil & Allgemein",
@@ -66,7 +82,15 @@
     "follow": "Hauptsprache der Besprechung",
     "correct": "Erkennungssprache korrigieren",
     "correctSpeakers": "Sprache oder Sprecherzahl korrigieren",
-    "speakerCount": "Anzahl der Sprechenden (bei Unsicherheit automatisch erkennen)"
+    "speakerCount": "Anzahl der Sprechenden (bei Unsicherheit automatisch erkennen)",
+    "previewCorrection": "Korrekturvorschau",
+    "original": "Aktuelles Transkript",
+    "proposed": "Vorschlag",
+    "checkSpeakers": "Bitte Stimmen prüfen. Die Korrektur ersetzt Änderungen und Reparaturen.",
+    "applyCorrection": "Übernehmen",
+    "keepOriginal": "Original behalten",
+    "undoCorrection": "Korrektur zurücknehmen",
+    "correctionFailed": "Korrektur fehlgeschlagen. Original beibehalten. Anzahl prüfen oder automatisch erkennen lassen."
   },
   "ja": {
     "settings": "プロフィールと一般",
@@ -89,7 +113,15 @@
     "follow": "会議の主言語に合わせる",
     "correct": "認識言語を修正",
     "correctSpeakers": "言語または話者数を修正",
-    "speakerCount": "話者数（不明な場合は自動検出）"
+    "speakerCount": "話者数（不明な場合は自動検出）",
+    "previewCorrection": "修正をプレビュー",
+    "original": "現在の文字起こし",
+    "proposed": "修正案",
+    "checkSpeakers": "音声と話者を確認してください。適用すると編集と修復が置き換わります。",
+    "applyCorrection": "修正を適用",
+    "keepOriginal": "元のままにする",
+    "undoCorrection": "前回の修正を取り消す",
+    "correctionFailed": "修正できませんでした。元の内容を保持しました。話者数を確認するか、自動検出を選んでください。"
   },
   "fr": {
     "settings": "Profil et préférences",
@@ -112,7 +144,15 @@
     "follow": "Langue principale de la réunion",
     "correct": "Corriger la langue de transcription",
     "correctSpeakers": "Corriger la langue ou le nombre de locuteurs",
-    "speakerCount": "Nombre de locuteurs (détection automatique en cas de doute)"
+    "speakerCount": "Nombre de locuteurs (détection automatique en cas de doute)",
+    "previewCorrection": "Prévisualiser la correction",
+    "original": "Transcription actuelle",
+    "proposed": "Proposition",
+    "checkSpeakers": "Écoutez et vérifiez les voix. La correction remplacera vos modifications et réparations.",
+    "applyCorrection": "Appliquer",
+    "keepOriginal": "Garder l’original",
+    "undoCorrection": "Annuler la correction",
+    "correctionFailed": "Échec de la correction. Original conservé. Vérifiez le nombre de voix ou utilisez la détection automatique."
   },
   "it": {
     "settings": "Profilo e preferenze",
@@ -135,7 +175,15 @@
     "follow": "Lingua principale della riunione",
     "correct": "Correggi lingua di riconoscimento",
     "correctSpeakers": "Correggi lingua o numero di interlocutori",
-    "speakerCount": "Numero di interlocutori (rilevamento automatico in caso di dubbio)"
+    "speakerCount": "Numero di interlocutori (rilevamento automatico in caso di dubbio)",
+    "previewCorrection": "Anteprima correzione",
+    "original": "Trascrizione attuale",
+    "proposed": "Proposta",
+    "checkSpeakers": "Riascolta e verifica le voci. La correzione sostituirà le modifiche e le riparazioni.",
+    "applyCorrection": "Applica",
+    "keepOriginal": "Mantieni originale",
+    "undoCorrection": "Annulla correzione",
+    "correctionFailed": "Correzione non riuscita. Originale conservato. Verifica il numero di voci o usa il rilevamento automatico."
   },
   "es": {
     "settings": "Perfil y preferencias",
@@ -158,7 +206,15 @@
     "follow": "Idioma principal de la reunión",
     "correct": "Corregir idioma de reconocimiento",
     "correctSpeakers": "Corregir idioma o número de hablantes",
-    "speakerCount": "Número de hablantes (detección automática en caso de duda)"
+    "speakerCount": "Número de hablantes (detección automática en caso de duda)",
+    "previewCorrection": "Vista previa de la corrección",
+    "original": "Transcripción actual",
+    "proposed": "Propuesta",
+    "checkSpeakers": "Escucha y verifica las voces. La corrección sustituirá las ediciones y reparaciones.",
+    "applyCorrection": "Aplicar",
+    "keepOriginal": "Conservar original",
+    "undoCorrection": "Deshacer corrección",
+    "correctionFailed": "No se pudo corregir. Se conservó el original. Revisa el número de hablantes o usa la detección automática."
   },
   "pt-BR": {
     "settings": "Perfil e preferências",
@@ -181,7 +237,15 @@
     "follow": "Idioma principal da reunião",
     "correct": "Corrigir idioma do reconhecimento",
     "correctSpeakers": "Corrigir idioma ou número de falantes",
-    "speakerCount": "Número de falantes (use a detecção automática em caso de dúvida)"
+    "speakerCount": "Número de falantes (use a detecção automática em caso de dúvida)",
+    "previewCorrection": "Prévia da correção",
+    "original": "Transcrição atual",
+    "proposed": "Proposta",
+    "checkSpeakers": "Ouça e confira as vozes. A correção substituirá as edições e os reparos.",
+    "applyCorrection": "Aplicar",
+    "keepOriginal": "Manter original",
+    "undoCorrection": "Desfazer correção",
+    "correctionFailed": "Falha na correção. Original mantido. Confira o número de falantes ou use a detecção automática."
   },
   "pl": {
     "settings": "Profil i preferencje",
@@ -204,7 +268,15 @@
     "follow": "Główny język spotkania",
     "correct": "Popraw język rozpoznawania",
     "correctSpeakers": "Popraw język lub liczbę mówców",
-    "speakerCount": "Liczba mówców (w razie wątpliwości wybierz wykrywanie automatyczne)"
+    "speakerCount": "Liczba mówców (w razie wątpliwości wybierz wykrywanie automatyczne)",
+    "previewCorrection": "Podgląd korekty",
+    "original": "Obecna transkrypcja",
+    "proposed": "Propozycja",
+    "checkSpeakers": "Odsłuchaj i sprawdź mówców. Korekta zastąpi zmiany i naprawy.",
+    "applyCorrection": "Zastosuj",
+    "keepOriginal": "Zachowaj oryginał",
+    "undoCorrection": "Cofnij korektę",
+    "correctionFailed": "Korekta nie powiodła się. Zachowano oryginał. Sprawdź liczbę mówców lub wybierz automatyczne wykrywanie."
   },
   "el": {
     "settings": "Προφίλ και γενικά",
@@ -227,7 +299,15 @@
     "follow": "Κύρια γλώσσα συνάντησης",
     "correct": "Διόρθωση γλώσσας αναγνώρισης",
     "correctSpeakers": "Διόρθωση γλώσσας ή αριθμού ομιλητών",
-    "speakerCount": "Αριθμός ομιλητών (αυτόματη ανίχνευση αν δεν είστε σίγουροι)"
+    "speakerCount": "Αριθμός ομιλητών (αυτόματη ανίχνευση αν δεν είστε σίγουροι)",
+    "previewCorrection": "Προεπισκόπηση διόρθωσης",
+    "original": "Τρέχουσα απομαγνητοφώνηση",
+    "proposed": "Πρόταση",
+    "checkSpeakers": "Ακούστε και ελέγξτε τους ομιλητές. Η διόρθωση θα αντικαταστήσει τις αλλαγές και επιδιορθώσεις.",
+    "applyCorrection": "Εφαρμογή",
+    "keepOriginal": "Διατήρηση αρχικού",
+    "undoCorrection": "Αναίρεση διόρθωσης",
+    "correctionFailed": "Η διόρθωση απέτυχε. Το αρχικό διατηρήθηκε. Ελέγξτε τον αριθμό ομιλητών ή επιλέξτε αυτόματη ανίχνευση."
   },
   "ru": {
     "settings": "Профиль и общие",
@@ -250,7 +330,15 @@
     "follow": "Основной язык встречи",
     "correct": "Исправить язык распознавания",
     "correctSpeakers": "Исправить язык или число говорящих",
-    "speakerCount": "Число говорящих (при сомнениях выберите автоопределение)"
+    "speakerCount": "Число говорящих (при сомнениях выберите автоопределение)",
+    "previewCorrection": "Предпросмотр исправления",
+    "original": "Текущая расшифровка",
+    "proposed": "Предложение",
+    "checkSpeakers": "Прослушайте и проверьте говорящих. Исправление заменит текущие правки и восстановленные фрагменты.",
+    "applyCorrection": "Применить",
+    "keepOriginal": "Оставить оригинал",
+    "undoCorrection": "Отменить исправление",
+    "correctionFailed": "Исправить не удалось. Оригинал сохранён. Проверьте число говорящих или включите автоопределение."
   },
   "zh-Hant": {
     "settings": "個人資料與一般設定",
@@ -273,7 +361,15 @@
     "follow": "跟隨會議主要語言",
     "correct": "修正辨識語言",
     "correctSpeakers": "修正辨識語言或發言人數",
-    "speakerCount": "實際發言人數（不確定時選自動辨識）"
+    "speakerCount": "實際發言人數（不確定時選自動辨識）",
+    "previewCorrection": "產生修正預覽",
+    "original": "目前逐字稿",
+    "proposed": "建議逐字稿",
+    "checkSpeakers": "請回聽並核對發言人。套用後會取代目前的編輯和修復。",
+    "applyCorrection": "確認套用",
+    "keepOriginal": "保留原稿",
+    "undoCorrection": "復原上次修正",
+    "correctionFailed": "修正未完成，已保留原稿。請檢查發言人數或選擇自動辨識。"
   },
   "ko": {
     "settings": "프로필 및 일반",
@@ -296,6 +392,14 @@
     "follow": "회의 주 언어 사용",
     "correct": "인식 언어 수정",
     "correctSpeakers": "언어 또는 화자 수 수정",
-    "speakerCount": "화자 수 (확실하지 않으면 자동 감지 선택)"
+    "speakerCount": "화자 수 (확실하지 않으면 자동 감지 선택)",
+    "previewCorrection": "수정 미리보기",
+    "original": "현재 녹취록",
+    "proposed": "수정 제안",
+    "checkSpeakers": "다시 듣고 화자를 확인하세요. 적용하면 기존 편집 및 복구 내용이 대체됩니다.",
+    "applyCorrection": "수정 적용",
+    "keepOriginal": "원본 유지",
+    "undoCorrection": "마지막 수정 취소",
+    "correctionFailed": "수정하지 못해 원본을 유지했습니다. 화자 수를 확인하거나 자동 감지를 선택하세요."
   }
 }

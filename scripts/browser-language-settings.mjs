@@ -109,13 +109,43 @@ try {
   await click("#meeting-transcript details summary");
   await page.select('#meeting-transcript select[name="meetingLanguage"]',"ja");
   await page.select('#meeting-transcript select[name="speakerCount"]',"3");
-  page.once("dialog", dialog=>dialog.accept());
   const queued = page.waitForResponse(r=>r.url()===url+"/transcript/regenerate");
   await click("#meeting-transcript form button");
   assert.equal((await queued).status(),200);
   assert.equal((await correct("ja",revision)).status,409);
   await processOnce();
+  const decide = (action, proposal, user = owner) => fetch(url+"/transcript/regenerate", {
+    method:"POST", headers:headers(user),
+    body:JSON.stringify({ action, id:proposal.correction.id, revision:proposal.transcript.revision }),
+  });
+  const draft = await get();
+  assert.equal(draft.correction.segments.length,3);
+  assert.equal(draft.meetingLanguage,original.meetingLanguage);
+  assert.equal(draft.transcript.revision,revision);
+  assert.deepEqual(draft.transcript.rawJson,original.transcript.rawJson);
+  assert.equal(patches(),1);
+  db.prepare("UPDATE Meeting SET resultEmail=? WHERE id=?").run(other+"@example.invalid",id);
+  const recipient = await fetch(url,{headers:headers(other)});
+  assert.equal(recipient.status,200);
+  const shared = (await recipient.json()).meeting;
+  assert.equal(shared.correction,null);
+  assert.deepEqual(shared.transcript.rawJson,original.transcript.rawJson);
+  assert.equal((await decide("apply",draft,other)).status,404);
+  db.prepare("UPDATE Meeting SET resultEmail=NULL WHERE id=?").run(id);
+  assert.equal((await decide("undo",draft)).status,409);
+  assert.equal((await correct("ja",revision)).status,409);
+  await page.waitForSelector("#meeting-transcript section ol",{visible:true});
+  for (const width of [390,1280]) {
+    await page.setViewport({width,height:900});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  }
+  const applied = page.waitForResponse(r=>r.url()===url+"/transcript/regenerate");
+  await click('#meeting-transcript button[data-correction="apply"]');
+  assert.equal((await applied).status(),200);
+  assert.equal((await decide("apply",draft)).status,409);
   const corrected = await get();
+  assert.equal(corrected.correction.undo,true);
+  assert.equal(corrected.correction.segments,undefined);
   assert.equal(patches(),0);
   assert.equal(requests.at(-1).speakers_expected,3);
   assert.deepEqual(corrected.transcript.rawJson.segments.map(s=>s.speakerRaw),["Speaker 1","Speaker 2","Speaker 3"]);
@@ -149,13 +179,52 @@ try {
   fail = false;
   assert.equal((await correct("es",revision+1)).status,200);
   await processOnce();
+  const discarded = await get();
+  assert.equal((await decide("discard",discarded)).status,200);
+  assert.equal((await decide("apply",discarded)).status,409);
+  assert.deepEqual((await get()).transcript,corrected.transcript);
+  assert.equal(patches(),1);
+  assert.equal((await correct("es",revision+1)).status,200);
+  await processOnce();
+  const proposal = await get();
+  assert.equal((await decide("apply",discarded)).status,409);
+  assert.equal((await decide("apply",proposal)).status,200);
   const retried = await get();
   assert.equal(retried.correctionFailed,false);
   assert.equal(retried.meetingLanguage,"es");
   assert.equal(retried.transcript.rawJson.segments[0].text,"Publicamos el viernes.");
   assert.equal(patches(),0);
+  assert.equal((await decide("undo",retried)).status,200);
+  const undone = await get();
+  assert.equal(undone.transcript.revision,revision+3);
+  assert.equal(undone.meetingLanguage,"ja");
+  assert.deepEqual(undone.transcript.rawJson,corrected.transcript.rawJson);
+  assert.equal(patches(),1);
+  assert.equal((await decide("undo",retried)).status,409);
+  db.prepare("UPDATE Meeting SET status='BRIEF_READY',trialState='LATER' WHERE id=?").run(id);
+  db.prepare("UPDATE Minutes SET briefText='Original summary' WHERE meetingId=?").run(id);
+  assert.equal((await correct("es",revision+3)).status,200);
+  await processOnce();
+  const briefDraft = await get();
+  assert.equal(briefDraft.briefText,"Original summary");
+  assert.equal((await decide("apply",briefDraft)).status,200);
+  const briefApplied = await get();
+  assert.ok(briefApplied.briefText && briefApplied.briefText !== "Original summary");
+  assert.equal((await decide("undo",briefApplied)).status,200);
+  assert.equal((await get()).briefText,"Original summary");
+  assert.equal(patches(),1);
+  assert.equal((await correct("es",revision+5)).status,200);
+  await processOnce();
+  const stale = await get();
+  const edited = await fetch(url+"/transcript",{
+    method:"PATCH", headers:headers(), body:JSON.stringify({revision:revision+5,speakerNameMap:{"Speaker 1":"Host"}}),
+  });
+  assert.equal(edited.status,200);
+  assert.equal((await decide("apply",stale)).status,409);
+  assert.equal((await get()).correction,null);
+  assert.equal((await get()).transcript.editedJson.speakerNameMap["Speaker 1"],"Host");
   db.prepare("UPDATE Meeting SET createdAt=? WHERE id=?").run(Date.now()-8*86400000,id);
-  assert.equal((await correct("en",revision+2)).status,410);
+  assert.equal((await correct("en",revision+6)).status,410);
   assert.deepEqual(errors,[]);
   console.log("PASS saved settings, ASR language, mixed-language fallback, correction, access, revision, rollback and expiry");
 } finally {
