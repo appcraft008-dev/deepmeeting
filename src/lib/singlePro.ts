@@ -19,7 +19,7 @@ export async function proOffer(db: Prisma.TransactionClient, id: string, userId:
   if (!testBillingKey()) return null;
   if (meeting.trialState === "PRO_PENDING") return { ...details, action: "resume", cents: 0 };
   const price = process.env.DM_TEST_SINGLE_PRO_CENTS ?? "";
-  if (meetingPaymentsEnabled() || !/^[1-9]\d{1,7}$/.test(price) || Number(price)<50 ||
+  if (meetingPaymentsEnabled() || !/^(?:0|[5-9]\d|[1-9]\d{2,7})$/.test(price) ||
       !["BRIEF","LATER","FAILED"].includes(meeting.trialState ?? "")) return null;
   const grant = meeting.user?.proTrial;
   if (grant && !grant.usedAt && eligibleForTrial(raw,grant.maxSeconds)) return null;
@@ -30,8 +30,9 @@ export async function proOffer(db: Prisma.TransactionClient, id: string, userId:
 export async function settlePro(session: Stripe.Checkout.Session, failed = false) {
   const id = session.metadata?.singlePro;
   if (!id || !testBillingKey() || session.livemode !== false || session.mode !== "payment" ||
-      session.currency !== "eur" || !session.amount_total || !session.id.startsWith("cs_test_")) return;
-  const paid = session.status === "complete" && session.payment_status === "paid";
+      session.currency !== "eur" || session.amount_total == null || !session.id.startsWith("cs_test_")) return;
+  const paid = session.status === "complete" && (session.payment_status === "paid" ||
+    (session.amount_total === 0 && session.payment_status === "no_payment_required"));
   if (!paid && session.status !== "expired" && !failed) return;
   const now = new Date();
   await prisma.$transaction(async tx => {
