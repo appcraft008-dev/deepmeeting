@@ -215,7 +215,8 @@ export default function Workspace(props: Props) {
       <header>
         <button className={s.menu} aria-label={t["common.more"]} onClick={() => setPanel("menu")}><Icon name="menu"/></button>
         <h1>{t["common.home"]}</h1>
-        {(first || trialSeconds) && <button className={s.link} onClick={() => setPanel("rules")}>{trialSeconds ? "🎁 " + t["trial.homeHint"] : t["trial.rules"]}</button>}
+        {batch && <button className={s.link} onClick={() => setPanel("usage")}>{quotaCopy[locale].left.replace("{n}",new Intl.NumberFormat(locale).format(batch.free))}</button>}
+        {((first && !batch) || trialSeconds) && <button className={s.link} onClick={() => setPanel("rules")}>{trialSeconds ? "🎁 " + t["trial.homeHint"] : t["trial.rules"]}</button>}
         <input type="search" aria-label={t["common.search"]} placeholder={t["common.search"]} value={search} onChange={e => setSearch(e.target.value)} />
       </header>
       {actions}

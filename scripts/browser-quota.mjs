@@ -17,7 +17,8 @@ function account() {
   const id = crypto.randomUUID();
   db.prepare("INSERT INTO User (id,email,emailVerified,uiLanguage,speakerMode) VALUES (?,?,?,'en','automatic')").run(id,id+"@example.invalid",Date.now());
   db.prepare("INSERT INTO Session (id,userId,sessionToken,expires) VALUES (?,?,?,?)").run(id,id,id,Date.now()+3600000);
-  db.prepare("INSERT INTO TranscriptionQuota VALUES (?,1,70)").run(id);
+  db.prepare("INSERT INTO TranscriptionQuota VALUES (?,1,?)").run(id,
+    process.env.DM_TEST_TOPUP_CENTS_PER_MINUTE === "70" ? null : 70);
   return id;
 }
 const owner = account(), other = account();
@@ -172,4 +173,8 @@ try {
   assert.equal(item(deferred).cents,null);
   console.log("PASS expired recording, prefix trial exclusion and free renewal after deferral");
   console.log("PASS original files unchanged, actual clipped audio and full recording, summary only");
-} finally { await browser.close(); db.close(); }
+} finally {
+  await browser.close();
+  db.close();
+  await require("../src/lib/db.ts").prisma.$disconnect();
+}

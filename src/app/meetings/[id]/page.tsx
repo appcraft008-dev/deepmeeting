@@ -625,8 +625,16 @@ export default function MeetingPage() {
               {previewReady && <p>{reader.previewOnly}</p>}
               {minutesOutdated && <p>{reader.outdated}</p>}
               <ResultMinutes text={meeting.briefText} segments={segments} onListen={audioAvailable ? time => listen(time, true) : undefined} />
+              {meeting.trialState === "PRO_REFUND" && meeting.settlement && <div role="status" className={styles.trial}>
+                <strong>{billingCopy[locale].singleFailed}</strong>
+                <Settlement row={meeting.settlement} locale={locale}/>
+                <a className="dm-link" href={"/?usage="+id+"&month="+meeting.createdAt.slice(0,7)}>{trialLabels["usage.title"]}</a>
+              </div>}
+              {briefReady && trial && meeting.pro?.action === "buy" && !trial.eligible && <p>
+                {trialLabels["trial.homeHint"]} · ≤ {new Intl.NumberFormat(locale,{style:"unit",unit:"minute"}).format(trial.maxSeconds/60)} · {ui.shorter}
+              </p>}
               {!compactPro && proControl}
-              {briefReady && trial && <div lang={locale} className={styles.trial}>
+              {briefReady && trial && !meeting.pro && <div lang={locale} className={styles.trial}>
                 {meeting.trialState === "FAILED" && <p role="alert">{ui.trialFailed}</p>}
                 {meeting.trialState === "LATER" ? <p>{trialLabels["trial.save"]}</p> : <>
                   <strong>{trialLabels["trial.homeHint"]} · ≤ {new Intl.NumberFormat(locale, { style: "unit", unit: "minute" }).format(trial.maxSeconds / 60)}</strong>

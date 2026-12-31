@@ -1,6 +1,6 @@
 import { forgetFile, uploadBatchFile } from "@/lib/batchRecovery";
 import { useState } from "react";
-import { allocateBatch, defaultSelection, type Balance } from "@/lib/batch";
+import { canPayTopUp, allocateBatch, defaultSelection, type Balance } from "@/lib/batch";
 import type { Language } from "@/lib/workspaceLanguage";
 import copy from "./batchCopy.json";
 import workspace from "./workspaceCopy.json";
@@ -101,7 +101,8 @@ export default function BatchUpload({ owner, locale, initial, single, accept, on
       <p aria-live="polite">{q.duration} · {time(total)}<br/>{q.left.replace("{n}",String(balance.free))} · {q.extra} {time(extra)}</p>
       {review && <p>{q.due} · {amount}<br/>{q.only}</p>}
       {error && <p role="alert">{error}</p>}
-      <button className={s.primary} disabled={busy || !total || files.some(f=>!f.minutes) || (!!extra && !balance.rate)}
+      {!!extra && !canPayTopUp(extra,balance.rate) && <p role="status">{w.unavailable}</p>}
+      <button className={s.primary} disabled={busy || !total || files.some(f=>!f.minutes) || (!!extra && !canPayTopUp(extra, balance.rate))}
         onClick={()=>extra && !review ? setReview(true) : submit()}>
         {busy ? w["capture.uploading"] : review ? q.pay+" · "+amount : extra ? q.confirm : selected.some(f=>f.failed) ? t.retry : w["common.upload"]}
       </button>

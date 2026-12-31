@@ -1,8 +1,7 @@
 import type Stripe from "stripe";
 import type { Prisma } from "../generated/prisma/client";
-import { balance, testBillingKey } from "./billing";
+import { balance, singleProPrice, testBillingKey } from "./billing";
 import { prisma } from "./db";
-import { meetingPaymentsEnabled } from "./meetingPayments";
 import { eligibleForTrial } from "./proTrial";
 
 export async function proOffer(db: Prisma.TransactionClient, id: string, userId: string) {
@@ -18,13 +17,13 @@ export async function proOffer(db: Prisma.TransactionClient, id: string, userId:
   if (meeting.trialState === "PRO_RETRY") return { ...details, action: "retry", cents: 0 };
   if (!testBillingKey()) return null;
   if (meeting.trialState === "PRO_PENDING") return { ...details, action: "resume", cents: 0 };
-  const price = process.env.DM_TEST_SINGLE_PRO_CENTS ?? "";
-  if (meetingPaymentsEnabled() || !/^(?:0|[5-9]\d|[1-9]\d{2,7})$/.test(price) ||
+  const price = singleProPrice();
+  if (price === null ||
       !["BRIEF","LATER","FAILED"].includes(meeting.trialState ?? "")) return null;
   const grant = meeting.user?.proTrial;
   if (grant && !grant.usedAt && eligibleForTrial(raw,grant.maxSeconds)) return null;
   if (await balance(db,userId)) return null;
-  return { ...details, action: "buy", cents: Number(price) };
+  return { ...details, action: "buy", cents: price };
 }
 
 export async function settlePro(session: Stripe.Checkout.Session, failed = false) {

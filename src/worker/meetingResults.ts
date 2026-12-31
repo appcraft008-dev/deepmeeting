@@ -1,7 +1,7 @@
 import { releaseCredit } from "../lib/billing";
 import { templateFocus } from "../lib/accountSettings";
 import { resolveMinutesLanguage } from "../lib/langDetect";
-import { processingFailed } from "../lib/meetingSettlement";
+import { processingFailed, singleProFailed } from "../lib/meetingSettlement";
 import { completeTrialMinutes } from "../lib/proTrial";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "../generated/prisma/client";
@@ -114,7 +114,8 @@ export async function finishMeeting(id: string, resumed = false) {
     if (reserved) {
       await prisma.$transaction(async tx => {
         const failed = await tx.meeting.updateMany({ where: active, data: { status: "BRIEF_READY", trialState: single ? "PRO_RETRY" : "FAILED" } });
-        if (failed.count && credit) await releaseCredit(tx,id);
+        if (failed.count && single) await singleProFailed(tx,id,meeting.stripeSessionId!);
+        else if (failed.count && credit) await releaseCredit(tx,id);
         else if (failed.count && !single) await tx.proTrial.updateMany({
           where: { userId: meeting.userId!, meetingId: id, usedAt: null }, data: { meetingId: null },
         });

@@ -68,6 +68,9 @@ try {
   await prisma.meeting.create({data:{
     id:pendingId,userId:owner,title:"QA pending",meetingAt:new Date(),attendees:[],audioObjectKey:"fixture",audioFilename:"fixture",
     payStatus:"FREE",status:"BRIEF_READY",trialState:"PRO_PENDING",stripeSessionId:sessionId,
+    transcription:{create:{userId:owner,minutes:12,free:2,month:new Date().toISOString().slice(0,7),
+      cents:70,paidAt:new Date(),sessionId:"cs_test_extra_"+pendingId}},
+    transcript:{create:{provider:"fixture",rawJson:{durationSec:720,segments:[{startSec:0,endSec:10,text:"Friday",speakerRaw:"A"}]}}},
     minutes:{create:{outputLang:"en",minutesText:"",briefText:"Friday"}},
     checkouts:{create:{sessionId,euroCents:cents}},
   }});
@@ -150,7 +153,32 @@ try {
   assert.equal(await prisma.creditUse.count({where:{meetingId:id}}),0);
   const month=new Date().toISOString().slice(0,7);
   const usage=await (await fetch(base+"/api/usage?owner="+owner+"&month="+month,{headers:headers()})).json();
-  assert.equal(usage.payments.filter(p=>p.meetingId===id && p.euroCents===cents).length,1);
+  const createdMonth=(await meeting()).createdAt.toISOString().slice(0,7);
+  const createdUsage=await (await fetch(base+"/api/usage?owner="+owner+"&month="+createdMonth,{headers:headers()})).json();
+  assert.equal(createdUsage.items.find(item=>item.id===id).proCents,cents);
+  assert.equal(usage.payments.filter(p=>p.meetingId===id && p.kind==="single" && p.euroCents===cents).length,1);
+  if(cents>0) {
+    await prisma.meeting.update({where:{id:pendingId},data:{status:"GENERATING"}});
+    await prisma.meetingCheckout.update({where:{sessionId},data:{failures:2}});
+    broken=true;
+    await finishMeeting(pendingId,true);
+    const detail=await (await fetch(base+"/api/meetings/"+pendingId,{headers:headers()})).json();
+    assert.equal(detail.meeting.settlement.refund,"QUEUED");
+    assert.equal(detail.meeting.pro,null);
+    assert.equal(detail.meeting.briefText,"Friday");
+    const ledger=await (await fetch(base+"/api/usage?owner="+owner+"&month="+month,{headers:headers()})).json();
+    const item=ledger.items.find(i=>i.id===pendingId);
+    assert.equal(item.proRefund,"QUEUED");
+    assert.equal(item.proCents,cents);
+    assert.equal(item.cents,70);
+    assert.equal(item.refund,null);
+    assert.equal(item.released,null);
+    assert.deepEqual(ledger.payments.filter(p=>p.meetingId===pendingId).map(p=>p.kind).sort(),["single","topup"]);
+    await page.goto(base+"/meetings/"+pendingId);
+    await page.waitForSelector('a[href*="usage="]');
+    assert.equal(await page.$("[data-pro]"),null);
+    console.log("PASS mixed receipt detail, only Pro queued for refund, original summary and usage link");
+  }
   assert.deepEqual(errors,[]);
   console.log("PASS return, duplicate webhooks, incomplete generation, paid retry, one receipt and no extra minutes");
 } finally {

@@ -12,7 +12,7 @@ import { toRecordingWav } from "@/lib/recordingWav";
 import { detectRecordingFileFormat } from "@/lib/recordingFileFormat";
 import MeetingDemo from "./MeetingDemo";
 import Workspace from "./Workspace";
-import { SiteNavigation, SiteSections } from "./HomeSite";
+import { SiteNavigation, SiteSections, type SiteGrant } from "./HomeSite";
 import { homeOffer } from "@/lib/homeOffer";
 import siteCopy from "./siteCopy.json";
 import workspaceCopy from "./workspaceCopy.json";
@@ -26,7 +26,7 @@ type CaptureError = "emptyAudio" | "invalidAudio" | "unreadableAudio" | "uploadE
 const audioFileExtension = /\.(aac|aif|aiff|amr|caf|flac|m4a|m4b|mp3|mp4|oga|ogg|opus|wav|webm|wma|3gp)$/i;
 const waveHeights = [10, 15, 11, 24, 31, 23, 38, 51, 42, 64, 54, 38, 69, 82, 45, 59, 32, 54, 43, 21, 31, 18, 12, 15, 8];
 
-export default function Home({ previewSeconds, uploadAccept }: { previewSeconds: number | null; uploadAccept: string }) {
+export default function Home({ grant, previewSeconds, uploadAccept }: { grant: SiteGrant; previewSeconds: number | null; uploadAccept: string }) {
   const { locale } = useI18n();
   const site = siteCopy[locale];
   const labels = workspaceCopy[locale];
@@ -529,7 +529,7 @@ export default function Home({ previewSeconds, uploadAccept }: { previewSeconds:
               {paymentsEnabled && <p className={styles.price}>{offer}</p>}
             </section>
           </MeetingDemo>
-          {capture === "idle" && <SiteSections offer={offer} paymentsEnabled={paymentsEnabled} />}
+          {capture === "idle" && <SiteSections grant={grant} offer={offer} paymentsEnabled={paymentsEnabled} />}
         </main>
       )}
     </div>
