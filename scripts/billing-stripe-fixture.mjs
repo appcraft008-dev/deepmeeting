@@ -29,7 +29,7 @@ https.request = function(opts,...args) {
       response={id:"cs_test_"+key,metadata:{singlePro},livemode,status:"open",mode:"payment",
         amount_total:Number(params.get("line_items[0][price_data][unit_amount]")),currency:"eur",
         url:params.get(cancel?"cancel_url":"success_url")};
-      sessions.set(key,cancel?response:{...response,status:"complete",payment_status:"paid"});
+      sessions.set(key,cancel?response:{...response,status:"complete",payment_status:response.amount_total===0?"no_payment_required":"paid"});
     } else if(path.endsWith("/expire")) {
       response=sessions.get(path.split("/").at(-2).split("_").pop());
       response.status="expired";

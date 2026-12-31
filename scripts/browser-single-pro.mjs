@@ -3,6 +3,8 @@ import { createRequire } from "node:module";
 import puppeteer from "puppeteer-core";
 import Stripe from "stripe";
 
+const cents=Number(process.env.DM_TEST_SINGLE_PRO_CENTS);
+assert([0,427].includes(cents));
 const base=process.env.NEXTAUTH_URL;
 assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 assert.match(process.env.DATABASE_URL,/^file:\/private\/tmp\/dm-quota-bill[\w-]*\.db$/);
@@ -46,7 +48,7 @@ try {
 
   const path="/api/meetings/"+id;
   const read=async()=> (await (await fetch(base+path,{headers:headers()})).json()).meeting;
-  const buy=(revision,cents=427,user=owner)=>post(path+"/pro",{action:"buy",revision,cents},user);
+  const buy=(revision,price=cents,user=owner)=>post(path+"/pro",{action:"buy",revision,cents:price},user);
   if (process.env.DM_ENTITLEMENTS_ENABLED==="true") {
     assert.equal((await read()).trial.maxSeconds,3600);
   } else {
@@ -54,11 +56,31 @@ try {
   }
   assert.equal((await buy(0)).status,409);
   await prisma.proTrial.update({where:{userId:owner},data:{usedAt:new Date(),meetingId:crypto.randomUUID()}});
-  assert.equal((await buy(0,427,other)).status,409);
+  assert.equal((await buy(0,cents,other)).status,409);
   assert.equal((await buy(0,1)).status,409);
   assert.equal((await buy(2)).status,409);
   const single=await read();
-  assert.equal(single.pro.cents,427);
+  assert.equal(single.pro.cents,cents);
+  assert.equal((await buy(0,cents===0?427:0)).status,409);
+  // A signed event must also match the saved price and payment status.
+  const pendingId=crypto.randomUUID();
+  const sessionId="cs_test_"+crypto.randomUUID();
+  await prisma.meeting.create({data:{
+    id:pendingId,userId:owner,title:"QA pending",meetingAt:new Date(),attendees:[],audioObjectKey:"fixture",audioFilename:"fixture",
+    payStatus:"FREE",status:"BRIEF_READY",trialState:"PRO_PENDING",stripeSessionId:sessionId,
+    minutes:{create:{outputLang:"en",minutesText:"",briefText:"Friday"}},
+    checkouts:{create:{sessionId,euroCents:cents}},
+  }});
+  const event={id:sessionId,metadata:{singlePro:pendingId},livemode:false,mode:"payment",currency:"eur",
+    amount_total:cents,status:"complete",payment_status:"no_payment_required"};
+  for(const change of [{amount_total:null},{amount_total:cents===0?427:0},{payment_status:"unpaid"},{status:"open"}]) {
+    await webhook("checkout.session.completed",{...event,...change});
+  }
+  if(cents>0) await webhook("checkout.session.completed",event);
+  const pending=()=>prisma.meeting.findUniqueOrThrow({where:{id:pendingId}});
+  assert.equal((await pending()).trialState,"PRO_PENDING");
+  await webhook("checkout.session.completed",{...event,payment_status:"paid"});
+  assert.equal((await pending()).trialState,"PRO_PAID");
   await page.goto(base+"/meetings/"+id,{waitUntil:"networkidle0"});
   page.setDefaultTimeout(9000);
   const button='[data-pro="buy"] > button:first-of-type';
@@ -71,7 +93,7 @@ try {
     assert.equal(box[0],width);
     assert.equal(box[1],800);
     assert.equal(box[2],0);
-    assert(box[3].includes("4.27"));
+    assert(box[3].includes((cents/100).toFixed(2)));
     await page.keyboard.press("Escape");
   }
   await page.click('[data-pro="buy"] > button:last-of-type');
@@ -90,7 +112,7 @@ try {
   await page.waitForSelector("#processing-heading");
   const meeting=()=>prisma.meeting.findUniqueOrThrow({where:{id}});
   const receipt={id:(await meeting()).stripeSessionId,metadata:{singlePro:id},livemode:false,mode:"payment",
-    currency:"eur",amount_total:427,payment_status:"paid",status:"complete"};
+    currency:"eur",amount_total:cents,payment_status:cents===0?"no_payment_required":"paid",status:"complete"};
   await webhook("checkout.session.completed",receipt);
   await webhook("checkout.session.completed",receipt);
   assert.equal((await buy(1)).status,409);
@@ -128,7 +150,7 @@ try {
   assert.equal(await prisma.creditUse.count({where:{meetingId:id}}),0);
   const month=new Date().toISOString().slice(0,7);
   const usage=await (await fetch(base+"/api/usage?owner="+owner+"&month="+month,{headers:headers()})).json();
-  assert.equal(usage.payments.filter(p=>p.meetingId===id && p.euroCents===427).length,1);
+  assert.equal(usage.payments.filter(p=>p.meetingId===id && p.euroCents===cents).length,1);
   assert.deepEqual(errors,[]);
   console.log("PASS return, duplicate webhooks, incomplete generation, paid retry, one receipt and no extra minutes");
 } finally {
