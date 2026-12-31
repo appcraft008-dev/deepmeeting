@@ -11,10 +11,11 @@ export async function captureRecording(draft: Recording, onLevel: (frames: numbe
   let frames = draft.frames;
   const silence = silenceDetector();
   let pending: Int16Array[] = [];
+  let hiddenZeros = 0;
   let writing = Promise.resolve();
   const unsaved: Int16Array<ArrayBuffer>[] = [];
 
-  function checkpoint() {
+  function checkpoint(savedAt = Date.now()) {
     if (!pending.length) return;
     const pcm = new Int16Array(frames - draft.frames);
     let offset = 0;
@@ -23,8 +24,9 @@ export async function captureRecording(draft: Recording, onLevel: (frames: numbe
       offset += part.length;
     }
     pending = [];
+    hiddenZeros = 0;
     draft.frames = frames;
-    draft.savedAt = Date.now();
+    draft.savedAt = savedAt;
     const snapshot = structuredClone(draft);
     writing = writing.then(async () => {
       if (unsaved.length) { unsaved.push(pcm); return; }
@@ -93,8 +95,20 @@ export async function captureRecording(draft: Recording, onLevel: (frames: numbe
       frames += samples.length;
       let peak = 0;
       for (const value of samples) peak = Math.max(peak, Math.abs(value));
+      // Some Android browsers keep a live track and send digital zeros after backgrounding.
+      // Keep short runs until we know whether the microphone has stopped delivering audio.
+      hiddenZeros = !paused && document.hidden && peak === 0 ? hiddenZeros + samples.length : 0;
+      if (hiddenZeros >= sampleRate) {
+        accepting = false;
+        const savedAt = Date.now() - 1000 * hiddenZeros / sampleRate;
+        frames -= hiddenZeros;
+        while (hiddenZeros > 0) hiddenZeros -= pending.pop()!.length;
+        checkpoint(savedAt);
+        onInterrupted(false);
+        return;
+      }
       onLevel(frames, peak / 32768, silence(peak / 32768, samples.length));
-      if (frames - draft.frames >= 5 * sampleRate) checkpoint();
+      if (!hiddenZeros && frames - draft.frames >= 5 * sampleRate) checkpoint();
     };
     context.createMediaStreamSource(stream).connect(node);
     await context.resume();

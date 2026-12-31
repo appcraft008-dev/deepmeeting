@@ -256,6 +256,34 @@ try {
   const bytes = readFileSync("data/uploads/" + short.audioObjectKey);
   assert(bytes.length > 10000 && bytes.length < 160044);
   assert.equal(bytes.readUInt32LE(40), bytes.length - 44);
+  // Android may keep the track live while replacing microphone input with zeros.
+  await login(owner);
+  await page.evaluate(() => {
+    window.AudioWorkletNode = class extends AudioWorkletNode {
+      constructor(...args) {
+        super(...args);
+        this.port.addEventListener("message", ({ data }) => {
+          if (window.zeroInput && data instanceof Int16Array) data.fill(0);
+        });
+      }
+    };
+  });
+  await start();
+  await delay(800);
+  await page.evaluate(() => { window.zeroInput = true; });
+  await delay(1400);
+  await wait("dialog[open] time");
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { value: true, configurable: true }));
+  await wait("dialog[open] audio");
+  assert.equal(await page.evaluate(() => window.stream.getAudioTracks()[0].readyState), "ended");
+  await page.evaluate(() => { delete document.hidden; window.zeroInput = false; });
+  await click("Resume");
+  await page.waitForFunction(() => document.body.innerText.includes("Recording gap"));
+  await delay(800);
+  await click("Stop recording");
+  await wait("#processing-heading");
+  assert.equal(rows().length, 4);
+  console.log("PASS background zero input interrupted, foreground silence preserved, resume recorded a gap");
   console.log("PASS online stop automatically uploads a sub-five-second WAV");
   console.log("PASS opted-in backup on device loss, no switch while paused");
   console.log("PASS 8 recording layouts, device loss, discard, storage failure, lost response retry");
