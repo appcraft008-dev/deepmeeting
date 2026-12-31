@@ -21,6 +21,19 @@ try {
     await page.type("#start input[maxlength]", "Kept");
     for (const dark of [false, true]) {
       await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+      const contrast = await page.$eval("#start [aria-hidden=true] > div > small", label => {
+        function luminance(rgb) {
+          const [r, g, b] = rgb.match(/\d+/g).map(channel => {
+            const value = Number(channel) / 255;
+            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+        const text = luminance(getComputedStyle(label).color);
+        const background = luminance(getComputedStyle(label.parentElement).backgroundColor);
+        return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
+      });
+      assert.ok(contrast >= 4.5, `Recording label contrast ${contrast} (dark=${dark})`);
       for (const code of locales) {
         await page.select("header select", code);
         await page.waitForFunction(lang => document.querySelector("#top").lang === lang, {}, code);

@@ -176,7 +176,8 @@
 .actions :is(button, a):hover:not(:disabled) { background: transparent; text-decoration: underline; }
 .preview { display: grid; place-items: center; background: linear-gradient(135deg, var(--side), var(--soft)); height: clamp(190px, 20vw, 260px); border-radius: 20px; margin-bottom: 1.6rem; }
 .preview > div { width: 72%; padding: 1.25rem; text-align: center; background: var(--surface); border-radius: 16px; box-shadow: 0 20px 48px #5443d522; }
-.preview small { color: #e33848; }
+.preview small { color: #b62040; }
+:global(.dark) .preview small { color: #ffa4b6; }
 .preview b { display: block; font-size: clamp(24px, 3vw, 36px); }
 .preview .wave i { width: 1%; }
 .preview .wave { background: none; height: 55px; min-height: 0; padding: 0; gap: 2.9%; }
