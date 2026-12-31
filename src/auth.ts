@@ -1,3 +1,4 @@
+import { enroll, enrollmentEnabled } from "./lib/accountEntitlements";
 import type { DefaultSession, NextAuthOptions } from "next-auth";
 import NextAuth from "next-auth";
 import { getServerSession } from "next-auth/next";
@@ -82,6 +83,14 @@ export const authOptions: NextAuthOptions = {
       }));
     },
     async session({ session, user }) {
+      if (user.emailVerified && enrollmentEnabled()) {
+        const account = await prisma.user.findUnique({
+          where: { id: user.id }, select: { quota: true, proTrial: true },
+        });
+        if (account && (!account.quota || !account.proTrial)) {
+          await prisma.$transaction(tx => enroll(tx, user.id));
+        }
+      }
       const preferences = user as AccountPreferences;
       if (session.user) session.user = { ...session.user, id: user.id, emailVerified: !!user.emailVerified,
         meetingLanguage: preferences.meetingLanguage, minutesLanguage: preferences.minutesLanguage,
@@ -99,7 +108,10 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user, profile, account }) {
       const email = normalizeMeetingEmail(profile?.email);
       if (account?.provider === "google" && email && email === normalizeMeetingEmail(user.email)) {
-        await prisma.user.updateMany({ where: { id: user.id, emailVerified: null }, data: { emailVerified: new Date() } });
+        await prisma.$transaction(async tx => {
+          await tx.user.updateMany({ where: { id: user.id, emailVerified: null }, data: { emailVerified: new Date() } });
+          if (enrollmentEnabled()) await enroll(tx, user.id);
+        });
       }
     },
   },

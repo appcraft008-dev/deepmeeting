@@ -1,3 +1,4 @@
+import { enroll, enrollmentEnabled } from "./accountEntitlements";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
@@ -66,6 +67,7 @@ export async function redeemEmailLoginCode(
     const user = existing
       ? await tx.user.update({ where: { id: existing.id }, data: { emailVerified: now } })
       : await tx.user.create({ data: { email, emailVerified: now } });
+    if (enrollmentEnabled()) await enroll(tx, user.id);
     if (previousSessionToken) await tx.session.deleteMany({ where: { sessionToken: previousSessionToken } });
 
     return tx.session.create({
