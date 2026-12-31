@@ -1,10 +1,10 @@
-// Run with the local free site and a second server with a 120-second preview.
+// Run with the local free site and servers with a 120-second preview (4196) and enrolled zero-cost test mode (4198).
 import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
 
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome" });
 try {
-  for (const [port, paid] of [[4195, false], [4196, true]]) {
+  for (const [port, paid] of [[4195, false], [4196, true], [4198, false]]) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     const errors = [];
@@ -27,6 +27,12 @@ try {
         const price = await page.$eval("#pricing p", el => el.textContent);
         assert.equal(price.includes("€3.99"), paid);
         assert.equal(price.includes("00:00 UTC"), paid);
+        if (port === 4198) {
+          assert.match(price,/300/);
+          assert.match(price,/60/);
+          assert.match(await page.$eval("#pricing strong", el=>el.textContent),/0[.,]00/);
+          assert.equal(await page.$eval("#answer-0", el=>el.textContent),price);
+        }
         if (paid && code === "en") assert.match(price, /2 min/);
         for (const width of [320, 390, 768, 1440]) {
           await page.setViewport({ width, height: 900 });
@@ -64,7 +70,7 @@ try {
     await page.click('#pricing a[href="#start"]');
     assert.equal(new URL(page.url()).hash, "#start");
     assert.deepEqual(errors, []);
-    console.log("PASS", paid ? "preview" : "free", "104 layouts, locale, draft, examples, FAQ, navigation");
+    console.log("PASS", paid ? "preview" : port === 4198 ? "enrolled" : "free", "104 layouts, locale, draft, examples, FAQ, navigation");
     await context.close();
   }
 } finally {

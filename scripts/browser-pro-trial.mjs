@@ -211,6 +211,8 @@ try {
   assert.equal(await processOnce(),false);
   assert.equal(asr,3);
   assert.equal(grant().usedAt,used);
+  const usage=await (await fetch(base+"/api/usage?owner="+owner,{headers:headers()})).json();
+  assert.equal(usage.items.find(item=>item.id===winner).trialUsed,1);
   assert.equal((await fetch(endpoint(winner)+"/minutes.docx",{headers:headers()})).status,200);
   await page.reload();
   await page.waitForFunction(()=>document.body.innerText.includes("Pro notes ready"));

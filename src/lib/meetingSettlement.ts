@@ -1,5 +1,22 @@
 import Stripe from "stripe";
+import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "./db";
+
+// Only count a failed claim after the worker has atomically returned it to the brief.
+export async function singleProFailed(tx: Prisma.TransactionClient, meetingId: string, sessionId: string) {
+  const checkout = await tx.meetingCheckout.update({
+    where: { sessionId, meetingId, confirmedAt: { not: null }, failedAt: null },
+    data: { failures: { increment: 1 } },
+  });
+  // A no-cost order retains free retry. Never refund a delivered transcription top-up.
+  if (!checkout.euroCents || checkout.failures < 3) return;
+  await tx.meeting.update({
+    where: { id: meetingId, stripeSessionId: sessionId, trialState: "PRO_RETRY" },
+    data: { trialState: "PRO_REFUND", refund: { create: {
+      sessionId, cents: checkout.euroCents, state: "QUEUED", nextAttempt: new Date(),
+    } } },
+  });
+}
 
 // Only first delivery is eligible. A later edit or regeneration cannot undo a delivered result.
 export async function processingFailed(id: string, error: string) {

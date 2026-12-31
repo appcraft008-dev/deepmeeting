@@ -16,7 +16,12 @@
     "failed": "付款异常",
     "resume": "继续支付或核对状态",
     "spend": "使用 1 点生成专业纪要",
-    "held": "预留"
+    "held": "预留",
+    "allowance": "注册并验证邮箱后，每月免费转写 {minutes}，含逐字稿和简要总结。可自选一场不超过 {limit} 的会议免费生成专业纪要，转写计入月额度。",
+    "singleFailed": "专业纪要生成失败，逐字稿与简要总结已保留。",
+    "trialUsed": "已使用首次专业体验",
+    "allowanceQ": "本月免费额度包含什么？",
+    "proQ": "专业纪要包含什么？"
   },
   "en": {
     "account": "My plan",
@@ -35,7 +40,12 @@
     "failed": "Payment issue",
     "resume": "Resume or check payment",
     "spend": "Generate Pro minutes for 1 credit",
-    "held": "Reserved"
+    "held": "Reserved",
+    "allowance": "Verify your email for {minutes} of free transcription each month, including transcripts and summaries. Try Pro once on a meeting up to {limit}. Transcription counts toward the monthly limit.",
+    "singleFailed": "Pro minutes failed. Your transcript and summary are safe.",
+    "trialUsed": "Free Pro trial used",
+    "allowanceQ": "What is included each month?",
+    "proQ": "What does Pro include?"
   },
   "de": {
     "account": "Mein Tarif",
@@ -54,7 +64,12 @@
     "failed": "Zahlungsproblem",
     "resume": "Zahlung fortsetzen oder prüfen",
     "spend": "Pro-Protokoll für 1 Punkt erstellen",
-    "held": "Reserviert"
+    "held": "Reserviert",
+    "allowance": "Nach E-Mail-Bestätigung gibt es monatlich {minutes} gratis für Transkripte mit Kurzfassung. Pro einmal für ein Meeting bis {limit} testen. Die Transkription zählt zum Monatslimit.",
+    "singleFailed": "Pro-Protokoll fehlgeschlagen. Transkript und Kurzfassung bleiben erhalten.",
+    "trialUsed": "Pro-Test genutzt",
+    "allowanceQ": "Was ist monatlich kostenlos?",
+    "proQ": "Was enthält Pro?"
   },
   "ja": {
     "account": "プラン",
@@ -73,7 +88,12 @@
     "failed": "支払いエラー",
     "resume": "支払いの再開・確認",
     "spend": "1 クレジットで Pro 議事録を作成",
-    "held": "確保済み"
+    "held": "確保済み",
+    "allowance": "メール認証で毎月{minutes}の文字起こしと要約が無料です。{limit}以内の会議でプロ議事録を1回試せます。文字起こしは月の枠を使います。",
+    "singleFailed": "プロ議事録を作成できませんでした。文字起こしと要約は保存されています。",
+    "trialUsed": "プロ体験を利用済み",
+    "allowanceQ": "毎月の無料枠は？",
+    "proQ": "プロの内容は？"
   },
   "fr": {
     "account": "Mon forfait",
@@ -92,7 +112,12 @@
     "failed": "Problème de paiement",
     "resume": "Reprendre ou vérifier le paiement",
     "spend": "Créer un compte rendu Pro pour 1 crédit",
-    "held": "Réservés"
+    "held": "Réservés",
+    "allowance": "Après vérification de votre e-mail, bénéficiez de {minutes} de transcription gratuite par mois avec résumé. Essayez Pro une fois pour une réunion de {limit} maximum. La transcription compte dans le quota.",
+    "singleFailed": "Échec du compte rendu Pro. Transcription et résumé conservés.",
+    "trialUsed": "Essai Pro utilisé",
+    "allowanceQ": "Que comprend le quota mensuel ?",
+    "proQ": "Que comprend Pro ?"
   },
   "it": {
     "account": "Il mio piano",
@@ -111,7 +136,12 @@
     "failed": "Problema di pagamento",
     "resume": "Riprendi o verifica pagamento",
     "spend": "Genera verbale Pro con 1 credito",
-    "held": "Riservati"
+    "held": "Riservati",
+    "allowance": "Verifica l’email per avere {minutes} di trascrizione gratis al mese con riepilogo. Prova Pro una volta per una riunione fino a {limit}. La trascrizione rientra nella quota.",
+    "singleFailed": "Verbale Pro non riuscito. Trascrizione e riepilogo conservati.",
+    "trialUsed": "Prova Pro utilizzata",
+    "allowanceQ": "Cosa include la quota mensile?",
+    "proQ": "Cosa include Pro?"
   },
   "es": {
     "account": "Mi plan",
@@ -130,7 +160,12 @@
     "failed": "Problema de pago",
     "resume": "Continuar o verificar pago",
     "spend": "Generar acta Pro por 1 crédito",
-    "held": "Reservados"
+    "held": "Reservados",
+    "allowance": "Verifica tu correo para recibir {minutes} de transcripción gratis al mes con resumen. Prueba Pro una vez en una reunión de hasta {limit}. La transcripción cuenta para la cuota.",
+    "singleFailed": "No se generó el acta Pro. Se conservan la transcripción y el resumen.",
+    "trialUsed": "Prueba Pro utilizada",
+    "allowanceQ": "¿Qué incluye la cuota mensual?",
+    "proQ": "¿Qué incluye Pro?"
   },
   "pt-BR": {
     "account": "Meu plano",
@@ -149,7 +184,12 @@
     "failed": "Problema de pagamento",
     "resume": "Continuar ou verificar pagamento",
     "spend": "Gerar ata Pro por 1 crédito",
-    "held": "Reservados"
+    "held": "Reservados",
+    "allowance": "Verifique seu e-mail para receber {minutes} de transcrição grátis por mês com resumo. Teste o Pro uma vez em uma reunião de até {limit}. A transcrição conta na cota.",
+    "singleFailed": "Falha na ata Pro. Transcrição e resumo preservados.",
+    "trialUsed": "Teste Pro usado",
+    "allowanceQ": "O que inclui a cota mensal?",
+    "proQ": "O que inclui o Pro?"
   },
   "pl": {
     "account": "Mój plan",
@@ -168,7 +208,12 @@
     "failed": "Problem z płatnością",
     "resume": "Wznów lub sprawdź płatność",
     "spend": "Utwórz protokół Pro za 1 punkt",
-    "held": "Zarezerwowane"
+    "held": "Zarezerwowane",
+    "allowance": "Po weryfikacji e-maila otrzymujesz {minutes} bezpłatnej transkrypcji z podsumowaniem miesięcznie. Wypróbuj Pro raz na spotkaniu do {limit}. Transkrypcja wlicza się do limitu.",
+    "singleFailed": "Nie udało się utworzyć protokołu Pro. Zachowano transkrypcję i podsumowanie.",
+    "trialUsed": "Wykorzystano próbę Pro",
+    "allowanceQ": "Co obejmuje miesięczny limit?",
+    "proQ": "Co obejmuje Pro?"
   },
   "el": {
     "account": "Το πρόγραμμά μου",
@@ -187,7 +232,12 @@
     "failed": "Σφάλμα πληρωμής",
     "resume": "Συνέχεια ή έλεγχος πληρωμής",
     "spend": "Πρακτικά Pro με 1 μονάδα",
-    "held": "Δεσμευμένες"
+    "held": "Δεσμευμένες",
+    "allowance": "Με επιβεβαίωση email λαμβάνετε {minutes} δωρεάν απομαγνητοφώνησης με σύνοψη τον μήνα. Δοκιμάστε Pro μία φορά για συνάντηση έως {limit}. Η απομαγνητοφώνηση μετρά στο όριο.",
+    "singleFailed": "Αποτυχία πρακτικών Pro. Η απομαγνητοφώνηση και η σύνοψη διατηρήθηκαν.",
+    "trialUsed": "Η δοκιμή Pro χρησιμοποιήθηκε",
+    "allowanceQ": "Τι περιλαμβάνει το μηνιαίο όριο;",
+    "proQ": "Τι περιλαμβάνει το Pro;"
   },
   "ru": {
     "account": "Мой тариф",
@@ -206,7 +256,12 @@
     "failed": "Ошибка оплаты",
     "resume": "Продолжить или проверить оплату",
     "spend": "Создать протокол Pro за 1 балл",
-    "held": "В резерве"
+    "held": "В резерве",
+    "allowance": "После подтверждения почты ежемесячно доступно {minutes} бесплатной расшифровки с кратким итогом. Попробуйте Pro один раз для встречи до {limit}. Расшифровка входит в лимит.",
+    "singleFailed": "Не удалось создать протокол Pro. Расшифровка и итоги сохранены.",
+    "trialUsed": "Пробная версия Pro использована",
+    "allowanceQ": "Что входит в месячный лимит?",
+    "proQ": "Что включает Pro?"
   },
   "zh-Hant": {
     "account": "我的方案",
@@ -225,7 +280,12 @@
     "failed": "付款異常",
     "resume": "繼續付款或核對狀態",
     "spend": "使用 1 點產生專業會議紀錄",
-    "held": "預留"
+    "held": "預留",
+    "allowance": "註冊並驗證信箱後，每月免費轉寫 {minutes}，含逐字稿與摘要。可自選一場不超過 {limit} 的會議免費產生專業紀要，轉寫計入月額度。",
+    "singleFailed": "專業紀要產生失敗，已保留逐字稿與摘要。",
+    "trialUsed": "已使用首次專業體驗",
+    "allowanceQ": "每月免費額度包含什麼？",
+    "proQ": "專業紀要包含什麼？"
   },
   "ko": {
     "account": "내 요금제",
@@ -244,6 +304,11 @@
     "failed": "결제 오류",
     "resume": "결제 계속 또는 확인",
     "spend": "1크레딧으로 Pro 회의록 생성",
-    "held": "예약됨"
+    "held": "예약됨",
+    "allowance": "이메일 인증 후 매달 {minutes}의 무료 전사와 요약을 이용하세요. {limit} 이내 회의 한 건에 프로 회의록을 체험할 수 있습니다. 전사 시간은 월 한도에 포함됩니다.",
+    "singleFailed": "프로 회의록 생성 실패. 전사와 요약은 보존되었습니다.",
+    "trialUsed": "프로 체험 사용 완료",
+    "allowanceQ": "매월 무료 제공 범위는?",
+    "proQ": "프로 기능은 무엇인가요?"
   }
 }

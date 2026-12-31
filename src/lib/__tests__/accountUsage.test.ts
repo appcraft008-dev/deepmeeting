@@ -30,3 +30,16 @@ test("only completed transcripts count and payments are separate from transcript
   assert.equal(data.items[5].seconds, null);
   assert.deepEqual(usageSummary([]), { seconds: 0, paid: 0, refunded: 0, items: [] });
 });
+
+test("a refunded upgrade preserves the paid transcription, zero-cost receipts are not charges", () => {
+  const row = {status:"BRIEF_READY",payStatus:"FREE",seconds:75};
+  const data = usageSummary([
+    {...row,proCents:0},
+    {...row,cents:70,proCents:427,proRefund:"SUCCEEDED"},
+    {...row,proCents:427,proRefund:"SUCCEEDED"},
+    {...row,proCents:427},
+  ]);
+  assert.equal(data.paid,2);
+  assert.equal(data.refunded,2);
+  assert.equal(data.seconds,300);
+});

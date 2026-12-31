@@ -16,6 +16,12 @@ export function testBillingKey() {
   return key;
 }
 
+export function singleProPrice() {
+  const price = process.env.DM_TEST_SINGLE_PRO_CENTS ?? "";
+  if (!testBillingKey() || meetingPaymentsEnabled() || !/^(?:0|[5-9]\d|[1-9]\d{2,7})$/.test(price)) return null;
+  return Number(price);
+}
+
 export function portalConfiguration() {
   const id = process.env.DM_TEST_PORTAL_CONFIGURATION;
   return id && /^bpc_[a-zA-Z0-9]+$/.test(id) ? id : undefined;

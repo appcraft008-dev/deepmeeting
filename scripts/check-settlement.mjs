@@ -53,4 +53,43 @@ try {
   assert.equal(await left(),30);
   assert.equal(await processRefund(),false);
   console.log("PASS original single purchase refunded without adding transcription credit");
+
+  const { finishMeeting } = require("../src/worker/meetingResults.ts");
+  for (const cents of [427,0]) {
+    const id=crypto.randomUUID(), sessionId="cs_test_"+id;
+    sessions.set(sessionId,{...receipt,id:sessionId,payment_intent:"pi_"+id,amount_total:cents});
+    await meeting(id,{status:"GENERATING",trialState:"PRO_PAID",stripeSessionId:sessionId,
+      transcription:{create:{userId:owner,minutes:12,free:2,month,cents:70,paidAt:new Date(),sessionId:"cs_test_topup_"+id}},
+      checkouts:{create:{sessionId,confirmedAt:new Date(),euroCents:cents}},
+      transcript:{create:{provider:"fixture",rawJson:{durationSec:720,segments:[]}}},
+      minutes:{create:{outputLang:"en",minutesText:"",briefText:"Preserve this summary"}},
+    });
+    const before=await left();
+    for(let n=1;n<=3;n++) {
+      if(n>1) await prisma.meeting.update({where:{id,trialState:"PRO_RETRY"},data:{status:"GENERATING",trialState:"PRO_PAID"}});
+      await finishMeeting(id,true);
+      await finishMeeting(id,true);
+      const m=await prisma.meeting.findUniqueOrThrow({where:{id},include:{minutes:true,refund:true,transcription:true}});
+      assert.equal(m.minutes.briefText,"Preserve this summary");
+      assert.equal(m.status,"BRIEF_READY");
+      assert.equal(m.transcription.releasedAt,null);
+      assert.equal(await left(),before);
+      if(!cents || n<3) {
+        assert.equal(m.trialState,"PRO_RETRY");
+        assert.equal(m.refund,null);
+      } else {
+        assert.equal(m.trialState,"PRO_REFUND");
+        assert.equal(m.refund.sessionId,sessionId);
+        assert.equal(await processRefund(),true);
+        const returned=refunds.get(id);
+        assert.equal(returned.amount,427);
+        assert.equal(returned.payment_intent,"pi_"+id);
+        await recordRefund({...returned,status:"succeeded"});
+        await recordRefund(returned);
+        assert.equal(await state(id),"SUCCEEDED");
+        assert.equal(await processRefund(),false);
+      }
+    }
+  }
+  console.log("PASS only undelivered Pro refunded once, zero-cost retry retained, delivered top-up and quota preserved");
 } finally { await prisma.$disconnect(); }

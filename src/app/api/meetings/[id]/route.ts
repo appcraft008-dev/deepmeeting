@@ -165,13 +165,14 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const grant = saved && briefReady && !meeting.archivedAt
     ? await prisma.proTrial.findUnique({ where: { userId: access.userId! } }) : null;
   const allocation = saved && meeting.trialState ? await prisma.transcription.findUnique({ where: { meetingId: id } }) : null;
-  const refund = saved && meeting.status === "FAILED" ? await prisma.meetingRefund.findUnique({
+  const settling = saved && (meeting.status === "FAILED" || meeting.trialState === "PRO_REFUND");
+  const refund = settling ? await prisma.meetingRefund.findUnique({
     where: { meetingId: id }, select: { state: true, cents: true },
   }) : null;
   const pro = saved && briefReady ? await proOffer(prisma,id,access.userId!) : null;
   const safeMeeting = {
     pro,
-    settlement: saved && meeting.status === "FAILED" ? {
+    settlement: settling ? {
       free: allocation?.free, released: allocation?.releasedAt, cents: refund?.cents, refund: refund?.state,
       language: access.session?.user?.uiLanguage,
     } : null,
@@ -184,8 +185,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     trialState: saved ? meeting.trialState : undefined,
     cancelRevision: saved && meeting.trialState === "RESERVED" ? meeting.minutes?.revision : undefined,
     creditRevision: saved && briefReady ? meeting.minutes?.revision : undefined,
-    credits: !pro && saved && briefReady && !meeting.archivedAt && !allocation?.prefix ? await balance(prisma,access.userId!) : 0,
-    trial: !pro && !allocation?.prefix && grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
+    credits: !settling && !pro && saved && briefReady && !meeting.archivedAt && !allocation?.prefix ? await balance(prisma,access.userId!) : 0,
+    trial: !settling && (!pro || pro.action === "buy") && !allocation?.prefix && grant && !grant.meetingId && !grant.usedAt && meeting.minutes ? {
       language: access.session?.user?.uiLanguage,
       eligible: eligibleForTrial(meeting.transcript?.rawJson, grant.maxSeconds),
       maxSeconds: grant.maxSeconds, revision: meeting.minutes.revision,

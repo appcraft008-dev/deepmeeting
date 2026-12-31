@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { allocateBatch } from "@/lib/batch";
+import { canPayTopUp, allocateBatch } from "@/lib/batch";
 import { availableQuota } from "@/lib/transcriptionQuota";
 import { checkoutTranscription } from "@/lib/transcriptionCheckout";
 import { meetingAudioExpiresAt, meetingPaymentsEnabled } from "@/lib/meetingPayments";
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const parts = allocateBatch(minutes, balance);
     const paid = parts.some(p => p.extra);
     if (balance.month !== input.month || balance.free !== input.free || balance.rate !== input.rate ||
-        JSON.stringify(minutes) !== JSON.stringify(input.minutes) || (paid && !balance.rate)) return { balance, minutes };
+        JSON.stringify(minutes) !== JSON.stringify(input.minutes) || (paid && !canPayTopUp(parts.reduce((sum,p)=>sum+p.extra,0), balance.rate))) return { balance, minutes };
     const batchId = ids[ids.length - 1];
     await tx.meeting.updateMany({ where: { id: { in: ids }, userId }, data: { status: paid ? "QUOTA_PENDING" : "UPLOADED" } });
     for (const [i, meetingId] of ids.entries()) {
