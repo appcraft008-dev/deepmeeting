@@ -50,6 +50,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const queued = await prisma.meeting.updateMany({
     where: {
       id, userId: access.meeting.userId, guestId: access.meeting.guestId, status: { in: ["DONE", "BRIEF_READY"] },
+      OR: [{ trialState: null }, { trialState: { notIn: ["PRO_PENDING","PRO_RETRY"] } }],
       payStatus: { in: ["FREE", "PAID"] }, transcript: {
         revision: body.revision, NOT: { correction: { revision: body.revision, undo: false } },
       },

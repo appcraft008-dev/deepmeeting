@@ -31,7 +31,8 @@ export async function resolveCorrection(
   return prisma.$transaction(async tx => {
     const meeting = await tx.meeting.findFirst({
       where: {
-        id: meetingId, ...owner, status: { in: ["DONE", "BRIEF_READY"] }, payStatus: { in: fullMeetingStatuses },
+        id: meetingId, ...owner, status: { in: ["DONE", "BRIEF_READY"] },
+        OR: [{ trialState: null }, { trialState: { notIn: ["PRO_PENDING","PRO_RETRY"] } }], payStatus: { in: fullMeetingStatuses },
         transcript: { revision, correction: { id, revision, undo: action === "undo" } },
         repairTasks: { none: { status: { in: ["PENDING", "RUNNING"] } } },
       },

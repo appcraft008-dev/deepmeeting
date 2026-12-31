@@ -1,3 +1,4 @@
+import { settlePro } from "@/lib/singlePro";
 import { billingEvent } from "@/lib/billingStripe";
 import { recordRefund } from "@/lib/meetingSettlement";
 import { settleTranscription } from "@/lib/transcriptionCheckout";
@@ -43,6 +44,10 @@ export async function POST(req: NextRequest) {
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.expired" ||
         event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object;
+      if (session.metadata?.singlePro && event.livemode === false) {
+        await settlePro(session, event.type === "checkout.session.async_payment_failed");
+        return NextResponse.json({ received: true });
+      }
       if (session.metadata?.transcriptionAttempt) {
         await settleTranscription(session, event.type === "checkout.session.async_payment_failed");
         return NextResponse.json({ received: true });
